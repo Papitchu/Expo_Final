@@ -1,26 +1,131 @@
+import { CalendarCheck, Map, Armchair } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../context/auth.js'
+import { BookingsContext } from '../context/bookings.js'
+import { usePolling } from '../hooks/usePolling.js'
+import { creditFor } from '../services/demo.js'
+import { myBookings } from '../services/bookings.js'
+import Brand from './Brand.jsx'
+import UserMenu from './UserMenu.jsx'
+
+const NAV = [
+  { to: '/', label: 'หน้าหลัก', icon: Map, end: true },
+  { to: '/book', label: 'จองที่นั่ง', icon: Armchair },
+  { to: '/my-bookings', label: 'การจองของฉัน', icon: CalendarCheck },
+]
+
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return scrolled
+}
+
+function CreditChip({ score }) {
+  return (
+    <Link
+      to="/my-bookings#credit"
+      className="hidden min-h-tap items-center gap-2 rounded-pill px-3 text-sm font-medium text-ink-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink lg:inline-flex"
+      aria-label={`คะแนนเครดิต ${score} จาก 100`}
+    >
+      <span className="text-ink-subtle">เครดิต</span>
+      <span className="tabular text-base font-bold text-ink">{score}</span>
+    </Link>
+  )
+}
 
 export default function AppLayout() {
-  const { user, logout } = useAuth()
+  const scrolled = useScrolled()
+  const bookings = usePolling(myBookings, 30_000)
+  const credit = useMemo(() => creditFor(bookings.data ?? []), [bookings.data])
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Link className="app-brand" to="/">
-          <span className="brand-mark">S</span>
-          <span>seat<span className="brand-dot">.</span>kmutt</span>
-        </Link>
-        <nav aria-label="เมนูหลัก">
-          <NavLink to="/" end>ค้นหาพื้นที่</NavLink>
-          <NavLink to="/bookings">การจองของฉัน</NavLink>
-          <button type="button" onClick={logout} title={user?.email}>ออกจากระบบ</button>
+    <BookingsContext.Provider value={bookings}>
+      <div className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2 focus:shadow-raised"
+        >
+          ข้ามไปเนื้อหาหลัก
+        </a>
+
+        <header
+          className={`sticky top-0 z-30 border-b bg-surface/95 transition-shadow ${
+            scrolled ? 'border-transparent shadow-raised' : 'border-border'
+          }`}
+        >
+          <div className="mx-auto flex h-topbar max-w-content items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
+            <Brand />
+
+            <nav aria-label="เมนูหลัก" className="hidden md:block">
+              <ul className="flex items-center gap-1">
+                {NAV.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) =>
+                        `inline-flex min-h-10 items-center gap-2 rounded-pill px-4 text-[15px] font-medium no-underline transition-colors ${
+                          isActive ? 'bg-primary-soft text-primary-soft-ink' : 'text-ink-muted hover:bg-surface-2 hover:text-ink'
+                        }`
+                      }
+                    >
+                      <item.icon className="size-[18px]" aria-hidden="true" />
+                      {item.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+
+            <div className="flex items-center gap-1">
+              <CreditChip score={credit.score} />
+              <UserMenu />
+            </div>
+          </div>
+        </header>
+
+        <main id="main" className="flex-1 pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom)+16px)] md:pb-0">
+          <Outlet />
+        </main>
+
+        <footer className="hidden border-t border-border md:block">
+          <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-2 px-6 py-6 text-sm text-ink-subtle xl:px-8">
+            <span>Seatsense · พื้นที่อ่านหนังสือและทำงาน KMUTT บางมด</span>
+            <span>เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)</span>
+          </div>
+        </footer>
+
+        <nav
+          aria-label="เมนูหลัก"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <ul className="grid h-tabbar grid-cols-3">
+            {NAV.map((item) => (
+              <li key={item.to} className="flex">
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `relative flex flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline transition-colors ${
+                      isActive
+                        ? 'text-primary-ink before:absolute before:inset-x-7 before:top-0 before:h-[3px] before:rounded-b-full before:bg-brand'
+                        : 'text-ink-muted'
+                    }`
+                  }
+                >
+                  <item.icon className="size-[22px]" aria-hidden="true" />
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
         </nav>
-      </header>
-      <main className="content" aria-live="polite">
-        <Outlet />
-      </main>
-      <footer>พื้นที่สำหรับอ่านหนังสือและทำงาน · KMUTT</footer>
-    </div>
+      </div>
+    </BookingsContext.Provider>
   )
 }

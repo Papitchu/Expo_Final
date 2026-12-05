@@ -1,0 +1,88 @@
+import { Users } from 'lucide-react'
+import { amenityIcon } from '../utils/amenities.js'
+import { formatDistance } from '../utils/distance.js'
+import { categoryLabel } from '../utils/format.js'
+import CrowdBadge, { CrowdMeter } from './CrowdBadge.jsx'
+import { buttonClass } from './buttonClass.js'
+import VenueThumb from './VenueThumb.jsx'
+
+/** `featured` gives the single best match the filled CTA; the rest use outline (one filled primary per region). */
+export default function VenuePhotoCard({ space, onChoose, featured = false, closed = false }) {
+  const full = !closed && space.density >= 1
+  const free = Math.max(0, space.capacity - space.activeCount)
+  const icons = space.amenities
+    .map((a) => ({ a, Icon: amenityIcon(a) }))
+    .filter((x) => x.Icon)
+    .slice(0, 4)
+
+  return (
+    <article className="card flex h-full flex-col overflow-hidden transition-shadow hover:shadow-raised">
+      <div className="relative">
+        <VenueThumb space={space} className="aspect-[16/10] w-full" />
+        <span className="absolute top-3 left-3">
+          {closed ? (
+            <span className="inline-flex h-7 items-center rounded-pill bg-surface/95 px-2.5 text-xs font-semibold text-ink-muted shadow-xs">ปิดอยู่</span>
+          ) : (
+            <CrowdBadge density={space.density} solid />
+          )}
+        </span>
+        <span className="absolute top-3 right-3 rounded-pill bg-surface/95 px-2.5 py-0.5 text-xs font-semibold text-ink-muted shadow-xs">
+          {categoryLabel(space.category)}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 p-5">
+        <div className="min-w-0">
+          <h3 className="text-h3 font-semibold">{space.name}</h3>
+          <p className="text-sm text-ink-muted">
+            {space.building} · {space.floor}
+            {space.distance != null && space.distance > 0 && ` · ${formatDistance(space.distance)}`}
+          </p>
+        </div>
+
+        {closed ? (
+          <p className="flex items-center justify-between text-sm">
+            <span className="text-ink-muted">ตอนนี้ปิดอยู่</span>
+            <span className="font-medium tabular">{space.capacity} ที่นั่ง</span>
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink-muted">ตอนนี้</span>
+              <span className="font-medium tabular">
+                {space.category === 'meeting' ? (space.activeCount ? 'มีการใช้งาน' : 'ว่าง') : `ว่าง ${free}/${space.capacity} ที่`}
+              </span>
+            </div>
+            <CrowdMeter density={space.density} />
+          </div>
+        )}
+
+        <ul className="flex flex-wrap gap-1.5" aria-label="สิ่งอำนวยความสะดวก">
+          {icons.map(({ a, Icon }) => (
+            <li key={a} className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
+              <Icon className="size-3.5" aria-hidden="true" />
+              {a}
+            </li>
+          ))}
+          {space.category === 'meeting' && (
+            <li className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
+              <Users className="size-3.5" aria-hidden="true" />
+              {space.minGroupSize ?? 3}–{space.capacity} คน
+            </li>
+          )}
+        </ul>
+
+        <div className="mt-auto pt-1">
+          <button
+            type="button"
+            onClick={() => onChoose(space)}
+            className={buttonClass(featured && !full ? 'primary' : 'secondary', 'w-full')}
+            aria-label={`${full ? 'ดูรอบอื่นของ' : 'จอง'} ${space.name}`}
+          >
+            {full ? 'เต็มตอนนี้ · ดูรอบอื่น' : 'จองที่นี่'}
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}

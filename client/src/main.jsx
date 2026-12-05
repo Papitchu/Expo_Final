@@ -1,11 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import './styles/base.css'
-import './styles/auth.css'
-import './styles/layout.css'
-import './styles/spaces.css'
-import './styles/booking.css'
+import './styles/app.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

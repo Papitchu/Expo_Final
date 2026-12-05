@@ -1,26 +1,55 @@
+import { ArrowLeft, CheckCircle2, LogIn, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import QRInvite from '../components/QRInvite.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
+import { Button, Callout, Card, DetailList, ErrorState, Skeleton } from '../components/ui.jsx'
 import { useAuth } from '../context/auth.js'
+import { useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { cancelBooking, checkInBooking, getBooking } from '../services/bookings.js'
-import { formatDate, formatTimestamp, slotLabel } from '../utils/format.js'
+import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../utils/format.js'
+import { fullSeatId } from '../utils/seats.js'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import { PILOT_NOTE, POLICY } from '../services/demo.js'
+
 export default function BookingDetailPage() {
   const { id } = useParams()
   const { state } = useLocation()
   const { user } = useAuth()
+  const myBookings = useMyBookings()
   const [interval, setIntervalMs] = useState(5_000)
   const { data: booking, error, refresh } = usePolling(() => getBooking(id), interval, id)
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   // Poll fast only while waiting for group members to join.
   const wanted = booking?.status === 'pending_group' ? 5_000 : 30_000
   if (booking && wanted !== interval) setIntervalMs(wanted)
 
-  if (error && !booking) return <p className="error-message" role="alert">{error.message}</p>
-  if (!booking) return <p>กำลังโหลด…</p>
+  const back = (
+    <Link to="/my-bookings" className="inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-ink-muted no-underline hover:text-ink">
+      <ArrowLeft className="size-4" aria-hidden="true" /> การจองของฉัน
+    </Link>
+  )
+
+  if (error && !booking) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 md:px-6 md:py-10">
+        {back}
+        <ErrorState message={error.message} onRetry={refresh} />
+      </div>
+    )
+  }
+  if (!booking) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 md:px-6 md:py-10">
+        {back}
+        <Card className="p-6"><Skeleton className="h-64" /></Card>
+      </div>
+    )
+  }
 
   const isOwner = booking.ownerId === user?.id
   const canCancel = isOwner && ['pending_group', 'confirmed'].includes(booking.status)
@@ -31,6 +60,8 @@ export default function BookingDetailPage() {
     try {
       await action(booking.id)
       await refresh()
+      myBookings.refresh()
+      setConfirming(false)
     } catch (err) {
       setActionError(err.message)
     } finally {
@@ -39,45 +70,70 @@ export default function BookingDetailPage() {
   }
 
   return (
-    <section>
-      <Link className="text-link" to="/bookings">← การจองของฉัน</Link>
-      {state?.flash && <p className="flash" role="status">{state.flash}</p>}
-      <StatusBadge status={booking.status} />
-      <h1>{booking.space?.name}</h1>
-      <dl>
-        <dt>รหัสการจอง</dt><dd>{booking.id}</dd>
-        <dt>สถานที่</dt><dd>{booking.space?.building} · {booking.space?.floor}</dd>
-        <dt>วันที่</dt><dd>{formatDate(booking.date)}</dd>
-        <dt>เวลา</dt><dd>{slotLabel(booking.slot)}</dd>
-        {booking.seatId && <><dt>ที่นั่ง</dt><dd>{booking.seatId}</dd></>}
-        <dt>จองเมื่อ</dt><dd>{formatTimestamp(booking.createdAt)}</dd>
-        {booking.checkedInAt && <><dt>เช็กอินเมื่อ</dt><dd>{formatTimestamp(booking.checkedInAt)}</dd></>}
-        {booking.category === 'meeting' && (
-          <><dt>สมาชิก</dt><dd>{booking.participantEmails.join(', ')}</dd></>
-        )}
-      </dl>
-
-      {booking.status === 'pending_group' && booking.inviteToken && <QRInvite booking={booking} />}
-      {booking.status === 'expired' && (
-        <p className="error-message">สมาชิกไม่ครบ {booking.space?.minGroupSize} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</p>
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:px-6 md:py-10">
+      {back}
+      {state?.flash && (
+        <Callout tone="primary" icon={CheckCircle2}><span role="status">{state.flash}</span></Callout>
       )}
 
-      {actionError && <p className="error-message" role="alert">{actionError}</p>}
-      <div className="actions">
-        {booking.status === 'confirmed' && (
-          <button type="button" disabled={busy} onClick={() => run(checkInBooking)}>เช็กอิน</button>
-        )}
-        {canCancel && (
-          <button
-            type="button"
-            className="secondary danger"
-            disabled={busy}
-            onClick={() => window.confirm('ยืนยันการยกเลิกการจองนี้?') && run(cancelBooking)}
-          >
-            ยกเลิกการจอง
-          </button>
-        )}
-      </div>
-    </section>
+      <Card className="overflow-hidden">
+        <div className="space-y-2 border-b border-border p-5 md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={booking.status} />
+            <span className="text-sm text-ink-subtle">{categoryLabel(booking.category)}</span>
+          </div>
+          <h1 className="text-h1 font-bold tracking-[-0.01em]">{booking.space?.name}</h1>
+          <p className="text-ink-muted tabular">{formatDate(booking.date)} · {slotLabel(booking.slot)}</p>
+        </div>
+
+        <div className="space-y-6 p-5 md:p-6">
+          {booking.status === 'pending_group' && booking.inviteToken && <QRInvite booking={booking} />}
+          {booking.status === 'expired' && (
+            <Callout tone="danger" icon={XCircle}>สมาชิกไม่ครบ {booking.space?.minGroupSize} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</Callout>
+          )}
+
+          <DetailList
+            items={[
+              ['รหัสการจอง', <span key="id" className="font-mono">{booking.id}</span>],
+              ['สถานที่', `${booking.space?.building} · ${booking.space?.floor}`],
+              booking.seatId && ['ที่นั่ง', <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
+              ['จองเมื่อ', formatTimestamp(booking.createdAt)],
+              booking.checkedInAt && ['เช็กอินเมื่อ', formatTimestamp(booking.checkedInAt)],
+              booking.category === 'meeting' && ['สมาชิก', booking.participantEmails.join(', ')],
+            ]}
+          />
+
+          {actionError && <ErrorState message={actionError} />}
+
+          {(booking.status === 'confirmed' || canCancel) && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-5">
+              {booking.status === 'confirmed' && (
+                <Button icon={LogIn} busy={busy} onClick={() => run(checkInBooking)}>เช็กอิน</Button>
+              )}
+              {canCancel && (
+                <Button variant="danger-ghost" icon={XCircle} disabled={busy} onClick={() => setConfirming(true)}>ยกเลิกการจอง</Button>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {confirming && (
+        <ConfirmDialog
+          title="ยกเลิกการจองนี้?"
+          confirmLabel="ยกเลิกการจอง"
+          cancelLabel="เก็บการจองไว้"
+          busy={busy}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => run(cancelBooking)}
+        >
+          <p>ที่นั่งจะถูกปล่อยให้คนอื่นจองต่อทันที ยกเลิกแล้วกู้คืนไม่ได้</p>
+          <p>
+            ยกเลิกภายใน 30 นาทีก่อนเริ่มรอบ = ยกเลิกกระชั้นชิด ({POLICY.points.lateCancel} คะแนน)
+            {!POLICY.enforced && ` · ${PILOT_NOTE}`}
+          </p>
+        </ConfirmDialog>
+      )}
+    </div>
   )
 }

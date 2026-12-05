@@ -1,0 +1,461 @@
+// Staff workspace (PRODUCT.md › Staff / Admin). The server has no staff roles, live seat states,
+// alerts, policies or analytics yet, so these screens run on labelled sample data built from the
+// real space list. Releasing a seat here changes only this browser's sample state.
+import { AlertTriangle, BellRing, CheckCheck, Clock, Coffee, Info, Save, ShieldAlert, User } from 'lucide-react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { SeatLegend, SeatTile } from '../components/SeatMap.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import UndoToast from '../components/UndoToast.jsx'
+import { Badge, Button, Callout, Card, DemoTag, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../components/ui.jsx'
+import { usePolling } from '../hooks/usePolling.js'
+import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, PILOT_NOTE, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../services/demo.js'
+import { listSpaces } from '../services/spaces.js'
+import { seatAttributes } from '../utils/seats.js'
+
+/* ---------------- Shared sample state: seats released by staff ---------------- */
+
+let released = {}
+const subs = new Set()
+const releaseStore = {
+  subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)),
+  get: () => released,
+  set: (next) => {
+    released = next
+    for (const fn of subs) fn()
+  },
+}
+
+function useReleased() {
+  return useSyncExternalStore(releaseStore.subscribe, releaseStore.get)
+}
+
+/** Release with a presence check first (wrong release costs a student points), then 5 s undo. */
+function useRelease() {
+  const [toast, setToast] = useState(null)
+  const [pending, setPending] = useState(null)
+  const request = useCallback((alert) => setPending(alert), [])
+  const cancel = useCallback(() => setPending(null), [])
+  const confirm = useCallback(() => {
+    setPending((a) => {
+      if (a) {
+        releaseStore.set({ ...released, [a.id]: true })
+        setToast({ key: a.id, at: Date.now(), message: `ปล่อยที่นั่ง ${a.seatId} แล้ว` })
+      }
+      return null
+    })
+  }, [])
+  const undo = useCallback(() => {
+    setToast((t) => {
+      if (t) {
+        const next = { ...released }
+        delete next[t.key]
+        releaseStore.set(next)
+      }
+      return null
+    })
+  }, [])
+  const done = useCallback(() => setToast(null), [])
+  const dialog = pending && (
+    <ConfirmDialog
+      title={`ปล่อยที่นั่ง ${pending.seatId}?`}
+      confirmLabel="ยืนยัน ปล่อยที่นั่ง"
+      cancelLabel="ยังไม่ปล่อย"
+      onClose={cancel}
+      onConfirm={confirm}
+    >
+      <p className="font-medium text-ink">ยืนยันว่าคุณอยู่ที่ที่นั่ง {pending.seatId} และไม่มีผู้ใช้งานอยู่จริง</p>
+      <p>{ALERT_TEXT[pending.kind](pending.minutes)} · {pending.spaceName}</p>
+      <p>
+        ผู้จองจะถูกหัก {ALERT_PENALTY[pending.kind]} คะแนน{!POLICY.enforced && ` (${PILOT_NOTE})`} · เลิกทำได้ภายใน 5 วินาทีหลังยืนยัน
+      </p>
+    </ConfirmDialog>
+  )
+  return { request, dialog, toast, undo, done }
+}
+
+function useSpaces() {
+  const q = usePolling(listSpaces, 30_000)
+  // Seat-level spaces first: library floors are what staff patrol most.
+  const spaces = useMemo(
+    () => (q.data ?? []).filter((s) => s.category !== 'meeting').sort((a, b) => (a.category === 'library' ? -1 : 0) - (b.category === 'library' ? -1 : 0)),
+    [q.data],
+  )
+  return { ...q, spaces }
+}
+
+function useFloor(space, releasedMap) {
+  return useMemo(() => {
+    if (!space) return []
+    return sampleFloor(space).map((s) => (releasedMap[`${space.id}-${s.label}`] ? { ...s, state: 'available' } : s))
+  }, [space, releasedMap])
+}
+
+function DemoBanner() {
+  return (
+    <Callout tone="neutral" icon={Info}>
+      <strong className="font-semibold text-ink">โหมดสาธิต</strong> — สถานะที่นั่ง การแจ้งเตือน และสถิติเป็นข้อมูลตัวอย่าง
+      ยังไม่มีระบบสิทธิ์เจ้าหน้าที่บนเซิร์ฟเวอร์
+    </Callout>
+  )
+}
+
+const ALERT_ICON = { noshow: Clock, break: Coffee, hogging: ShieldAlert }
+
+function AlertItem({ alert, onRelease, large = false, showSpace = true }) {
+  const Icon = ALERT_ICON[alert.kind]
+  return (
+    <li className="flex items-center gap-3 py-3">
+      <span className={`grid shrink-0 place-items-center rounded-control ${alert.kind === 'hogging' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'} ${large ? 'size-12' : 'size-10'}`}>
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-mono font-semibold">{alert.seatId}</p>
+        <p className="text-sm text-ink-muted">{ALERT_TEXT[alert.kind](alert.minutes)}</p>
+        {showSpace && <p className="truncate text-xs text-ink-subtle">{alert.spaceName}</p>}
+      </div>
+      <Button variant="secondary" className={large ? 'min-h-14 px-5' : 'px-4'} onClick={() => onRelease(alert)}>
+        ปล่อยที่นั่ง
+      </Button>
+    </li>
+  )
+}
+
+/* ---------------- Live Floor Monitor ---------------- */
+
+export function FloorMonitorPage() {
+  const { spaces, error, loading, refresh } = useSpaces()
+  const [spaceId, setSpaceId] = useState('')
+  const space = spaces.find((s) => s.id === spaceId) ?? spaces[0]
+  const releasedMap = useReleased()
+  const floor = useFloor(space, releasedMap)
+  const alerts = space ? alertsFrom(floor, space) : []
+  const { request, dialog, toast, undo, done } = useRelease()
+
+  const counts = Object.keys(SEAT_STATES).map((k) => ({ k, n: floor.filter((s) => s.state === k).length }))
+  const COUNTER_ICON = { available: CheckCheck, reserved: Clock, occupied: User, break: Coffee, alert: AlertTriangle }
+  const COUNTER_TONE = {
+    available: 'text-crowd-low-ink bg-crowd-low-soft',
+    reserved: 'text-seat-reserved-ink bg-seat-reserved',
+    occupied: 'text-ink bg-seat-occupied',
+    break: 'text-ink bg-surface-2',
+    alert: 'text-danger bg-danger-soft',
+  }
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      <PageHeader
+        title="Live Floor Monitor"
+        description="สถานะที่นั่งรายพื้นที่และคิวแจ้งเตือน"
+        actions={
+          spaces.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-ink-muted">
+              พื้นที่
+              <select
+                value={space?.id ?? ''}
+                onChange={(e) => setSpaceId(e.target.value)}
+                className="min-h-tap rounded-control border border-border-strong bg-surface px-3 font-medium text-ink"
+              >
+                {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.floor}</option>)}
+              </select>
+            </label>
+          )
+        }
+      />
+      <DemoBanner />
+      {error && <ErrorState message={error.message} onRetry={refresh} />}
+
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="สรุปสถานะที่นั่ง">
+        {counts.map(({ k, n }) => {
+          const Icon = COUNTER_ICON[k]
+          return (
+            <li key={k} className="card flex items-center gap-3 p-4">
+              <span className={`grid size-10 shrink-0 place-items-center rounded-control ${COUNTER_TONE[k]}`}>
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-2xl leading-8 font-bold tabular">{n}</span>
+                <span className="block truncate text-xs text-ink-muted">{SEAT_STATES[k].label}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <Card className="p-5 md:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-h3 font-semibold">{space ? `${space.name} · ${space.floor}` : 'ผังที่นั่ง'}</h2>
+            <DemoTag />
+          </div>
+          <SeatLegend states={['available', 'reserved', 'occupied', 'break', 'alert']} className="mb-4" />
+          {loading && !space ? (
+            <Skeleton className="h-64" />
+          ) : (
+            <div className="rounded-card bg-surface-2 p-4">
+              <div className="grid grid-cols-4 justify-items-center gap-3 sm:grid-cols-6 lg:grid-cols-8">
+                {floor.map((s) => (
+                  <SeatTile key={s.label} label={s.label} state={s.state} space={space} attrs={seatAttributes(s.index)} />
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+
+        <Card as="section" aria-labelledby="alerts-title" className="p-5 md:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="alerts-title" className="flex items-center gap-2 text-h3 font-semibold">
+              <BellRing className="size-5 text-primary-ink" aria-hidden="true" /> คิวแจ้งเตือน
+            </h2>
+            <Badge tone={alerts.length ? 'danger' : 'success'}>{alerts.length} รายการ</Badge>
+          </div>
+          {alerts.length ? (
+            <ul className="mt-2 divide-y divide-border">
+              {alerts.map((a) => (
+                <AlertItem key={a.id} alert={a} showSpace={false} onRelease={request} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={CheckCheck} title="ไม่มีที่นั่งต้องจัดการ">ทุกที่นั่งในพื้นที่นี้ใช้งานตามเวลา</EmptyState>
+          )}
+        </Card>
+      </div>
+      {dialog}
+      <UndoToast toast={toast} onUndo={undo} onDone={done} />
+    </div>
+  )
+}
+
+/* ---------------- Patrol (tablet) ---------------- */
+
+export function PatrolPage() {
+  const { spaces, error, refresh } = useSpaces()
+  const releasedMap = useReleased()
+  const { request, dialog, toast, undo, done } = useRelease()
+  // Grouped by building → floor so the list follows a walking route; longest wait first inside each group.
+  const groups = useMemo(() => {
+    const map = new globalThis.Map()
+    for (const s of spaces) {
+      const items = alertsFrom(sampleFloor(s), s).filter((a) => !releasedMap[a.id])
+      if (!items.length) continue
+      const key = `${s.building} · ${s.floor}`
+      map.set(key, [...(map.get(key) ?? []), ...items])
+    }
+    return [...map.entries()]
+      .map(([key, items]) => ({ key, items: items.sort((x, y) => y.minutes - x.minutes) }))
+      .sort((x, y) => x.key.localeCompare(y.key, 'th')) // stable order: groups never jump while staff release seats
+  }, [spaces, releasedMap])
+  const total = groups.reduce((n, g) => n + g.items.length, 0)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        title="Patrol"
+        description={`เฉพาะที่นั่งที่เกินเวลาตามนโยบายแล้ว (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
+        actions={<Badge tone={total ? 'danger' : 'success'}>{total} รายการ</Badge>}
+      />
+      <DemoBanner />
+      {error && <ErrorState message={error.message} onRetry={refresh} />}
+      {groups.length ? (
+        groups.map((g) => (
+          <Card as="section" key={g.key} aria-label={g.key} className="overflow-clip">
+            <h2 className="sticky top-[var(--spacing-topbar)] z-10 flex items-center justify-between gap-2 border-b border-border bg-surface px-5 py-3 text-[15px] font-semibold md:px-6">
+              {g.key}
+              <span className="text-sm font-medium text-ink-muted tabular">{g.items.length} ที่นั่ง</span>
+            </h2>
+            <ul className="divide-y divide-border px-5 md:px-6">
+              {g.items.map((a) => <AlertItem key={a.id} alert={a} large onRelease={request} />)}
+            </ul>
+          </Card>
+        ))
+      ) : (
+        <Card>
+          <EmptyState icon={CheckCheck} title="เคลียร์ครบแล้ว">ไม่มีที่นั่งเกินเวลาในตอนนี้</EmptyState>
+        </Card>
+      )}
+      {dialog}
+      <UndoToast toast={toast} onUndo={undo} onDone={done} />
+    </div>
+  )
+}
+
+/* ---------------- Policies ---------------- */
+
+const FIELDS = [
+  { key: 'quota', label: 'จองได้สูงสุดต่อวัน', unit: 'รอบ', min: 1, max: 6 },
+  { key: 'grace', label: 'ระยะเวลาเช็กอินหลังเริ่มรอบ', unit: 'นาที', min: 5, max: 30 },
+  { key: 'breakMin', label: 'ความยาว Break Pass', unit: 'นาที', min: 15, max: 90 },
+  { key: 'noShow', label: 'โทษ No-show', unit: 'คะแนน', min: -30, max: 0 },
+  { key: 'overrun', label: 'โทษพักเกินเวลา', unit: 'คะแนน', min: -30, max: 0 },
+  { key: 'hogging', label: 'โทษยึดที่นั่ง', unit: 'คะแนน', min: -30, max: 0 },
+]
+
+export function PoliciesPage() {
+  const initial = useMemo(
+    () => ({
+      quota: 3,
+      grace: POLICY.checkinGraceMin,
+      breakMin: POLICY.breakPassMin,
+      noShow: POLICY.points.noShow,
+      overrun: POLICY.points.breakOverrun,
+      hogging: POLICY.points.hogging,
+      exam: false,
+    }),
+    [],
+  )
+  const [saved, setSaved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
+  const changes = FIELDS.filter((f) => draft[f.key] !== saved[f.key])
+  const examChanged = draft.exam !== saved.exam
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <PageHeader title="Policies" description="ตั้งค่ากติกาการจองและบทลงโทษ ค่าเริ่มต้นเป็นข้อเสนอ ยังรอ KMUTT อนุมัติ" />
+      <DemoBanner />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Card as="form" className="space-y-6 p-5 md:p-6" onSubmit={(e) => { e.preventDefault(); setSaved(draft) }}>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {FIELDS.map((f) => (
+              <label key={f.key} className="block space-y-1.5">
+                <span className="text-sm font-medium">{f.label}</span>
+                <span className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={f.min}
+                    max={f.max}
+                    value={draft[f.key]}
+                    onChange={(e) => setDraft({ ...draft, [f.key]: Number(e.target.value) })}
+                    className="h-11 w-full rounded-control border border-border-strong bg-surface px-3 tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  />
+                  <span className="w-14 shrink-0 text-sm text-ink-muted">{f.unit}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <label className="flex items-start gap-3 rounded-control bg-surface-2 p-4">
+            <input type="checkbox" checked={draft.exam} onChange={(e) => setDraft({ ...draft, exam: e.target.checked })} className="mt-1 size-5 accent-primary" />
+            <span>
+              <span className="block font-semibold">โหมดช่วงสอบ</span>
+              <span className="block text-sm text-ink-muted">ลดการจองล่วงหน้าเหลือ 3 วัน และจำกัด 2 รอบต่อวัน</span>
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            <Button variant="ghost" disabled={!changes.length && !examChanged} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
+            <Button type="submit" icon={Save} disabled={!changes.length && !examChanged}>บันทึก (สาธิต)</Button>
+          </div>
+        </Card>
+
+        <div className="space-y-6">
+          <Card className="p-5">
+            <h2 className="mb-3 text-h3 font-semibold">ก่อน → หลัง</h2>
+            {changes.length || examChanged ? (
+              <ul className="space-y-2 text-sm">
+                {changes.map((f) => (
+                  <li key={f.key} className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">{f.label}</span>
+                    <span className="font-semibold tabular whitespace-nowrap">{saved[f.key]} → <span className="text-primary-ink">{draft[f.key]}</span></span>
+                  </li>
+                ))}
+                {examChanged && (
+                  <li className="flex justify-between gap-2"><span className="text-ink-muted">โหมดช่วงสอบ</span><span className="font-semibold text-primary-ink">{draft.exam ? 'เปิด' : 'ปิด'}</span></li>
+                )}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-muted">ยังไม่มีการเปลี่ยนแปลง</p>
+            )}
+          </Card>
+          <Card className="p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-h3 font-semibold">ประวัติการแก้ไข</h2>
+              <DemoTag />
+            </div>
+            <ul className="divide-y divide-border text-sm">
+              {SAMPLE_AUDIT.map((a) => (
+                <li key={a.at} className="py-2.5">
+                  <p>{a.change}</p>
+                  <p className="text-xs text-ink-subtle tabular">{a.at} · {a.who}</p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- Analytics ---------------- */
+
+const HEAT = ['bg-heat-0 text-heat-0-ink', 'bg-heat-1 text-heat-1-ink', 'bg-heat-2 text-heat-2-ink', 'bg-heat-3 text-heat-3-ink', 'bg-heat-4 text-heat-4-ink']
+const heatClass = (v) => HEAT[Math.min(4, Math.floor(v / 20))]
+
+export function AnalyticsPage() {
+  const { spaces, error, refresh } = useSpaces()
+  const [range, setRange] = useState('week')
+  const heat = useMemo(() => sampleHeatmap(spaces), [spaces])
+  const RATES = [
+    { label: 'อัตรา No-show', value: `${SAMPLE_RATES.noShow}%` },
+    { label: 'พักเกินเวลา', value: `${SAMPLE_RATES.breakOverrun}%` },
+    { label: 'ใช้งานเฉลี่ยต่อรอบ', value: `${SAMPLE_RATES.avgSession} นาที` },
+    { label: 'ปล่อยที่นั่งวันนี้', value: `${SAMPLE_RATES.releasedToday} ที่` },
+  ]
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      <PageHeader
+        title="Analytics"
+        description="ความหนาแน่นรายโซนรายชั่วโมง และอัตราการใช้งานผิดเงื่อนไข"
+        actions={<Segmented label="ช่วงเวลา" value={range} onChange={setRange} options={[{ id: 'week', label: '7 วัน' }, { id: 'month', label: '30 วัน' }]} />}
+      />
+      <Callout tone="warning" icon={AlertTriangle}>
+        <strong className="font-semibold">ข้อมูลตัวอย่างทั้งหมด</strong> — ยังไม่มีสถิติการใช้งานจริงหรือผลการทดลองใช้
+      </Callout>
+      {error && <ErrorState message={error.message} onRetry={refresh} />}
+
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {RATES.map((r) => (
+          <li key={r.label} className="card p-4 md:p-5">
+            <p className="text-sm text-ink-muted">{r.label}</p>
+            <p className="mt-1 text-2xl font-bold tabular md:text-[28px]">{r.value}</p>
+          </li>
+        ))}
+      </ul>
+
+      <Card className="p-5 md:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-h3 font-semibold">ความหนาแน่นเฉลี่ย (%) · โซน × ชั่วโมง</h2>
+          <ul className="flex items-center gap-1 text-xs text-ink-muted" aria-label="สเกลสี">
+            <li>0</li>
+            {HEAT.map((c, i) => <li key={i} aria-hidden="true" className={`h-3 w-6 rounded-[3px] ${c.split(' ')[0]}`} />)}
+            <li>100</li>
+          </ul>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] table-fixed border-separate border-spacing-1 text-sm">
+            <colgroup>
+              <col className="w-48" />
+              {heat.hours.map((h) => <col key={h} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" className="text-left font-medium text-ink-muted">โซน</th>
+                {heat.hours.map((h) => (
+                  <th key={h} scope="col" className="font-medium text-ink-muted tabular">{String(h).padStart(2, '0')}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {heat.rows.map((row) => (
+                <tr key={row.zone}>
+                  <th scope="row" className="truncate pr-2 text-left font-medium">{row.zone}</th>
+                  {row.values.map((v, i) => (
+                    <td key={i} className={`h-10 rounded-[6px] text-center font-semibold tabular ${heatClass(v)}`}>{v}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  )
+}

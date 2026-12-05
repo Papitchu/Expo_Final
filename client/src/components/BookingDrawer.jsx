@@ -1,0 +1,367 @@
+import { ArrowLeft, ArrowRight, CalendarDays, QrCode, ShieldCheck, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMyBookings } from '../context/bookings.js'
+import { usePolling } from '../hooks/usePolling.js'
+import { createBooking } from '../services/bookings.js'
+import { PILOT_NOTE, POLICY } from '../services/demo.js'
+import { getAvailability } from '../services/spaces.js'
+import { crowdLevel } from '../utils/density.js'
+import { isOpenAt } from '../utils/time.js'
+import { addDays, categoryLabel, formatDate, slotLabel, toDateString } from '../utils/format.js'
+import { ATTRIBUTES, fullSeatId, seatAttributes, zonesFor } from '../utils/seats.js'
+import CrowdBadge from './CrowdBadge.jsx'
+import Drawer from './Drawer.jsx'
+import SeatMap, { SeatLegend } from './SeatMap.jsx'
+import Stepper from './Stepper.jsx'
+import { Button, Callout, Chip, DemoTag, ErrorState, Skeleton } from './ui.jsx'
+
+const BOOKING_WINDOW_DAYS = 7
+const STEPS = ['วันและเวลา', 'ชั้นและโซน', 'เลือกที่นั่ง']
+
+function dayParts(dateString) {
+  const d = new Date(`${dateString}T00:00:00`)
+  return {
+    weekday: d.toLocaleDateString('th-TH', { weekday: 'short' }),
+    day: d.toLocaleDateString('th-TH', { day: 'numeric' }),
+    month: d.toLocaleDateString('th-TH', { month: 'short' }),
+  }
+}
+
+function slotRemainingText(slot, category) {
+  if (slot.past) return 'ผ่านไปแล้ว'
+  if (slot.remaining <= 0) return 'เต็ม'
+  return category === 'meeting' ? 'ว่าง' : `ว่าง ${slot.remaining}`
+}
+
+/* ---------------- Step 1 ---------------- */
+
+function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
+  const today = toDateString()
+  const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
+  const dayFull = slots?.every((x) => x.past || x.remaining <= 0)
+
+  return (
+    <div className="space-y-6">
+      <fieldset className="min-w-0">
+        <legend className="mb-3 text-sm font-semibold">วันที่</legend>
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {days.map((d) => {
+            const p = dayParts(d)
+            const active = d === date
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={active}
+                aria-label={formatDate(d)}
+                onClick={() => onDate(d)}
+                className={`flex min-w-[60px] shrink-0 flex-col items-center rounded-control border px-2 py-2 transition-colors ${
+                  active ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface text-ink hover:border-border-strong'
+                }`}
+              >
+                <span className={`text-xs ${active ? '' : 'text-ink-muted'}`}>{d === today ? 'วันนี้' : p.weekday}</span>
+                <span className="text-lg leading-7 font-bold tabular">{p.day}</span>
+                <span className={`text-xs ${active ? '' : 'text-ink-subtle'}`}>{p.month}</span>
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="min-w-0">
+        <legend className="mb-3 text-sm font-semibold">ช่วงเวลา (1 ชั่วโมง)</legend>
+        {!slots ? (
+          <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {slots.map((s) => {
+              const disabled = s.past || s.remaining <= 0
+              const active = slot === s.slot
+              return (
+                <button
+                  key={s.slot}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  aria-label={`${slotLabel(s.slot)} · ${slotRemainingText(s, space.category)}`}
+                  onClick={() => onSlot(s.slot)}
+                  className={`flex min-h-14 flex-col items-center justify-center rounded-control border px-1 transition-colors ${
+                    active
+                      ? 'border-primary bg-primary text-on-primary'
+                      : disabled
+                        ? 'hatch border-border bg-surface-2 text-ink-subtle'
+                        : 'border-border bg-surface hover:border-crowd-low hover:bg-crowd-low-soft'
+                  }`}
+                >
+                  <span className="text-sm font-semibold tabular">{slotLabel(s.slot)}</span>
+                  <span className={`text-xs ${active ? '' : disabled ? '' : 'text-crowd-low-ink'}`}>{slotRemainingText(s, space.category)}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {dayFull && (
+          <Callout tone="neutral" icon={CalendarDays} className="mt-4">
+            วันนี้ไม่มีช่วงเวลาว่างแล้ว
+            {date < maxDate && (
+              <button type="button" onClick={() => onDate(addDays(date, 1))} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
+                ดูวันถัดไป
+              </button>
+            )}
+          </Callout>
+        )}
+      </fieldset>
+    </div>
+  )
+}
+
+/* ---------------- Step 2 ---------------- */
+
+function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
+  const taken = selectedSlot?.takenSeats ?? []
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold">{space.building} · {space.floor}</p>
+        {space.category === 'library' && <DemoTag>แบ่งโซนจากข้อมูลตัวอย่าง</DemoTag>}
+      </div>
+      <div className="space-y-3" role="radiogroup" aria-label="โซน">
+        {zones.map((z) => {
+          const free = space.category === 'library' ? z.seats.filter((s) => !taken.includes(s)).length : selectedSlot?.remaining ?? 0
+          const cap = space.category === 'library' ? z.seats.length : space.category === 'meeting' ? 1 : space.capacity
+          const density = cap ? 1 - free / cap : 1
+          const active = zone === z.id
+          return (
+            <button
+              key={z.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={`${z.name} · ${space.category === 'meeting' ? (free > 0 ? 'ห้องว่าง' : 'ถูกจองแล้ว') : `ว่าง ${free} จาก ${cap} ที่`}`}
+              disabled={free <= 0}
+              onClick={() => onZone(z.id)}
+              className={`flex w-full items-center gap-4 rounded-card border p-4 text-left transition-colors disabled:opacity-50 ${
+                active ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border bg-surface hover:border-border-strong'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? 'border-primary' : 'border-border-strong'}`}
+              >
+                {active && <span className="size-2.5 rounded-full bg-primary" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{z.name}</span>
+                <span className="block text-sm text-ink-muted tabular">
+                  {space.category === 'meeting' ? (free > 0 ? 'ห้องว่างในรอบนี้' : 'ห้องถูกจองแล้ว') : `ว่าง ${free} จาก ${cap} ที่`}
+                </span>
+              </span>
+              <CrowdBadge density={density} />
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs text-ink-subtle">ความหนาแน่นในขั้นนี้คำนวณจากการจองในรอบที่เลือก ไม่ใช่จำนวนคนตอนนี้</p>
+    </div>
+  )
+}
+
+/* ---------------- Step 3 ---------------- */
+
+function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, onAttr }) {
+  if (space.category === 'coworking') {
+    return (
+      <Callout tone="neutral" icon={Users} title="Co-working ไม่ต้องเลือกที่นั่ง">
+        เลือกที่ว่างได้ตามสะดวกเมื่อมาถึง พื้นที่รับได้สูงสุด {space.capacity} คน รอบนี้เหลือ {selectedSlot?.remaining ?? 0} ที่
+      </Callout>
+    )
+  }
+  if (space.category === 'meeting') {
+    return (
+      <div className="space-y-3">
+        <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${space.minGroupSize ?? 3} คน`}>
+          หลังยืนยัน คุณจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายใน 15 นาที หากสมาชิกไม่ครบ ห้องจะถูกปล่อยคืนอัตโนมัติ
+        </Callout>
+        <p className="text-sm text-ink-muted">รองรับได้สูงสุด {space.capacity} คน</p>
+      </div>
+    )
+  }
+
+  const taken = selectedSlot?.takenSeats ?? []
+  const matching = zoneSeats.filter((l) => !taken.includes(l) && attrFilter.every((a) => seatAttributes(space.seats.indexOf(l)).includes(a)))
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">อยากได้ที่นั่งแบบไหน?</p>
+          <DemoTag>คุณสมบัติที่นั่งเป็นข้อมูลตัวอย่าง</DemoTag>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ATTRIBUTES.map((a) => (
+            <Chip key={a.id} selected={attrFilter.includes(a.id)} onClick={() => onAttr(a.id)}>
+              {a.label}
+            </Chip>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-ink-muted tabular" aria-live="polite">
+          {attrFilter.length ? `ตรงเงื่อนไขและว่าง ${matching.length} ที่` : `ว่าง ${zoneSeats.filter((l) => !taken.includes(l)).length} ที่ในโซนนี้`}
+        </p>
+      </div>
+      <SeatLegend />
+      <SeatMap space={space} seats={zoneSeats} takenSeats={taken} selected={seat} onSelect={onSeat} attrFilter={attrFilter} />
+    </div>
+  )
+}
+
+/* ---------------- Drawer ---------------- */
+
+export default function BookingDrawer({ space, onClose }) {
+  const navigate = useNavigate()
+  const myBookings = useMyBookings()
+  const today = toDateString()
+  const maxDate = addDays(today, BOOKING_WINDOW_DAYS)
+
+  const [step, setStep] = useState(1)
+  const [date, setDate] = useState(today)
+  const [slot, setSlot] = useState('')
+  const zones = useMemo(() => zonesFor(space), [space])
+  const [zone, setZone] = useState(zones.length === 1 ? zones[0].id : '')
+  const [seat, setSeat] = useState('')
+  const [attrFilter, setAttrFilter] = useState([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const slots = usePolling(() => getAvailability(space.id, date), 15_000, `${space.id}|${date}`)
+  const selectedSlot = slots.data?.find((x) => x.slot === slot)
+  const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
+  const isLibrary = space.category === 'library'
+  const isMeeting = space.category === 'meeting'
+
+  const canNext = step === 1 ? Boolean(slot) : step === 2 ? Boolean(zone) : false
+  const ready = slot && zone && (!isLibrary || seat)
+
+  function changeDate(value) {
+    setDate(value)
+    setSlot('')
+    setSeat('')
+  }
+  function toggleAttr(id) {
+    setAttrFilter((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+  }
+
+  async function confirm() {
+    setBusy(true)
+    setError('')
+    try {
+      const booking = await createBooking({ spaceId: space.id, date, slot, seatId: isLibrary ? seat : undefined })
+      myBookings.refresh()
+      if (isMeeting) {
+        navigate(`/bookings/${booking.id}`, { state: { flash: 'ล็อกห้องไว้ให้แล้ว ชวนเพื่อนสแกน QR ให้ครบก่อนหมดเวลา' } })
+      } else {
+        navigate('/my-bookings', { state: { flash: `จองสำเร็จ · ${booking.id}`, highlight: booking.id } })
+      }
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+      slots.refresh()
+    }
+  }
+
+  const when = slot ? `${formatDate(date)} · ${slotLabel(slot)}` : ''
+  const zoneName = zone && zones.length > 1 ? zones.find((z) => z.id === zone)?.name.split(' · ')[0] : ''
+  const blocker =
+    step === 1 && !slot ? 'เลือกช่วงเวลาก่อน' : step === 2 && !zone ? 'เลือกโซนก่อน' : step === 3 && !ready ? 'เลือกที่นั่งบนผังก่อนยืนยัน' : ''
+
+  const { label: crowdText } = crowdLevel(space.density)
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={space.name}
+      subtitle={`${categoryLabel(space.category)} · ${space.building} ${space.floor} · ${isOpenAt() ? `ตอนนี้${crowdText}` : 'ตอนนี้ปิดอยู่'}`}
+      header={<Stepper steps={STEPS} current={step} onStep={setStep} />}
+      footer={
+        <div className="space-y-3">
+          {step === 3 && (
+            <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน">
+              เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show ({POLICY.points.noShow} คะแนน) และที่นั่งถูกปล่อยคืน ·
+              Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที · ยกเลิกก่อนเริ่ม 30 นาทีไม่เสียคะแนน
+              {!POLICY.enforced && <span className="mt-1 block text-xs font-medium">คะแนนข้างต้น: {PILOT_NOTE}</span>}
+            </Callout>
+          )}
+          {error && <ErrorState message={error} />}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm" aria-live="polite">
+            <p className="text-ink-muted tabular">
+              {when || 'ยังไม่ได้เลือกวันและเวลา'}
+              {zoneName && ` · ${zoneName}`}
+            </p>
+            {seat ? (
+              <p className="font-mono text-[15px] font-semibold text-ink">{fullSeatId(space, seat)}</p>
+            ) : (
+              blocker && <p id="booking-blocker" className="text-ink-subtle">{blocker}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {step > 1 && (
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(step - 1)} className="px-4" aria-label="ย้อนกลับ">
+                <span className="hidden sm:inline">ย้อนกลับ</span>
+              </Button>
+            )}
+            <span className="flex-1" />
+            {step < 3 ? (
+              <Button disabled={!canNext} aria-describedby={blocker ? 'booking-blocker' : undefined} onClick={() => setStep(step + 1)}>
+                ถัดไป <ArrowRight className="size-[18px]" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button disabled={!ready} aria-describedby={blocker ? 'booking-blocker' : undefined} busy={busy} onClick={confirm}>
+                {busy ? 'กำลังจอง…' : isMeeting ? 'ยืนยันและสร้าง QR' : 'ยืนยันการจอง'}
+              </Button>
+            )}
+          </div>
+        </div>
+      }
+    >
+      {slots.error && !slots.data && <ErrorState message={slots.error.message} onRetry={slots.refresh} className="mb-4" />}
+      {step === 1 && (
+        <DateTimeStep
+          space={space}
+          date={date}
+          onDate={changeDate}
+          slots={slots.data}
+          slot={slot}
+          onSlot={(v) => {
+            setSlot(v)
+            setSeat('')
+          }}
+          maxDate={maxDate}
+        />
+      )}
+      {step === 2 && (
+        <ZoneStep
+          space={space}
+          zones={zones}
+          zone={zone}
+          onZone={(z) => {
+            setZone(z)
+            setSeat('')
+          }}
+          selectedSlot={selectedSlot}
+        />
+      )}
+      {step === 3 && (
+        <SeatStep
+          space={space}
+          zoneSeats={zoneSeats}
+          selectedSlot={selectedSlot}
+          seat={seat}
+          onSeat={setSeat}
+          attrFilter={attrFilter}
+          onAttr={toggleAttr}
+        />
+      )}
+    </Drawer>
+  )
+}

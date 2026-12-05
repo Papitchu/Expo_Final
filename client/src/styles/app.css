@@ -1,0 +1,215 @@
+/* Seatsense design tokens — see DESIGN.md §9. */
+@import "tailwindcss";
+
+/* `dark:` targets the resolved theme on <html data-theme>, set before first paint (index.html). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-brand: #F37021;
+  --color-canvas: #FAFAF9;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F5F5F4;
+  --color-border: #E7E5E4;
+  --color-border-strong: #D6D3D1;
+  --color-ink: #1C1917;
+  --color-ink-muted: #57534E;
+  --color-ink-subtle: #78716C;
+  --color-primary: #C2410C;
+  --color-primary-hover: #9A3412;
+  --color-on-primary: #FFFFFF;
+  --color-primary-ink: #C2410C;
+  --color-primary-soft: #FFF7ED;
+  --color-primary-soft-ink: #9A3412;
+  --color-ring: #C2410C;
+  --color-success: #15803D;
+  --color-success-soft: #DCFCE7;
+  --color-warning: #B45309;
+  --color-warning-soft: #FEF3C7;
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEE2E2;
+  --color-scrim: rgb(12 10 9 / 0.5);
+
+  --color-crowd-low: #22C55E;
+  --color-crowd-low-soft: #DCFCE7;
+  --color-crowd-low-ink: #166534;
+  --color-crowd-moderate: #FBBF24;
+  --color-crowd-moderate-soft: #FEF3C7;
+  --color-crowd-moderate-ink: #92400E;
+  --color-crowd-high: #EF4444;
+  --color-crowd-high-soft: #FEE2E2;
+  --color-crowd-high-ink: #991B1B;
+
+  --color-seat-reserved: #FEF3C7;
+  --color-seat-reserved-ink: #92400E;
+  --color-seat-occupied: #E7E5E4;
+  --color-seat-alert: #DC2626;
+
+  /* Analytics heatmap: sequential KMUTT orange; each step carries its own AA text colour. */
+  --color-heat-0: #FFF7ED;
+  --color-heat-0-ink: #7C2D12;
+  --color-heat-1: #FED7AA;
+  --color-heat-1-ink: #7C2D12;
+  --color-heat-2: #FB923C;
+  --color-heat-2-ink: #431407;
+  --color-heat-3: #C2410C;
+  --color-heat-3-ink: #FFFFFF;
+  --color-heat-4: #7C2D12;
+  --color-heat-4-ink: #FFFFFF;
+
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-display: 2.5rem;
+  --text-display--line-height: 3.25rem;
+  --text-h1: 1.875rem;
+  --text-h1--line-height: 2.5rem;
+  --text-h2: 1.375rem;
+  --text-h2--line-height: 2rem;
+  --text-h3: 1.125rem;
+  --text-h3--line-height: 1.75rem;
+
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+
+  --shadow-xs: 0 1px 2px rgb(28 25 23 / 0.05);
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 4px 16px rgb(28 25 23 / 0.06);
+  --shadow-raised: 0 2px 4px rgb(28 25 23 / 0.04), 0 12px 28px rgb(28 25 23 / 0.1);
+  --shadow-overlay: 0 24px 64px rgb(28 25 23 / 0.22);
+  --shadow-pin: 0 2px 6px rgb(28 25 23 / 0.25);
+
+  --container-content: 1240px;
+  --spacing-tap: 44px;
+  --spacing-topbar: 64px;
+  --spacing-tabbar: 64px;
+
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer theme {
+  [data-theme="dark"] {
+    --color-canvas: #0C0A09;
+    --color-surface: #1C1917;
+    --color-surface-2: #292524;
+    --color-border: #3A3532;
+    --color-border-strong: #57534E;
+    --color-ink: #F5F5F4;
+    --color-ink-muted: #A8A29E;
+    --color-ink-subtle: #8A837E;
+    --color-primary: #FB923C;
+    --color-primary-hover: #FDBA74;
+    --color-on-primary: #1C1917;
+    --color-primary-ink: #FB923C;
+    --color-primary-soft: #2A1A10;
+    --color-primary-soft-ink: #FDBA74;
+    --color-ring: #FB923C;
+    --color-success: #4ADE80;
+    --color-success-soft: #052E16;
+    --color-warning: #FBBF24;
+    --color-warning-soft: #3A2A05;
+    --color-danger: #F87171;
+    --color-danger-soft: #3B0D0D;
+    --color-scrim: rgb(0 0 0 / 0.6);
+    --color-crowd-low-soft: #052E16;
+    --color-crowd-low-ink: #4ADE80;
+    --color-crowd-moderate-soft: #3A2A05;
+    --color-crowd-moderate-ink: #FBBF24;
+    --color-crowd-high-soft: #3B0D0D;
+    --color-crowd-high-ink: #F87171;
+    --color-seat-reserved: #3A2A05;
+    --color-seat-reserved-ink: #FBBF24;
+    --color-seat-occupied: #3A3532;
+    --color-heat-0: #292524;
+    --color-heat-0-ink: #D6D3D1;
+    --color-heat-1: #431407;
+    --color-heat-1-ink: #FED7AA;
+    --color-heat-2: #9A3412;
+    --color-heat-2-ink: #FFEDD5;
+    --color-heat-3: #EA580C;
+    --color-heat-3-ink: #1C1917;
+    --color-heat-4: #FDBA74;
+    --color-heat-4-ink: #1C1917;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.4);
+    --shadow-overlay: 0 24px 64px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-width: 320px;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.625;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+  button, [role="button"], a, select, summary, label[for] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Card surface: soft elevation in light, border + step in dark. */
+  .card {
+    background: var(--color-surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+  [data-theme="dark"] .card {
+    box-shadow: none;
+    outline: 1px solid var(--color-border);
+    outline-offset: -1px;
+  }
+  /* Horizontal chip rows on touch: scroll without a visible bar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hatch {
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(120 113 108 / 0.18) 5px 6px);
+  }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

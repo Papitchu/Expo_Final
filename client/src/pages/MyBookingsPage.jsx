@@ -1,54 +1,137 @@
-import { useState } from 'react'
+import { CalendarPlus, CalendarX, ChevronRight, Map, Ticket } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import ActivePassCard from '../components/ActivePassCard.jsx'
+import CreditScoreCard from '../components/CreditScoreCard.jsx'
+import CrossLinkCard from '../components/CrossLinkCard.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
-import { usePolling } from '../hooks/usePolling.js'
-import { myBookings } from '../services/bookings.js'
-import { UPCOMING_STATUSES, formatDate, formatTimestamp, slotLabel } from '../utils/format.js'
+import { Callout, Card, EmptyState, ErrorState, LinkButton, PageHeader, Segmented, Skeleton } from '../components/ui.jsx'
+import { useMyBookings } from '../context/bookings.js'
+import { creditFor } from '../services/demo.js'
+import { categoryLabel, formatDate, slotLabel, UPCOMING_STATUSES } from '../utils/format.js'
+import { fullSeatId } from '../utils/seats.js'
+import { slotStartMs } from '../utils/time.js'
+import { CheckCircle2 } from 'lucide-react'
+
+/** The booking to show on the pass: in progress first, else the next one coming up. */
+function pickActive(bookings) {
+  return bookings
+    .filter((b) => UPCOMING_STATUSES.includes(b.status))
+    .sort((a, b) => slotStartMs(a.date, a.slot) - slotStartMs(b.date, b.slot))[0]
+}
+
+function BookingRow({ b, highlight }) {
+  return (
+    <li>
+      <Link
+        to={`/bookings/${b.id}`}
+        className={`group flex items-center gap-4 rounded-control px-3 py-3.5 text-ink no-underline transition-colors hover:bg-surface-2 md:px-4 ${
+          highlight ? 'bg-primary-soft' : ''
+        }`}
+      >
+        <div className="hidden w-16 shrink-0 text-center sm:block">
+          <p className="text-xs text-ink-muted">{formatDate(b.date).split(' ')[0]}</p>
+          <p className="text-h3 font-bold tabular">{b.slot}</p>
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={b.status} />
+            <span className="text-xs text-ink-subtle">{categoryLabel(b.category)}</span>
+          </div>
+          <p className="truncate font-semibold">{b.space?.name}</p>
+          <p className="truncate text-sm text-ink-muted tabular">
+            {formatDate(b.date)} · {slotLabel(b.slot)}
+            {b.seatId && ` · ${fullSeatId(b.space, b.seatId)}`}
+            {b.category === 'meeting' && ` · ${b.participants.length} คน`}
+          </p>
+        </div>
+        <ChevronRight className="size-5 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      </Link>
+    </li>
+  )
+}
 
 export default function MyBookingsPage() {
   const { state } = useLocation()
+  const { data, error, loading, refresh } = useMyBookings()
   const [tab, setTab] = useState('upcoming')
-  const { data, error, loading } = usePolling(myBookings, 30_000)
 
-  const rows = (data ?? []).filter((b) => UPCOMING_STATUSES.includes(b.status) === (tab === 'upcoming'))
+  const all = useMemo(() => data ?? [], [data])
+  const active = useMemo(() => pickActive(all), [all])
+  const credit = useMemo(() => creditFor(all), [all])
+  const upcoming = all.filter((b) => UPCOMING_STATUSES.includes(b.status) && b.id !== active?.id)
+  const past = all.filter((b) => !UPCOMING_STATUSES.includes(b.status))
+  const rows = tab === 'upcoming' ? upcoming : past
 
   return (
-    <section>
-      <h1>การจองของฉัน</h1>
-      {state?.flash && <p className="flash" role="status">{state.flash}</p>}
+    <div className="mx-auto max-w-content space-y-8 px-4 py-6 md:px-6 md:py-10 xl:px-8">
+      <PageHeader
+        title="การจองของฉัน"
+        description="บัตรผ่านเช็กอิน Break Pass และประวัติการจองทั้งหมด"
+        actions={<LinkButton to="/book" icon={CalendarPlus} variant="secondary">จองเพิ่ม</LinkButton>}
+      />
 
-      <div className="chips" role="tablist">
-        {[['upcoming', 'กำลังจะมาถึง'], ['past', 'ประวัติ']].map(([key, label]) => (
-          <button key={key} type="button" role="tab" className="chip" aria-selected={tab === key} aria-pressed={tab === key} onClick={() => setTab(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="error-message" role="alert">{error.message}</p>}
-      {loading && !data && <p>กำลังโหลด…</p>}
-
-      <div className="records">
-        {rows.map((b) => (
-          <article key={b.id} className={`record ${state?.highlight === b.id ? 'record-highlight' : ''}`}>
-            <StatusBadge status={b.status} />
-            <h3>{b.space?.name}</h3>
-            <p>
-              {formatDate(b.date)} · {slotLabel(b.slot)}
-              {b.seatId && <> · ที่นั่ง {b.seatId}</>}
-              {b.category === 'meeting' && <> · {b.participants.length} คน</>}
-            </p>
-            <p className="timestamp">จองเมื่อ {formatTimestamp(b.createdAt)} · {b.id}</p>
-            <Link className="card-link" to={`/bookings/${b.id}`}>รายละเอียด →</Link>
-          </article>
-        ))}
-      </div>
-      {data && !rows.length && (
-        <p>
-          {tab === 'upcoming' ? 'ยังไม่มีการจองที่กำลังจะมาถึง' : 'ยังไม่มีประวัติการจอง'} ·{' '}
-          <Link className="text-link" to="/">ค้นหาพื้นที่</Link>
-        </p>
+      {state?.flash && (
+        <Callout tone="primary" icon={CheckCircle2} className="[animation:toast-in_200ms_ease-out]">
+          <span role="status">{state.flash}</span>
+        </Callout>
       )}
-    </section>
+      {error && <ErrorState message={error.message} onRetry={refresh} />}
+
+      {loading && !data ? (
+        <Card className="p-6"><Skeleton className="h-48" /></Card>
+      ) : active ? (
+        <ActivePassCard booking={active} onChanged={refresh} />
+      ) : (
+        data && (
+          <Card>
+            <EmptyState
+              icon={Ticket}
+              title="ยังไม่มีบัตรผ่านที่ใช้งาน"
+              action={<LinkButton to="/book">ค้นหาที่นั่ง</LinkButton>}
+            >
+              จองที่นั่งแล้ว QR เช็กอินและตัวจับเวลาจะแสดงที่นี่
+            </EmptyState>
+          </Card>
+        )
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section aria-labelledby="list-title" className="card p-2 md:p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-3 md:px-3">
+            <h2 id="list-title" className="text-h3 font-semibold">รายการจอง</h2>
+            <Segmented
+              label="ช่วงเวลา"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { id: 'upcoming', label: 'กำลังจะมาถึง', count: upcoming.length },
+                { id: 'past', label: 'ประวัติ', count: past.length },
+              ]}
+            />
+          </div>
+          {rows.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {rows.map((b) => <BookingRow key={b.id} b={b} highlight={state?.highlight === b.id} />)}
+            </ul>
+          ) : (
+            data && (
+              <EmptyState icon={CalendarX} title={tab === 'upcoming' ? 'ไม่มีการจองอื่นที่กำลังจะมาถึง' : 'ยังไม่มีประวัติการจอง'}>
+                {tab === 'upcoming' && active ? 'การจองถัดไปของคุณแสดงอยู่ในบัตรผ่านด้านบน' : null}
+              </EmptyState>
+            )
+          )}
+        </section>
+
+        <CreditScoreCard credit={credit} />
+      </div>
+
+      <nav aria-label="ไปยังหน้าอื่น">
+        <ul className="grid gap-4 md:grid-cols-2 md:gap-6">
+          <li><CrossLinkCard to="/book" icon={CalendarPlus} title="จองรอบถัดไป" description="เลือกที่นั่งตามปลั๊ก หน้าต่าง หรือโต๊ะที่ชอบ" /></li>
+          <li><CrossLinkCard to="/" icon={Map} title="ดูแผนที่ความหนาแน่น" description="เช็กว่าอาคารไหนยังว่างก่อนออกเดิน" /></li>
+        </ul>
+      </nav>
+    </div>
   )
 }

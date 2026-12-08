@@ -1,3 +1,5 @@
+import { buildingPosition } from './geo.js'
+
 /**
  * Crowd level for an occupancy ratio (0–1). Thresholds 50% / 80% (DESIGN.md §3).
  * Every UI shows shape + label + percentage, never colour alone.
@@ -12,22 +14,26 @@ export function crowdLevel(density) {
 }
 
 
-/** Roll spaces up into one entry per building (for map pins and the synced list). */
+/**
+ * Roll spaces up into one entry per building (for map pins and the synced list).
+ * The pin sits on the building's own coordinates from /admin/spaces; only a building
+ * without coordinates falls back to the middle of its reading areas.
+ */
 export function groupByBuilding(spaces) {
   const groups = new Map()
   for (const s of spaces) {
-    const g = groups.get(s.building) ?? { name: s.building, spaces: [], activeCount: 0, capacity: 0, lat: 0, lng: 0 }
+    const g = groups.get(s.building) ?? {
+      name: s.building, buildingId: s.buildingId ?? null, spaces: [], activeCount: 0, capacity: 0,
+      own: { lat: s.buildingLat, lng: s.buildingLng },
+    }
     g.spaces.push(s)
     g.activeCount += s.activeCount
     g.capacity += s.capacity
-    g.lat += s.lat
-    g.lng += s.lng
     groups.set(s.building, g)
   }
-  return [...groups.values()].map((g) => ({
-    ...g,
-    lat: g.lat / g.spaces.length,
-    lng: g.lng / g.spaces.length,
-    density: g.capacity ? Math.min(g.activeCount / g.capacity, 1) : 0,
-  }))
+  return [...groups.values()].flatMap(({ own, ...g }) => {
+    const pos = buildingPosition(own, g.spaces)
+    if (!pos) return []
+    return [{ ...g, ...pos, density: g.capacity ? Math.min(g.activeCount / g.capacity, 1) : 0 }]
+  })
 }

@@ -29,16 +29,18 @@ export default function HomePage() {
   const geo = useGeolocation()
   const [manualBuilding, setManualBuilding] = useState('')
 
+  const grouped = useMemo(() => groupByBuilding(spaces ?? []), [spaces])
+
   const origin = useMemo(() => {
     if (geo.status === 'ok') return geo.coords
-    const ref = manualBuilding && spaces?.find((s) => s.building === manualBuilding)
+    const ref = manualBuilding && grouped.find((b) => b.name === manualBuilding)
     return ref ? { lat: ref.lat, lng: ref.lng } : null
-  }, [geo.status, geo.coords, manualBuilding, spaces])
+  }, [geo.status, geo.coords, manualBuilding, grouped])
 
   const buildings = useMemo(() => {
-    const rows = groupByBuilding(spaces ?? []).map((b) => ({ ...b, distance: origin ? haversine(origin, b) : null }))
+    const rows = grouped.map((b) => ({ ...b, distance: origin ? haversine(origin, b) : null }))
     return rows.sort((a, b) => (origin ? a.distance - b.distance : a.density - b.density))
-  }, [spaces, origin])
+  }, [grouped, origin])
 
   const nearest = open && origin ? buildings.find((b) => b.density < 1) : null
 

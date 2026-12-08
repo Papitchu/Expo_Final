@@ -1,12 +1,14 @@
 import { LocateFixed, MapPin, Moon, Navigation } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useGoogleMaps } from '../hooks/useGoogleMaps.js'
 import { crowdGlyphMarkup } from '../utils/crowdGlyph.js'
 import { crowdLevel } from '../utils/density.js'
 import { formatDistance } from '../utils/distance.js'
+import { CAMPUS_CENTER, toPlan } from '../utils/geo.js'
 import { nextOpenLabel } from '../utils/time.js'
 import CrowdBadge, { CrowdGlyph, CrowdLegend, CrowdMeter } from './CrowdBadge.jsx'
+import SchematicPlan from './SchematicPlan.jsx'
 import { Skeleton } from './ui.jsx'
 
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID'
@@ -62,12 +64,8 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
         const { Map: GMap } = await maps.importLibrary('maps')
         await maps.importLibrary('marker')
         if (!alive || !boxRef.current) return
-        const center = buildings.reduce(
-          (acc, b) => ({ lat: acc.lat + b.lat / buildings.length, lng: acc.lng + b.lng / buildings.length }),
-          { lat: 0, lng: 0 },
-        )
         mapRef.current = new GMap(boxRef.current, {
-          center, zoom: 17, mapId: MAP_ID, gestureHandling: 'cooperative',
+          center: CAMPUS_CENTER, zoom: 17, mapId: MAP_ID, gestureHandling: 'cooperative',
           streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false,
         })
         setReady(true)
@@ -85,6 +83,14 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
     const map = mapRef.current
     if (!ready || !map || !maps.marker) return
     const markers = markersRef.current
+    // Drop pins for buildings that were renamed, deleted or lost their coordinates.
+    const names = new Set(buildings.map((b) => b.name))
+    for (const [name, marker] of markers) {
+      if (!names.has(name)) {
+        marker.map = null
+        markers.delete(name)
+      }
+    }
     for (const b of buildings) {
       let marker = markers.get(b.name)
       if (!marker) {
@@ -92,9 +98,12 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
         el.type = 'button'
         el.className = 'flex flex-col items-center bg-transparent p-0 cursor-pointer'
         el.addEventListener('click', () => onSelectRef.current(b.name))
-        marker = new maps.marker.AdvancedMarkerElement({ map, position: b, content: el, title: b.name })
+        marker = new maps.marker.AdvancedMarkerElement({ map, content: el, title: b.name })
         markers.set(b.name, marker)
       }
+      // Always follow the latest coordinates (an admin may have moved the building).
+      const pos = marker.position
+      if (!pos || pos.lat !== b.lat || pos.lng !== b.lng) marker.position = { lat: b.lat, lng: b.lng }
       const el = marker.content
       el.innerHTML = pinMarkup(b, selected === b.name, closed)
       el.setAttribute('aria-label', pinLabel(b, closed))
@@ -103,9 +112,24 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
     }
     if (selected) {
       const b = buildings.find((x) => x.name === selected)
-      if (b) map.panTo(b)
+      if (b) map.panTo({ lat: b.lat, lng: b.lng })
     }
   })
+
+  // Frame every pin once ready, and again only when a pin is added, removed or moved.
+  const layoutKey = buildings.map((b) => `${b.name}@${b.lat},${b.lng}`).sort().join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !buildings.length) return
+    if (buildings.length === 1) {
+      map.setCenter({ lat: buildings[0].lat, lng: buildings[0].lng })
+      return
+    }
+    const bounds = new maps.LatLngBounds()
+    for (const b of buildings) bounds.extend({ lat: b.lat, lng: b.lng })
+    map.fitBounds(bounds, 72)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, layoutKey])
 
   useEffect(
     () => () => {
@@ -119,72 +143,46 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
 
 /* ---------------- SVG schematic fallback ---------------- */
 
-function project(buildings) {
-  const lats = buildings.map((b) => b.lat)
-  const lngs = buildings.map((b) => b.lng)
-  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
-  const pad = 0.2
-  const scale = (v, lo, hi) => (hi - lo ? (v - lo) / (hi - lo) : 0.5)
-  return buildings.map((b) => ({
-    ...b,
-    x: pad + scale(b.lng, minLng, maxLng) * (1 - 2 * pad),
-    y: 0.18 + (1 - scale(b.lat, minLat, maxLat)) * 0.56,
-  }))
-}
-
 function SchematicCampusMap({ buildings, selected, onSelect, closed }) {
-  const placed = useMemo(() => project(buildings), [buildings])
   return (
-    <div className="relative size-full overflow-hidden bg-[#EEF0EA] text-ink dark:bg-[#1F2320]">
-      <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <pattern id="grid" width="6" height="6" patternUnits="userSpaceOnUse">
-            <path d="M6 0H0V6" fill="none" stroke="currentColor" strokeOpacity="0.06" strokeWidth="0.3" />
-          </pattern>
-        </defs>
-        <rect width="100" height="100" fill="url(#grid)" />
-        <path d="M-2 64 C 28 58, 56 72, 102 55" fill="none" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="12" vectorEffect="non-scaling-stroke" className="dark:stroke-[#34302C]" />
-        <path d="M44 -2 C 47 30, 40 60, 49 102" fill="none" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="9" vectorEffect="non-scaling-stroke" className="dark:stroke-[#34302C]" />
-        <ellipse cx="80" cy="82" rx="13" ry="9" fill="#22C55E" fillOpacity="0.16" />
-        <ellipse cx="14" cy="20" rx="9" ry="7" fill="#22C55E" fillOpacity="0.12" />
-        <path d="M70 6 Q 86 12 96 4" fill="none" stroke="#38BDF8" strokeOpacity="0.35" strokeWidth="4" vectorEffect="non-scaling-stroke" />
-      </svg>
-
-      {placed.map((b) => {
-        const { level, label, pct } = crowdLevel(b.density)
-        const isSel = selected === b.name
-        return (
-          <button
-            key={b.name}
-            type="button"
-            onClick={() => onSelect(b.name)}
-            aria-pressed={isSel}
-            aria-label={pinLabel(b, closed)}
-            style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }}
-            className={`group absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full ${isSel ? 'z-10' : 'z-0'}`}
-          >
-            <span
-              className={`grid size-11 place-items-center rounded-full bg-white shadow-pin transition-transform dark:bg-surface ${
-                isSel ? 'scale-110 outline-[3px] outline-ink outline' : 'group-hover:scale-105'
-              }`}
+    <SchematicPlan points={buildings}>
+      {(frame) =>
+        buildings.map((b) => {
+          const { x, y } = toPlan(b, frame)
+          const { level, label, pct } = crowdLevel(b.density)
+          const isSel = selected === b.name
+          const side = x / frame.width
+          return (
+            <button
+              key={b.name}
+              type="button"
+              onClick={() => onSelect(b.name)}
+              aria-pressed={isSel}
+              aria-label={pinLabel(b, closed)}
+              data-lat={b.lat}
+              data-lng={b.lng}
+              style={{ left: x, top: y }}
+              className={`group absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full ${isSel ? 'z-10' : 'z-0'}`}
             >
-              {closed ? <span className="size-3.5 rounded-full bg-ink-subtle" /> : <CrowdGlyph level={level} size={26} />}
-            </span>
-            <span
-              className={`absolute top-full mt-1.5 whitespace-nowrap rounded-pill bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink shadow-pin ${
-                b.x < 0.35 ? 'left-0' : b.x > 0.65 ? 'right-0' : 'left-1/2 -translate-x-1/2'
-              } ${isSel ? 'block' : 'hidden md:block'}`}
-            >
-              {b.name} · {closed ? 'ปิดอยู่' : `${label} • ${pct}%`}
-            </span>
-          </button>
-        )
-      })}
-
-      <p className="absolute left-3 top-3 rounded-pill bg-surface/95 px-3 py-1 text-xs font-medium text-ink-muted shadow-xs">
-        แผนผังจำลอง · ไม่ใช่มาตราส่วนจริง
-      </p>
-    </div>
+              <span
+                className={`grid size-11 place-items-center rounded-full bg-white shadow-pin transition-transform dark:bg-surface ${
+                  isSel ? 'scale-110 outline-[3px] outline-ink outline' : 'group-hover:scale-105'
+                }`}
+              >
+                {closed ? <span className="size-3.5 rounded-full bg-ink-subtle" /> : <CrowdGlyph level={level} size={26} />}
+              </span>
+              <span
+                className={`absolute top-full mt-1.5 whitespace-nowrap rounded-pill bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink shadow-pin ${
+                  side < 0.35 ? 'left-0' : side > 0.65 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                } ${isSel ? 'block' : 'hidden md:block'}`}
+              >
+                {b.name} · {closed ? 'ปิดอยู่' : `${label} • ${pct}%`}
+              </span>
+            </button>
+          )
+        })
+      }
+    </SchematicPlan>
   )
 }
 

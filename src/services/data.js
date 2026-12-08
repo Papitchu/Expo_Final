@@ -27,6 +27,7 @@ export async function sweepStatuses(db) {
 const SPACE_SQL = `
   SELECT sp.*,
          bd.image_id AS building_image_id, bd.description AS building_description,
+         bd.lat AS building_lat, bd.lng AS building_lng,
          COALESCE(st.labels, '{}') AS seat_labels,
          COALESCE(zn.zones, '[]') AS zone_list,
          COALESCE(active.n, 0) AS active_count
@@ -60,6 +61,9 @@ function toSpace(row) {
     building: row.building,
     buildingId: row.building_id,
     buildingDescription: row.building_description,
+    // The building's own map pin (null if the admin never set one).
+    buildingLat: row.building_lat ?? null,
+    buildingLng: row.building_lng ?? null,
     buildingImageUrl: imageUrl(row.building_image_id),
     description: row.description,
     imageUrl: imageUrl(row.image_id),

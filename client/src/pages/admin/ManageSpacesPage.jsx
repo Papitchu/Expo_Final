@@ -1,10 +1,12 @@
 import { Building2, ChevronRight, Plus, Save, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import CoordinatePicker from '../../components/admin/CoordinatePicker.jsx'
 import ImageUploader from '../../components/admin/ImageUploader.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
 import * as adminApi from '../../services/admin.js'
 import { CATEGORIES, categoryLabel } from '../../utils/format.js'
+import { isLatLng, parseLatLng } from '../../utils/geo.js'
 
 /* ---------------- small form helpers ---------------- */
 
@@ -23,7 +25,17 @@ function Field({ label, hint, children, className = '' }) {
 
 /** "a, b\nc" → ['a', 'b', 'c'] */
 const splitList = (value) => String(value || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
-const numberOrNull = (value) => (value === '' || value == null ? null : Number(value))
+/** Both coordinates blank (allowed) or both valid; anything else is a form error. */
+function readCoords(f) {
+  const lat = f.get('lat')
+  const lng = f.get('lng')
+  if (String(lat).trim() === '' && String(lng).trim() === '') return { lat: null, lng: null }
+  return parseLatLng(lat, lng)
+}
+
+/** Other buildings as faint reference dots on the pin picker. */
+const pinRefs = (buildings, exceptId) =>
+  buildings.filter((b) => b.id !== exceptId && isLatLng(b)).map((b) => ({ name: b.name, lat: b.lat, lng: b.lng }))
 
 /** Runs an admin call, shows its error, refreshes the catalog on success. */
 function useAction(refresh, setFlash) {
@@ -52,20 +64,18 @@ function useAction(refresh, setFlash) {
 
 /* ---------------- building editor ---------------- */
 
-function BuildingEditor({ building, refresh, setFlash, onCreated, onDeleted }) {
-  const { busy, error, run } = useAction(refresh, setFlash)
+function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onDeleted }) {
+  const { busy, error, run, setError } = useAction(refresh, setFlash)
+  const references = useMemo(() => pinRefs(buildings, building?.id), [buildings, building?.id])
   const [confirming, setConfirming] = useState(false)
   const isNew = !building
 
   async function submit(event) {
     event.preventDefault()
     const f = new FormData(event.currentTarget)
-    const body = {
-      name: f.get('name'),
-      description: f.get('description'),
-      lat: numberOrNull(f.get('lat')),
-      lng: numberOrNull(f.get('lng')),
-    }
+    const coords = readCoords(f)
+    if (!coords) return setError('กรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด หรือเว้นว่างทั้งคู่')
+    const body = { name: f.get('name'), description: f.get('description'), ...coords }
     if (isNew) {
       const created = await run(() => adminApi.createBuilding(body), 'เพิ่มอาคารแล้ว · อัปโหลดรูปอาคารได้เลย')
       if (created) onCreated(created.id)
@@ -80,37 +90,36 @@ function BuildingEditor({ building, refresh, setFlash, onCreated, onDeleted }) {
         <h2 className="text-h2 font-semibold">{isNew ? 'เพิ่มอาคาร' : building.name}</h2>
         {!isNew && <Badge>{building.spaceCount} พื้นที่</Badge>}
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <form key={building?.id ?? 'new'} onSubmit={submit} className="space-y-4">
-          <Field label="ชื่ออาคาร">
-            <input name="name" required defaultValue={building?.name} className={input} maxLength={120} />
-          </Field>
-          <Field label="คำอธิบาย" hint="เช่น ทางเข้า จุดสังเกต เวลาเปิดปิด แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง">
-            <textarea name="description" rows={3} defaultValue={building?.description ?? ''} className={`${input} py-2`} maxLength={500} />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="ละติจูด" hint="ใช้เป็นตำแหน่งเริ่มต้นของพื้นที่ใหม่">
-              <input name="lat" type="number" step="any" defaultValue={building?.lat ?? ''} className={input} />
+      <form key={building?.id ?? 'new'} onSubmit={submit} className="space-y-6">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-4">
+            <Field label="ชื่ออาคาร">
+              <input name="name" required defaultValue={building?.name} className={input} maxLength={120} />
             </Field>
-            <Field label="ลองจิจูด">
-              <input name="lng" type="number" step="any" defaultValue={building?.lng ?? ''} className={input} />
+            <Field label="คำอธิบาย" hint="เช่น ทางเข้า จุดสังเกต เวลาเปิดปิด แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง">
+              <textarea name="description" rows={3} defaultValue={building?.description ?? ''} className={`${input} py-2`} maxLength={500} />
             </Field>
           </div>
-          {error && <ErrorState message={error} />}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" icon={isNew ? Plus : Save} busy={busy}>{isNew ? 'เพิ่มอาคาร' : 'บันทึก'}</Button>
-            {!isNew && (
-              <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirming(true)}>ลบอาคาร</Button>
-            )}
-          </div>
-        </form>
-        {!isNew && (
-          <section aria-label="รูปอาคาร" className="space-y-2">
-            <h3 className="text-sm font-semibold">รูปอาคาร</h3>
-            <ImageUploader kind="buildings" id={building.id} imageUrl={building.imageUrl} label="อาคาร" onChange={() => refresh()} />
-          </section>
-        )}
-      </div>
+          {!isNew && (
+            <section aria-label="รูปอาคาร" className="space-y-2">
+              <h3 className="text-sm font-semibold">รูปอาคาร</h3>
+              <ImageUploader kind="buildings" id={building.id} imageUrl={building.imageUrl} label="อาคาร" onChange={() => refresh()} />
+            </section>
+          )}
+        </div>
+        <CoordinatePicker
+          initial={building}
+          references={references}
+          blankHint="ยังไม่ได้ปักหมุด · คลิกบนแผนที่ตรงตำแหน่งอาคาร (หมุดนี้คือหมุดที่นักศึกษาเห็นในหน้าแรก)"
+        />
+        {error && <ErrorState message={error} />}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" icon={isNew ? Plus : Save} busy={busy}>{isNew ? 'เพิ่มอาคาร' : 'บันทึก'}</Button>
+          {!isNew && (
+            <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirming(true)}>ลบอาคาร</Button>
+          )}
+        </div>
+      </form>
       {confirming && (
         <ConfirmDialog
           title={`ลบ ${building.name}?`}
@@ -132,14 +141,24 @@ function BuildingEditor({ building, refresh, setFlash, onCreated, onDeleted }) {
 
 /* ---------------- reading-area editor ---------------- */
 
-function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit }) {
+function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit, aside }) {
   const isNew = !space
   const [category, setCategory] = useState(space?.category ?? 'library')
-  const building = buildings.find((b) => b.id === (space?.buildingId ?? defaultBuildingId))
+  const [buildingId, setBuildingId] = useState(space?.buildingId ?? defaultBuildingId)
+  const [coordError, setCoordError] = useState('')
+  const building = buildings.find((b) => b.id === buildingId)
+  const buildingPin = isLatLng(building) ? { lat: building.lat, lng: building.lng } : null
+  const references = useMemo(() => pinRefs(buildings, null), [buildings])
 
   function submit(event) {
     event.preventDefault()
     const f = new FormData(event.currentTarget)
+    let coords = readCoords(f)
+    if (!coords) return setCoordError('กรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด')
+    // Blank → the area sits on its building's pin.
+    if (coords.lat == null) coords = buildingPin ?? coords
+    if (coords.lat == null) return setCoordError('ปักหมุดพื้นที่บนแผนที่ (อาคารนี้ยังไม่มีพิกัด)')
+    setCoordError('')
     const body = {
       name: f.get('name'),
       buildingId: f.get('buildingId'),
@@ -147,8 +166,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit 
       description: f.get('description'),
       amenities: splitList(f.get('amenities')),
       rules: splitList(f.get('rules')),
-      lat: numberOrNull(f.get('lat')),
-      lng: numberOrNull(f.get('lng')),
+      ...coords,
     }
     if (isNew) body.category = category
     if (category !== 'library') body.capacity = Number(f.get('capacity'))
@@ -160,8 +178,9 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit 
   }
 
   return (
-    <form key={space?.id ?? 'new'} onSubmit={submit} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <form key={space?.id ?? 'new'} onSubmit={submit} className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid content-start gap-3 sm:grid-cols-2">
         <Field label="ชื่อพื้นที่" className="sm:col-span-2">
           <input name="name" required defaultValue={space?.name} className={input} maxLength={120} />
         </Field>
@@ -171,7 +190,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit 
           </select>
         </Field>
         <Field label="อาคาร">
-          <select name="buildingId" required defaultValue={space?.buildingId ?? defaultBuildingId} className={input}>
+          <select name="buildingId" required value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={input}>
             {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </Field>
@@ -212,14 +231,17 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit 
         <Field label="กฎการใช้งาน" hint="คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่">
           <textarea name="rules" rows={2} defaultValue={space?.rules?.join(', ') ?? ''} className={`${input} py-2`} />
         </Field>
-        <Field label="ละติจูด" hint={isNew ? 'เว้นว่างเพื่อใช้ตำแหน่งของอาคาร' : undefined}>
-          <input name="lat" type="number" step="any" defaultValue={space?.lat ?? building?.lat ?? ''} className={input} />
-        </Field>
-        <Field label="ลองจิจูด">
-          <input name="lng" type="number" step="any" defaultValue={space?.lng ?? building?.lng ?? ''} className={input} />
-        </Field>
       </div>
-      {error && <ErrorState message={error} />}
+      {aside}
+      </div>
+      <CoordinatePicker
+        initial={space}
+        ghost={buildingPin}
+        ghostLabel="ใช้ตำแหน่งอาคาร"
+        references={references}
+        blankHint={buildingPin ? 'เว้นว่างเพื่อใช้ตำแหน่งอาคาร (หมุดสีเทา) หรือคลิกบนแผนที่เพื่อปักหมุดของพื้นที่นี้' : 'คลิกบนแผนที่เพื่อปักหมุดพื้นที่นี้'}
+      />
+      {(coordError || error) && <ErrorState message={coordError || error} />}
       <Button type="submit" icon={isNew ? Plus : Save} busy={busy}>{isNew ? 'เพิ่มพื้นที่' : 'บันทึกพื้นที่'}</Button>
     </form>
   )
@@ -391,15 +413,20 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
         <h2 className="text-h2 font-semibold">{isNew ? 'เพิ่มพื้นที่อ่านหนังสือ' : space.name}</h2>
         {!isNew && <Badge>{categoryLabel(space.category)}</Badge>}
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <SpaceForm space={space} buildings={buildings} defaultBuildingId={defaultBuildingId} busy={busy} error={error} onSubmit={save} />
-        {!isNew && (
+      <SpaceForm
+        space={space}
+        buildings={buildings}
+        defaultBuildingId={defaultBuildingId}
+        busy={busy}
+        error={error}
+        onSubmit={save}
+        aside={!isNew && (
           <section aria-label="รูปพื้นที่" className="space-y-2">
             <h3 className="text-sm font-semibold">รูปพื้นที่</h3>
             <ImageUploader kind="spaces" id={space.id} imageUrl={space.imageUrl} label="พื้นที่" onChange={() => refresh()} />
           </section>
         )}
-      </div>
+      />
       {!isNew && space.category === 'library' && (
         <>
           <ZonesSection space={space} refresh={refresh} setFlash={setFlash} />
@@ -522,6 +549,7 @@ export default function ManageSpacesPage() {
               <BuildingEditor
                 key={building?.id ?? 'new'}
                 building={building}
+                buildings={buildings}
                 refresh={refresh}
                 setFlash={setFlash}
                 onCreated={(id) => setSelected({ type: 'building', id })}

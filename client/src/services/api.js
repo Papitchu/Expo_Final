@@ -1,5 +1,6 @@
 // The session lives in an httpOnly cookie set by the server; fetch sends it automatically
 // (same origin: Vite proxies /api in dev, Vercel serves both in production).
+import { devEvent } from '../utils/devMonitor.js'
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -19,6 +20,13 @@ export function setUnauthorizedHandler(handler) {
  * Content-Type: used for admin image uploads.
  */
 export async function api(path, { method = 'GET', body, file } = {}) {
+  const started = performance.now()
+  // Dev monitor only (no-op in production). Never logs request bodies: they can hold passwords.
+  const log = (status, error) =>
+    devEvent('api', `${method} /api${path} → ${status || 'network error'}`, {
+      method, path: `/api${path}`, status, ms: Math.round(performance.now() - started), error,
+      ...(file ? { upload: `${file.type}, ${file.size} bytes` } : {}),
+    })
   let res
   try {
     res = await fetch(`/api${path}`, {
@@ -26,10 +34,12 @@ export async function api(path, { method = 'GET', body, file } = {}) {
       headers: file ? { 'Content-Type': file.type } : body ? { 'Content-Type': 'application/json' } : {},
       body: file ?? (body ? JSON.stringify(body) : undefined),
     })
-  } catch {
+  } catch (err) {
+    log(0, err?.message)
     throw new ApiError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 0)
   }
   const data = await res.json().catch(() => ({}))
+  log(res.status, res.ok ? undefined : data.error)
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
   if (!res.ok) throw new ApiError(data.error || 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', res.status)
   return data

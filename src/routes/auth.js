@@ -3,15 +3,21 @@ import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { wrap } from '../http.js';
 import { configuredRole, isKmuttEmail } from '../services/rules.js';
+import { grantedRole } from '../services/staff.js';
 import { currentUserId, requireLogin } from '../session.js';
 
 export const authRouter = Router();
 
 const publicUser = (row) => ({ id: row.id, email: row.email, name: row.name, role: row.role });
 
-/** Applies ADMIN_EMAILS / STAFF_EMAILS (promotion only; roles can also be set in SQL). */
+/**
+ * Applies ADMIN_EMAILS / STAFF_EMAILS (authoritative) and the staff list kept in /admin/staff
+ * (promotes a student only, never demotes an admin). Removing someone from the staff list
+ * demotes them right away (services/staff.js), so nothing here needs to undo it.
+ */
 async function syncRole(user) {
-  const role = configuredRole(user.email);
+  const fromSettings = configuredRole(user.email);
+  const role = fromSettings ?? (user.role === 'student' ? await grantedRole({ query }, user.email) : null);
   if (!role || role === user.role) return user;
   const { rows } = await query('UPDATE users SET role = $2 WHERE id = $1 RETURNING *', [user.id, role]);
   return rows[0];

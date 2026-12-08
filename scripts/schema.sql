@@ -132,3 +132,38 @@ UPDATE bookings b SET expected_members = (SELECT COUNT(*) FROM booking_participa
 
 CREATE INDEX IF NOT EXISTS zones_space_idx ON zones (space_id);
 CREATE INDEX IF NOT EXISTS seats_zone_idx ON seats (zone_id);
+
+-- ---------------------------------------------------------------------------------------
+-- Staff access list, facility and rule presets (added 2026-12-08). Additive and idempotent.
+-- ---------------------------------------------------------------------------------------
+
+-- KMUTT mailboxes an admin granted Staff access to in /admin/staff. Works alongside the
+-- STAFF_EMAILS / ADMIN_EMAILS settings: an email in either list signs in as staff (admin wins).
+-- Adding an email promotes an existing student account at once; removing it demotes the
+-- account back to student unless STAFF_EMAILS / ADMIN_EMAILS still lists it.
+CREATE TABLE IF NOT EXISTS staff_emails (
+  email TEXT PRIMARY KEY CHECK (email = lower(email) AND email ~ '^[^[:space:]@]+@mail\.kmutt\.ac\.th$'),
+  added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- spaces.amenities / spaces.rules now hold preset keys from shared/spaceOptions.js (e.g. 'wifi',
+-- 'strict_silence') next to any custom text. Convert the original sample wording to keys once;
+-- array_replace is a no-op when the text is gone, and duplicates are dropped in order.
+UPDATE spaces SET amenities = ARRAY(
+  SELECT v FROM unnest(
+    array_replace(array_replace(array_replace(array_replace(array_replace(array_replace(
+      amenities, 'ปลั๊กไฟทุกที่นั่ง', 'outlet'), 'ปลั๊กไฟ', 'outlet'), 'Wi-Fi', 'wifi'),
+      'เครื่องปรับอากาศ', 'ac'), 'ไวท์บอร์ด', 'whiteboard'), 'จอแสดงผล', 'tv_hdmi')
+  ) WITH ORDINALITY AS t(v, i) GROUP BY v ORDER BY MIN(i)
+)
+WHERE amenities && ARRAY['ปลั๊กไฟทุกที่นั่ง', 'ปลั๊กไฟ', 'Wi-Fi', 'เครื่องปรับอากาศ', 'ไวท์บอร์ด', 'จอแสดงผล'];
+
+UPDATE spaces SET rules = ARRAY(
+  SELECT v FROM unnest(
+    array_replace(array_replace(array_replace(array_replace(
+      rules, 'งดใช้เสียง', 'strict_silence'), 'งดใช้เสียงโดยเด็ดขาด', 'strict_silence'),
+      'ห้ามนำอาหารเข้าพื้นที่', 'no_food_drink'), 'พูดคุยได้ด้วยเสียงเบา', 'low_volume')
+  ) WITH ORDINALITY AS t(v, i) GROUP BY v ORDER BY MIN(i)
+)
+WHERE rules && ARRAY['งดใช้เสียง', 'งดใช้เสียงโดยเด็ดขาด', 'ห้ามนำอาหารเข้าพื้นที่', 'พูดคุยได้ด้วยเสียงเบา'];

@@ -14,6 +14,7 @@ import CrowdBadge from './CrowdBadge.jsx'
 import Drawer from './Drawer.jsx'
 import PlacePhotos from './PlacePhotos.jsx'
 import SeatMap, { SeatLegend } from './SeatMap.jsx'
+import { FacilityList, RuleList } from './SpaceFacts.jsx'
 import Stepper from './Stepper.jsx'
 import { Button, Callout, Chip, DemoTag, ErrorState, Skeleton } from './ui.jsx'
 
@@ -113,6 +114,12 @@ function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
           </Callout>
         )}
       </fieldset>
+      {(space.amenities?.length > 0 || space.rules?.length > 0) && (
+        <div className="space-y-5 border-t border-border pt-5">
+          <FacilityList space={space} />
+          <RuleList space={space} />
+        </div>
+      )}
     </div>
   )
 }
@@ -356,6 +363,7 @@ export default function BookingDrawer({ space, onClose }) {
           selectedSlot={selectedSlot}
         />
       )}
+      {step === 3 && <RuleList space={space} prominent className="mb-5" />}
       {step === 3 && (
         <PlacePhotos
           title="ตรวจสอบสถานที่ก่อนยืนยัน"

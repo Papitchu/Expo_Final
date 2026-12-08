@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 const api = { '/api': 'http://localhost:3000' }
@@ -12,6 +13,8 @@ export default defineConfig({
   server: {
     host: true, // reachable from phones on the same Wi-Fi (for scanning QR invites)
     proxy: api,
+    // The app imports ../shared (facility/rule presets shared with the API) from outside client/.
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../shared', import.meta.url))] },
   },
   preview: { proxy: api },
 })

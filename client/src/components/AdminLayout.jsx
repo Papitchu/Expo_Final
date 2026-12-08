@@ -1,4 +1,4 @@
-import { BarChart3, Building2, ChevronLeft, Footprints, MonitorDot, ScanLine, SlidersHorizontal } from 'lucide-react'
+import { BarChart3, Building2, ChevronLeft, Footprints, MonitorDot, ScanLine, SlidersHorizontal, UserCog } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
 import { useNow } from '../hooks/useNow.js'
@@ -11,6 +11,7 @@ const NAV = [
   { to: '/admin/scan', label: 'สแกนเช็กอิน', short: 'สแกน', icon: ScanLine },
   { to: '/admin/patrol', label: 'Patrol', short: 'Patrol', icon: Footprints },
   { to: '/admin/spaces', label: 'จัดการพื้นที่', short: 'พื้นที่', icon: Building2, adminOnly: true },
+  { to: '/admin/staff', label: 'สิทธิ์เจ้าหน้าที่', short: 'Staff', icon: UserCog, adminOnly: true },
   { to: '/admin/policies', label: 'Policies', short: 'Policies', icon: SlidersHorizontal, adminOnly: true },
   { to: '/admin/analytics', label: 'Analytics', short: 'Analytics', icon: BarChart3 },
 ]

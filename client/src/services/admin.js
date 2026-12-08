@@ -33,3 +33,9 @@ export const removeImage = (kind, id) => api(`/admin/${kind}/${enc(id)}/image`, 
 export const lookupCheckin = (code) => api(`/admin/checkin/${enc(code)}`)
 export const verifyCheckin = (code, headcount) =>
   api(`/admin/checkin/${enc(code)}`, { method: 'POST', body: { headcount } })
+
+/* ---------- Staff access list (admin) ---------- */
+
+export const listStaff = () => api('/admin/staff')
+export const addStaff = (email) => api('/admin/staff', { method: 'POST', body: { email } })
+export const removeStaff = (email) => api(`/admin/staff/${enc(email)}`, { method: 'DELETE' })

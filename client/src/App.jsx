@@ -19,6 +19,7 @@ import OnboardingPage from './pages/OnboardingPage.jsx'
 // Staff-only pages load on demand: the QR scanner alone is ~300 kB students never need.
 const ManageSpacesPage = lazy(() => import('./pages/admin/ManageSpacesPage.jsx'))
 const ScanCheckinPage = lazy(() => import('./pages/admin/ScanCheckinPage.jsx'))
+const ManageStaffPage = lazy(() => import('./pages/admin/ManageStaffPage.jsx'))
 const lazyPage = (Page) => (
   <Suspense fallback={<Skeleton className="mx-auto h-96 max-w-[1400px]" />}>
     <Page />
@@ -56,6 +57,7 @@ export default function App() {
                 <Route path="patrol" element={<PatrolPage />} />
                 <Route element={<AdminRoute adminOnly />}>
                   <Route path="spaces" element={lazyPage(ManageSpacesPage)} />
+                  <Route path="staff" element={lazyPage(ManageStaffPage)} />
                   <Route path="policies" element={<PoliciesPage />} />
                 </Route>
                 <Route path="analytics" element={<AnalyticsPage />} />

@@ -6,6 +6,7 @@ import zxingWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { Badge, Button, Callout, Card, DetailList, ErrorState, PageHeader } from '../../components/ui.jsx'
 import { lookupCheckin, verifyCheckin } from '../../services/admin.js'
+import { devEvent } from '../../utils/devMonitor.js'
 import { codeFromScan } from '../../utils/checkin.js'
 import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../../utils/format.js'
 
@@ -70,6 +71,7 @@ export default function ScanCheckinPage() {
     lookupCheckin(code).then(
       (data) => {
         if (!live) return
+        devEvent('qr', `Booking found ${data.booking.id} · ${data.booking.status}`, { code, window: data.window, limits: data.limits })
         setResult(data)
         setHeadcount(Math.max(data.limits.min, data.booking.expectedMembers ?? 1))
         setError('')
@@ -78,6 +80,7 @@ export default function ScanCheckinPage() {
       },
       (err) => {
         if (!live) return
+        devEvent('qr', `Lookup failed: ${err.message}`, { code, status: err.status })
         setResult(null)
         setError(err.message)
         setLookedUp(code)
@@ -96,6 +99,7 @@ export default function ScanCheckinPage() {
 
   function onScan(codes) {
     const value = codeFromScan(codes?.[0]?.rawValue)
+    devEvent('qr', value ? 'QR scanned' : 'QR scanned · not a seat.kmutt check-in code', { raw: codes?.[0]?.rawValue?.slice(0, 120) })
     if (value) open(value)
     else setError('QR นี้ไม่ใช่ QR เช็กอินของ seat.kmutt')
   }
@@ -105,9 +109,11 @@ export default function ScanCheckinPage() {
     setError('')
     try {
       const data = await verifyCheckin(code, headcount)
+      devEvent('qr', `Check-in verified · ${headcount} people`, { booking: data.booking.id, headcount })
       setResult(data)
       setDone(true)
     } catch (err) {
+      devEvent('qr', `Check-in rejected: ${err.message}`, { headcount, status: err.status })
       setError(err.message)
     } finally {
       setSaving(false)

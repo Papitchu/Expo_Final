@@ -1,5 +1,6 @@
 // Booking rules per space category. Pure functions: callers load the data.
 import { HttpError } from '../http.js';
+import { resolveRule, ruleVars } from '../../shared/spaceOptions.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
 
 /** Human-readable rule summary shown on the space detail page. */
@@ -9,7 +10,8 @@ export function describeRules(space) {
     coworking: 'จองแบบรายบุคคล ไม่ต้องเลือกที่นั่ง รับได้ตามความจุของพื้นที่',
     meeting: `ต้องมีผู้ใช้อย่างน้อย ${space.minGroupSize ?? 3} คน ผู้จองจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายในเวลาที่กำหนด`,
   };
-  return [byCategory[space.category], ...(space.rules ?? [])];
+  // Preset rule keys (e.g. 'strict_silence') become their Thai wording; custom text stays as is.
+  return [byCategory[space.category], ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space)).label)];
 }
 
 /** Date/slot checks that don't need the database. */

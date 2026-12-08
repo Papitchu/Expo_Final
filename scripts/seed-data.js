@@ -1,6 +1,7 @@
 // Starting data for a new database, around the KMUTT Bang Mod campus. `npm run db:setup`
 // only inserts what is missing, so edits made in the admin portal (/admin/spaces) are kept.
 // Library spaces list their seats (and optionally zones); other spaces use `capacity`.
+// amenities / rules use preset keys from shared/spaceOptions.js; any other text is shown as written.
 export const buildings = [
   { id: 'bld-library', name: 'หอสมุด', lat: 13.65155, lng: 100.49395 },
   { id: 'bld-cb2', name: 'อาคารเรียนรวม 2', lat: 13.65045, lng: 100.4952 },
@@ -27,8 +28,8 @@ export const spaces = [
     lng: 100.49395,
     seats: ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10', 'A11', 'A12'],
     zones: ['โซน A · ฝั่งหน้าต่าง', 'โซน B · ฝั่งใน'],
-    amenities: ['ปลั๊กไฟทุกที่นั่ง', 'Wi-Fi', 'เครื่องปรับอากาศ'],
-    rules: ['งดใช้เสียง', 'ห้ามนำอาหารเข้าพื้นที่'],
+    amenities: ['outlet', 'wifi', 'ac', 'desk', 'quiet_zone'],
+    rules: ['strict_silence', 'no_food_drink', 'checkin_grace'],
   },
   {
     id: 'lib-quiet',
@@ -40,8 +41,8 @@ export const spaces = [
     lng: 100.4952,
     seats: ['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08'],
     zones: ['โซน A · ฝั่งหน้าต่าง', 'โซน B · ฝั่งใน'],
-    amenities: ['ปลั๊กไฟ', 'Wi-Fi', 'โคมไฟส่วนตัว'],
-    rules: ['งดใช้เสียงโดยเด็ดขาด', 'ปิดเสียงโทรศัพท์'],
+    amenities: ['outlet', 'wifi', 'desk', 'quiet_zone', 'โคมไฟส่วนตัว'],
+    rules: ['strict_silence', 'covered_bottles', 'ปิดเสียงโทรศัพท์'],
   },
   {
     id: 'cow-hub',
@@ -52,8 +53,8 @@ export const spaces = [
     lat: 13.6521,
     lng: 100.4947,
     capacity: 24,
-    amenities: ['ปลั๊กไฟ', 'Wi-Fi', 'เครื่องปรับอากาศ', 'มุมกาแฟ'],
-    rules: ['ใช้พื้นที่ตามช่วงเวลาที่จอง', 'พูดคุยได้ด้วยเสียงเบา'],
+    amenities: ['outlet', 'wifi', 'ac', 'group_table', 'มุมกาแฟ'],
+    rules: ['low_volume', 'covered_bottles', 'ใช้พื้นที่ตามช่วงเวลาที่จอง'],
   },
   {
     id: 'cow-garden',
@@ -64,7 +65,7 @@ export const spaces = [
     lat: 13.6498,
     lng: 100.4941,
     capacity: 10,
-    amenities: ['Wi-Fi', 'ปลั๊กไฟ', 'พัดลม'],
+    amenities: ['wifi', 'outlet', 'พัดลม'],
     rules: ['ใช้พื้นที่ตามช่วงเวลาที่จอง'],
   },
   {
@@ -77,8 +78,8 @@ export const spaces = [
     lng: 100.4953,
     capacity: 8,
     minGroupSize: 3,
-    amenities: ['จอแสดงผล', 'ไวท์บอร์ด', 'ปลั๊กไฟ'],
-    rules: ['จองได้ครั้งละ 1 ชั่วโมง'],
+    amenities: ['tv_hdmi', 'whiteboard', 'outlet', 'group_table'],
+    rules: ['min_group', 'low_volume', 'จองได้ครั้งละ 1 ชั่วโมง'],
   },
   {
     id: 'meet-lib-2',
@@ -90,8 +91,8 @@ export const spaces = [
     lng: 100.494,
     capacity: 6,
     minGroupSize: 3,
-    amenities: ['ไวท์บอร์ด', 'ปลั๊กไฟ', 'เครื่องปรับอากาศ'],
-    rules: ['งดใช้เสียงดังรบกวนพื้นที่ข้างเคียง'],
+    amenities: ['whiteboard', 'outlet', 'ac', 'soundproof_pod'],
+    rules: ['min_group', 'no_food_drink', 'งดใช้เสียงดังรบกวนพื้นที่ข้างเคียง'],
   },
 ]
 

@@ -1,6 +1,7 @@
 // Staff and admin API, mounted at /api/admin.
 //   staff + admin: QR check-in (look up a booking by its code, verify the headcount)
-//   admin only:    buildings, reading areas (spaces), zones, seats and their reference images
+//   admin only:    buildings, reading areas (spaces), zones, seats and their reference images,
+//                  and the Staff access list (staff_emails)
 import { randomBytes } from 'node:crypto';
 import express, { Router } from 'express';
 import { query, transaction } from '../db.js';
@@ -9,6 +10,7 @@ import { HttpError, wrap } from '../http.js';
 import { findBookingByCheckinCode } from '../services/data.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, deleteImage, imageUrl, saveImage } from '../services/images.js';
 import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
+import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
 import { requireRole } from '../session.js';
 
 export const adminRouter = Router();
@@ -34,10 +36,11 @@ function number(value, label, { min = -Infinity, max = Infinity, integer = false
   return n;
 }
 
+/** Facilities / rules: preset keys (shared/spaceOptions.js) or custom text, trimmed and de-duplicated. */
 function list(value, label) {
-  if (value === undefined) return [];
+  if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 30) throw new HttpError(400, `${label}ไม่ถูกต้อง`);
-  return value.map((item) => text(item, label, { max: 80 })).filter(Boolean);
+  return [...new Set(value.map((item) => text(item, label, { max: 80, required: false })).filter(Boolean))];
 }
 
 /** Only the fields present in `body` (PATCH semantics). */
@@ -106,6 +109,22 @@ adminRouter.post('/checkin/:code', staffOnly, wrap(async (req, res) => {
     return findBookingByCheckinCode(client, req.params.code);
   });
   res.json(checkinView(booking));
+}));
+
+// ---------- Staff access list (admin) ----------
+
+adminRouter.get('/staff', adminOnly, wrap(async (req, res) => {
+  res.json({ staff: await listStaffAccess(db), me: req.user.email });
+}));
+
+adminRouter.post('/staff', adminOnly, wrap(async (req, res) => {
+  const email = await transaction((client) => addStaffEmail(client, req.body?.email, req.user.id));
+  res.status(201).json({ email });
+}));
+
+adminRouter.delete('/staff/:email', adminOnly, wrap(async (req, res) => {
+  const result = await transaction((client) => removeStaffEmail(client, req.params.email, req.user.id));
+  res.json({ ok: true, ...result });
 }));
 
 // ---------- catalog (admin) ----------

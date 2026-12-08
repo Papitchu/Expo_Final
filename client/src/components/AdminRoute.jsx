@@ -1,6 +1,8 @@
 import { ShieldAlert } from 'lucide-react'
-import { Outlet } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
+import { devEvent } from '../utils/devMonitor.js'
 import { isAdmin, isStaff } from '../utils/roles.js'
 import { EmptyState, LinkButton } from './ui.jsx'
 
@@ -10,7 +12,11 @@ import { EmptyState, LinkButton } from './ui.jsx'
  */
 export default function AdminRoute({ adminOnly = false }) {
   const { user } = useAuth()
+  const { pathname } = useLocation()
   const allowed = adminOnly ? isAdmin(user) : isStaff(user)
+  useEffect(() => {
+    devEvent('auth', `Role check ${allowed ? 'passed' : 'denied'} · ${adminOnly ? 'admin' : 'staff'} page as ${user?.role}`, { path: pathname })
+  }, [allowed, adminOnly, user?.role, pathname])
   if (allowed) return <Outlet />
   return (
     <div className="mx-auto max-w-lg px-4 py-16">

@@ -79,13 +79,34 @@ npm run db:setup -- --reset
 | Role | Can do | How to grant |
 |---|---|---|
 | `student` | Book seats (default for every new account) | — |
-| `staff` | `/admin/scan`: scan booking QR codes and verify member counts; monitor pages | Add the email to `STAFF_EMAILS` |
-| `admin` | Everything staff can, plus `/admin/spaces` (buildings, areas, zones, seats, photos) and Policies | Add the email to `ADMIN_EMAILS` |
+| `staff` | `/admin/scan`: scan booking QR codes and verify member counts; monitor pages | An admin adds the email in **`/admin/staff`** (stored in the `staff_emails` table), or add it to `STAFF_EMAILS` |
+| `admin` | Everything staff can, plus `/admin/spaces` (buildings, areas, zones, seats, photos, facilities, rules), `/admin/staff` and Policies | Add the email to `ADMIN_EMAILS` |
 
-Roles are applied when the person signs in (or reloads the app). You can also set one directly:
+**`/admin/staff`** takes effect at once: adding an email promotes an account that already signed in
+(otherwise it becomes staff at its first sign-in), and removing it demotes the account back to
+student on its next request. Emails that come from `STAFF_EMAILS` / `ADMIN_EMAILS` are shown there
+read-only; change those in the settings.
+
+Roles from the settings are applied when the person signs in (or reloads the app). You can also set one directly:
 `UPDATE users SET role = 'admin' WHERE email = 'name@mail.kmutt.ac.th';`. Removing an email from
 the setting does not demote the account; set the role back to `student` in SQL. The server checks
 the role on every admin request, so the UI hiding a menu item is never the only protection.
+
+### Facilities and rules
+
+Each reading area has a **Facility** and a **Rule** multi-select in `/admin/spaces`. The presets
+(power outlets, Wi-Fi, quiet zone, no food or drinks, and so on) live in `shared/spaceOptions.js`,
+which the API and the web app share. They are stored as keys (`wifi`, `strict_silence`) in
+`spaces.amenities` / `spaces.rules`; admins can also add custom text, shown as typed. Students see
+the facilities in the booking drawer and the rules again on the confirm step.
+
+### Dev event & error monitor
+
+`npm run dev` shows a small **Dev** tab on the left edge (or press Ctrl/⌘ + Shift + D). It logs
+uncaught errors, unhandled promise rejections, `console.error`, every `/api` call (method, path,
+status, latency), route changes and key actions (sign-in and role checks, QR scans and check-ins,
+map pin moves, space and staff saves), with **Copy** and **Clear**. It is compiled out of production
+builds. Set `VITE_DEV_MONITOR=false` in `client/.env` to hide it during development too.
 
 ### Where photos are stored
 

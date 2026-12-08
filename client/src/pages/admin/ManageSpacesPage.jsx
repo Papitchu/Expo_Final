@@ -2,10 +2,13 @@ import { Building2, ChevronRight, Plus, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import CoordinatePicker from '../../components/admin/CoordinatePicker.jsx'
 import ImageUploader from '../../components/admin/ImageUploader.jsx'
+import OptionPicker from '../../components/admin/OptionPicker.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
 import * as adminApi from '../../services/admin.js'
 import { CATEGORIES, categoryLabel } from '../../utils/format.js'
+import { FACILITIES, RULES, facilityIcon, facilityLabel, ruleIcon, ruleLabel } from '../../utils/amenities.js'
+import { devEvent } from '../../utils/devMonitor.js'
 import { isLatLng, parseLatLng } from '../../utils/geo.js'
 
 /* ---------------- small form helpers ---------------- */
@@ -23,8 +26,6 @@ function Field({ label, hint, children, className = '' }) {
   )
 }
 
-/** "a, b\nc" → ['a', 'b', 'c'] */
-const splitList = (value) => String(value || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
 /** Both coordinates blank (allowed) or both valid; anything else is a form error. */
 function readCoords(f) {
   const lat = f.get('lat')
@@ -48,9 +49,12 @@ function useAction(refresh, setFlash) {
       try {
         const result = await fn()
         await refresh()
-        if (message) setFlash(typeof message === 'function' ? message(result) : message)
+        const text = typeof message === 'function' ? message(result) : message
+        devEvent('action', `Admin save OK${text ? `: ${text}` : ''}`, result)
+        if (text) setFlash(text)
         return result
       } catch (err) {
+        devEvent('action', `Admin save failed: ${err.message}`, { status: err.status })
         setError(err.message)
         return undefined
       } finally {
@@ -149,6 +153,13 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
   const building = buildings.find((b) => b.id === buildingId)
   const buildingPin = isLatLng(building) ? { lat: building.lat, lng: building.lng } : null
   const references = useMemo(() => pinRefs(buildings, null), [buildings])
+  const [amenities, setAmenities] = useState(space?.amenities ?? [])
+  const [rules, setRules] = useState(space?.rules ?? [])
+  const facilityOptions = useMemo(() => FACILITIES.map((o) => ({ ...o, Icon: facilityIcon(o.key) })), [])
+  const ruleOptions = useMemo(
+    () => RULES.map((o) => ({ ...o, label: ruleLabel(o.key, space), Icon: ruleIcon(o.key) })),
+    [space],
+  )
 
   function submit(event) {
     event.preventDefault()
@@ -164,8 +175,8 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
       buildingId: f.get('buildingId'),
       floor: f.get('floor'),
       description: f.get('description'),
-      amenities: splitList(f.get('amenities')),
-      rules: splitList(f.get('rules')),
+      amenities,
+      rules,
       ...coords,
     }
     if (isNew) body.category = category
@@ -225,14 +236,26 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
         <Field label="คำอธิบาย" hint="แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง" className="sm:col-span-2">
           <textarea name="description" rows={2} defaultValue={space?.description ?? ''} className={`${input} py-2`} maxLength={500} />
         </Field>
-        <Field label="สิ่งอำนวยความสะดวก" hint="คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่">
-          <textarea name="amenities" rows={2} defaultValue={space?.amenities?.join(', ') ?? ''} className={`${input} py-2`} />
-        </Field>
-        <Field label="กฎการใช้งาน" hint="คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่">
-          <textarea name="rules" rows={2} defaultValue={space?.rules?.join(', ') ?? ''} className={`${input} py-2`} />
-        </Field>
       </div>
       {aside}
+      </div>
+      <div className="grid gap-6 rounded-card border border-border p-4 md:p-5 xl:grid-cols-2">
+        <OptionPicker
+          legend="สิ่งอำนวยความสะดวก"
+          hint="แสดงบนการ์ดพื้นที่และในขั้นตอนจอง นักศึกษากรองด้วยรายการเหล่านี้ได้"
+          options={facilityOptions}
+          value={amenities}
+          onChange={setAmenities}
+          labelFor={facilityLabel}
+        />
+        <OptionPicker
+          legend="กฎการใช้งาน"
+          hint="นักศึกษาเห็นกฎเหล่านี้ก่อนกดยืนยันการจอง"
+          options={ruleOptions}
+          value={rules}
+          onChange={setRules}
+          labelFor={(v) => ruleLabel(v, space)}
+        />
       </div>
       <CoordinatePicker
         initial={space}

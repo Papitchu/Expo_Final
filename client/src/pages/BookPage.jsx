@@ -11,7 +11,7 @@ import { useNow } from '../hooks/useNow.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { creditFor, TIER_TEXT } from '../services/demo.js'
 import { listSpaces } from '../services/spaces.js'
-import { AMENITY_FILTERS, matchesAmenity } from '../utils/amenities.js'
+import { AMENITY_FILTERS, facilitySearchText, matchesAmenity } from '../utils/amenities.js'
 import { haversine } from '../utils/distance.js'
 import { isOpenAt } from '../utils/time.js'
 
@@ -25,7 +25,7 @@ const TYPES = [
 
 function matchesQuery(space, query) {
   if (!query) return true
-  const text = [space.name, space.building, space.floor, ...space.amenities].join(' ').toLocaleLowerCase()
+  const text = [space.name, space.building, space.floor, facilitySearchText(space)].join(' ').toLocaleLowerCase()
   return text.includes(query.toLocaleLowerCase())
 }
 

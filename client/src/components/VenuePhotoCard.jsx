@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react'
-import { amenityIcon } from '../utils/amenities.js'
+import { spaceFacilities } from '../utils/amenities.js'
 import { formatDistance } from '../utils/distance.js'
 import { categoryLabel } from '../utils/format.js'
 import CrowdBadge, { CrowdMeter } from './CrowdBadge.jsx'
@@ -10,10 +10,9 @@ import VenueThumb from './VenueThumb.jsx'
 export default function VenuePhotoCard({ space, onChoose, featured = false, closed = false }) {
   const full = !closed && space.density >= 1
   const free = Math.max(0, space.capacity - space.activeCount)
-  const icons = space.amenities
-    .map((a) => ({ a, Icon: amenityIcon(a) }))
-    .filter((x) => x.Icon)
-    .slice(0, 4)
+  const facilities = spaceFacilities(space)
+  const icons = facilities.slice(0, 4)
+  const more = facilities.length - icons.length
 
   return (
     <article className="card flex h-full flex-col overflow-hidden transition-shadow hover:shadow-raised">
@@ -58,12 +57,17 @@ export default function VenuePhotoCard({ space, onChoose, featured = false, clos
         )}
 
         <ul className="flex flex-wrap gap-1.5" aria-label="สิ่งอำนวยความสะดวก">
-          {icons.map(({ a, Icon }) => (
-            <li key={a} className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
+          {icons.map(({ value, label, Icon }) => (
+            <li key={value} className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
               <Icon className="size-3.5" aria-hidden="true" />
-              {a}
+              {label}
             </li>
           ))}
+          {more > 0 && (
+            <li className="inline-flex h-7 items-center rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted tabular" aria-label={`และอีก ${more} รายการ`}>
+              +{more}
+            </li>
+          )}
           {space.category === 'meeting' && (
             <li className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
               <Users className="size-3.5" aria-hidden="true" />

@@ -2,6 +2,7 @@ import { Crosshair, MapPin } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useGoogleMaps } from '../../hooks/useGoogleMaps.js'
 import { CAMPUS_CENTER, fromPlan, parseLatLng, roundCoord, toPlan } from '../../utils/geo.js'
+import { devEvent } from '../../utils/devMonitor.js'
 import SchematicPlan from '../SchematicPlan.jsx'
 
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID'
@@ -57,11 +58,13 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
         })
         const marker = new AdvancedMarkerElement({ map: null, gmpDraggable: true, title: 'ลากเพื่อย้ายหมุด' })
         const read = (ll) => ({ lat: roundCoord(ll.lat()), lng: roundCoord(ll.lng()) })
-        map.addListener('click', (e) => e.latLng && onPickRef.current(read(e.latLng)))
-        marker.addListener('dragend', (e) => {
-          const ll = e.latLng ?? marker.position
+        map.addListener('click', (e) => e.latLng && onPickRef.current(read(e.latLng), 'map click'))
+        // Advanced markers are DOM elements: Google deprecated addListener('dragend') on them
+        // in favour of the 'gmp-dragend' DOM event. The marker's position is already updated.
+        marker.addEventListener('gmp-dragend', () => {
+          const ll = marker.position
           if (!ll) return
-          onPickRef.current(typeof ll.lat === 'function' ? read(ll) : { lat: roundCoord(ll.lat), lng: roundCoord(ll.lng) })
+          onPickRef.current(typeof ll.lat === 'function' ? read(ll) : { lat: roundCoord(ll.lat), lng: roundCoord(ll.lng) }, 'pin drag')
         })
         mapRef.current = map
         markerRef.current = marker
@@ -119,7 +122,7 @@ function PlanPicker({ point, ghost, references, onPick }) {
     const rect = event.currentTarget.getBoundingClientRect()
     const x = Math.min(Math.max(event.clientX - rect.left, 0), frame.width)
     const y = Math.min(Math.max(event.clientY - rect.top, 0), frame.height)
-    onPick(fromPlan(x, y, frame))
+    onPick(fromPlan(x, y, frame), 'plan')
   }
 
   return (
@@ -201,11 +204,15 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
   const typed = useRef(false)
   const [mapPoint, setMapPoint] = useState(point)
   useEffect(() => {
-    const t = setTimeout(() => setMapPoint(point), typed.current ? 400 : 0)
+    const t = setTimeout(() => {
+      if (typed.current && point) devEvent('map', `Fields → pin (typed) ${point.lat}, ${point.lng}`, point)
+      setMapPoint(point)
+    }, typed.current ? 400 : 0)
     return () => clearTimeout(t)
   }, [point?.lat, point?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (p) => {
+  const pick = (p, source = 'button') => {
     typed.current = false
+    devEvent('map', `Pin → fields (${source}) ${p.lat}, ${p.lng}`, { source, ...p })
     setText(asText(p))
   }
   const type = (key) => (e) => {

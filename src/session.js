@@ -20,7 +20,9 @@ export function requireRole(...roles) {
     if (!userId) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
     query('SELECT id, email, name, role FROM users WHERE id = $1', [userId]).then(({ rows }) => {
       if (!rows[0]) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
-      if (!roles.includes(rows[0].role)) return res.status(403).json({ error: 'เฉพาะเจ้าหน้าที่เท่านั้น' });
+      if (!roles.includes(rows[0].role)) {
+        return res.status(403).json({ error: roles.includes('staff') ? 'เฉพาะเจ้าหน้าที่เท่านั้น' : 'เฉพาะผู้ดูแลระบบเท่านั้น' });
+      }
       req.user = rows[0];
       next();
     }, next);

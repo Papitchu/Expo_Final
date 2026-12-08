@@ -1,31 +1,62 @@
-import { AirVent, Coffee, Fan, Lamp, Monitor, PenLine, Plug, VolumeX, Wifi } from 'lucide-react'
+import {
+  AirVent, CircleCheck, Coffee, Fan, GlassWater, Headphones, Info, Lamp, LockKeyhole, Plug, PenLine, Timer, Tv,
+  Users, UtensilsCrossed, Volume1, VolumeX, Wifi,
+} from 'lucide-react'
+import { POLICY } from '../services/demo.js'
+import { FACILITIES, RULES, resolveFacility, resolveRule, ruleVars } from '../../../shared/spaceOptions.js'
 
-/** Filter chips on /book. `match` is tested against amenities and rules (sample data is free text). */
-export const AMENITY_FILTERS = [
-  { id: 'outlet', label: 'ปลั๊กไฟ', icon: Plug, match: /ปลั๊ก/ },
-  { id: 'wifi', label: 'Wi-Fi', icon: Wifi, match: /wi-?fi/i },
-  { id: 'ac', label: 'แอร์', icon: AirVent, match: /ปรับอากาศ/ },
-  { id: 'quiet', label: 'โซนเงียบ', icon: VolumeX, match: /งดใช้เสียง|เงียบ/ },
-  { id: 'screen', label: 'จอแสดงผล', icon: Monitor, match: /จอ/ },
-]
+// Presets live in shared/spaceOptions.js (the API uses the same list). This file adds icons
+// and the helpers the web app needs.
+export { FACILITIES, RULES }
 
-const ICONS = [
-  [/ปลั๊ก/, Plug],
-  [/wi-?fi/i, Wifi],
-  [/ปรับอากาศ/, AirVent],
-  [/กาแฟ/, Coffee],
-  [/พัดลม/, Fan],
-  [/โคมไฟ/, Lamp],
-  [/จอ/, Monitor],
-  [/ไวท์บอร์ด/, PenLine],
-]
-
-export function amenityIcon(text) {
-  return ICONS.find(([re]) => re.test(text))?.[1] ?? null
+const FACILITY_ICONS = {
+  outlet: Plug, wifi: Wifi, desk: Lamp, group_table: Users, whiteboard: PenLine, tv_hdmi: Tv,
+  ac: AirVent, quiet_zone: VolumeX, soundproof_pod: Headphones, lockers: LockKeyhole,
 }
+const RULE_ICONS = {
+  strict_silence: VolumeX, low_volume: Volume1, no_food_drink: UtensilsCrossed, covered_bottles: GlassWater,
+  min_group: Users, checkin_grace: Timer,
+}
+// Custom text an admin typed: a few common words still get a fitting icon.
+const CUSTOM_ICONS = [[/กาแฟ|coffee/i, Coffee], [/พัดลม/, Fan], [/โคมไฟ/, Lamp]]
+
+export const facilityIcon = (key) => FACILITY_ICONS[key] ?? CircleCheck
+export const ruleIcon = (key) => RULE_ICONS[key] ?? Info
+
+/** A space's facilities → [{ value, key, label, en, Icon }], presets first in catalog order. */
+export function spaceFacilities(space) {
+  return (space?.amenities ?? []).map((value) => {
+    const item = resolveFacility(value)
+    const Icon = item.key ? FACILITY_ICONS[item.key] : CUSTOM_ICONS.find(([re]) => re.test(value))?.[1] ?? CircleCheck
+    return { ...item, Icon }
+  })
+}
+
+/** A space's usage rules → [{ value, key, label, en, Icon }] with {n} and {grace} filled in. */
+export function spaceRules(space) {
+  const vars = ruleVars(space, POLICY.checkinGraceMin)
+  return (space?.rules ?? []).map((value) => {
+    const item = resolveRule(value, vars)
+    return { ...item, Icon: ruleIcon(item.key) }
+  })
+}
+
+/** Label for one stored value (admin chips). */
+export const facilityLabel = (value) => resolveFacility(value).label
+export const ruleLabel = (value, space) => resolveRule(value, ruleVars(space, POLICY.checkinGraceMin)).label
+
+/** Filter chips on /book: each matches a facility preset (legacy free text included). */
+export const AMENITY_FILTERS = ['outlet', 'wifi', 'ac', 'quiet_zone', 'tv_hdmi', 'group_table'].map((key) => {
+  const preset = FACILITIES.find((f) => f.key === key)
+  return { id: key, label: preset.label.replace(' ความเร็วสูง', ''), icon: FACILITY_ICONS[key] }
+})
 
 export function matchesAmenity(space, filterId) {
-  const f = AMENITY_FILTERS.find((x) => x.id === filterId)
-  if (!f) return true
-  return [...(space.amenities ?? []), ...(space.rules ?? []), space.name].some((t) => f.match.test(t))
+  if (!AMENITY_FILTERS.some((f) => f.id === filterId)) return true
+  if (spaceFacilities(space).some((f) => f.key === filterId)) return true
+  // A quiet zone is also implied by a silence rule.
+  return filterId === 'quiet_zone' && spaceRules(space).some((r) => r.key === 'strict_silence')
 }
+
+/** Words to search on /book: the readable labels, not the stored keys. */
+export const facilitySearchText = (space) => spaceFacilities(space).map((f) => `${f.label} ${f.en}`).join(' ')

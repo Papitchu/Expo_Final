@@ -43,6 +43,12 @@ The Vite dev server also listens on your LAN IP, so a phone on the same Wi-Fi ca
 
 ### Upgrading an existing database
 
+The server also upgrades the schema by itself: on the first API request after a start or deploy
+it runs `scripts/schema.sql` (additive, idempotent, guarded by a Postgres advisory lock) and links
+existing spaces to buildings. If that fails, the API answers 503 and logs `Schema migration failed`.
+Set `AUTO_MIGRATE=false` to turn this off and migrate by hand. Sample data still comes only from
+`npm run db:setup`.
+
 `npm run db:setup` is safe to re-run: it adds new tables and columns (buildings, zones, images,
 roles, QR check-in) without touching existing data, and only inserts sample spaces that are
 missing — edits made in the admin portal are kept. (A sample space you hard-deleted in the admin
@@ -60,7 +66,9 @@ npm run db:setup -- --reset
 1. Commit `package.json`, `package-lock.json` and `client/package-lock.json`. Never commit `.env`.
 2. Project Settings → Environment Variables: add `DATABASE_URL`, `SESSION_SECRET` and
    `ADMIN_EMAILS` (optional: `STAFF_EMAILS`, `INVITE_TTL_MINUTES` default 15, `MAX_IMAGE_MB` default 3).
-3. Run `npm run db:setup` once from your computer with `.env` pointing at the hosted database.
+3. Optional: run `npm run db:setup` once from your computer with `.env` pointing at the hosted
+   database to load the sample buildings, spaces and seats. Tables and columns are created
+   automatically on the first request, so a deploy never runs against an old schema.
 4. Push. Vercel runs `vercel-build` (builds the client into `public/`) and serves `api/index.js`
    (which loads the Express app) as the function for `/api/*`. Test on a Preview deployment first.
 
@@ -101,7 +109,7 @@ Blob, Supabase Storage, S3 or Cloudinary later, change only `saveImage`, `delete
 ### Adding reference photos, step by step
 
 1. Put your email in `ADMIN_EMAILS` (`.env` locally, Vercel Environment Variables in production)
-   and restart / redeploy. Run `npm run db:setup` once if the database predates this feature.
+   and restart / redeploy. The database schema upgrades itself on the next request.
 2. Sign in with that email, open the avatar menu → staff workspace, then **จัดการพื้นที่**
    (`/admin/spaces`).
 3. Pick a building in the left list → **อัปโหลดรูป** under *รูปอาคาร*. Choose a clear photo of the

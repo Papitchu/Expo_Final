@@ -4,8 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieSession from 'cookie-session';
-import { query } from './db.js';
+import { pool, query } from './db.js';
 import { HttpError } from './http.js';
+import { ensureSchema } from './migrate.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { bookingsRouter } from './routes/bookings.js';
@@ -38,6 +39,8 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.get('/api/health', (req, res) => res.json({ ok: true }));
+// Upgrade the database schema (once per instance) before any route that queries it.
+app.use('/api', ensureSchema(pool));
 app.use('/api/auth', authRouter);
 app.use('/api/images', imagesRouter);
 // Expire unfilled meeting groups / complete finished slots before reading or booking.

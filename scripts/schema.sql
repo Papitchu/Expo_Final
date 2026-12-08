@@ -62,3 +62,73 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_seat_booking
 
 CREATE INDEX IF NOT EXISTS bookings_space_slot_idx ON bookings (space_id, booking_date, slot);
 CREATE INDEX IF NOT EXISTS participants_user_idx ON booking_participants (user_id);
+
+-- ---------------------------------------------------------------------------------------
+-- Admin portal, reference images and QR check-in (added 2026-12). Every statement below is
+-- additive (IF NOT EXISTS), so `npm run db:setup` upgrades an existing database in place.
+-- ---------------------------------------------------------------------------------------
+
+-- student: books seats · staff: scans check-in QR codes · admin: staff + manages spaces/images.
+-- Set by ADMIN_EMAILS / STAFF_EMAILS in .env at sign-in, or by hand:
+--   UPDATE users SET role = 'admin' WHERE email = 'name@mail.kmutt.ac.th';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'student'
+  CHECK (role IN ('student', 'staff', 'admin'));
+
+-- Reference photos, stored in Postgres so they work the same locally and on Vercel (which
+-- has no persistent disk). Served by GET /api/images/:id. A replaced photo gets a new id,
+-- so browsers can cache each URL forever. See src/services/images.js to switch storage.
+CREATE TABLE IF NOT EXISTS images (
+  id TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  byte_size INTEGER NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS buildings (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
+  image_id TEXT REFERENCES images(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A space is a reading area inside a building. `spaces.building` keeps the building's name
+-- (the app and map group by it); the admin API keeps it in step with buildings.name.
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS building_id TEXT REFERENCES buildings(id) ON DELETE RESTRICT;
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS image_id TEXT REFERENCES images(id) ON DELETE SET NULL;
+-- Spaces with booking history are archived instead of deleted, so old bookings still resolve.
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+
+-- Zones group the seats of a library space (e.g. "window side"), each with its own photo.
+CREATE TABLE IF NOT EXISTS zones (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  image_id TEXT REFERENCES images(id) ON DELETE SET NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (space_id, name)
+);
+
+ALTER TABLE seats ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id) ON DELETE SET NULL;
+-- Seats with booking history are retired instead of deleted; adding the label again revives it.
+ALTER TABLE seats ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ;
+
+-- QR check-in. checkin_code is the unguessable value in the booking's QR code. Staff scan it,
+-- count the people present, and the server stores the headcount and who verified it.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checkin_code TEXT UNIQUE;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS expected_members INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_count INTEGER;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_by INTEGER REFERENCES users(id);
+
+-- Bookings made before QR check-in existed get a code too.
+UPDATE bookings SET checkin_code = md5(random()::text || id) WHERE checkin_code IS NULL;
+UPDATE bookings b SET expected_members = (SELECT COUNT(*) FROM booking_participants p WHERE p.booking_id = b.id)
+  WHERE b.expected_members = 1 AND b.space_id IN (SELECT id FROM spaces WHERE category = 'meeting');
+
+CREATE INDEX IF NOT EXISTS zones_space_idx ON zones (space_id);
+CREATE INDEX IF NOT EXISTS seats_zone_idx ON seats (zone_id);

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
 import { useTheme } from '../hooks/useTheme.js'
+import { isStaff } from '../utils/roles.js'
 
 function initials(user) {
   const base = user?.name || user?.email || '?'
@@ -64,7 +65,7 @@ export default function UserMenu({ showAdminLink = true }) {
               {theme === 'dark' ? <Sun className="size-5 text-ink-muted" aria-hidden="true" /> : <Moon className="size-5 text-ink-muted" aria-hidden="true" />}
               {theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
             </button>
-            {showAdminLink && (
+            {showAdminLink && isStaff(user) && (
               <Link role="menuitem" to="/admin" className={item} onClick={() => setOpen(false)}>
                 <LayoutDashboard className="size-5 text-ink-muted" aria-hidden="true" />
                 <span className="flex-1">พื้นที่เจ้าหน้าที่</span>

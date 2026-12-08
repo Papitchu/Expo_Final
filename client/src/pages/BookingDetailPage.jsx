@@ -1,6 +1,8 @@
 import { ArrowLeft, CheckCircle2, LogIn, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import CheckinQR from '../components/CheckinQR.jsx'
+import PlacePhotos from '../components/PlacePhotos.jsx'
 import QRInvite from '../components/QRInvite.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { Button, Callout, Card, DetailList, ErrorState, Skeleton } from '../components/ui.jsx'
@@ -53,6 +55,9 @@ export default function BookingDetailPage() {
 
   const isOwner = booking.ownerId === user?.id
   const canCancel = isOwner && ['pending_group', 'confirmed'].includes(booking.status)
+  // Group bookings: staff scan the QR and verify the headcount instead of self check-in.
+  const staffCheckin = booking.category === 'meeting'
+  const canSelfCheckin = booking.status === 'confirmed' && !staffCheckin
 
   async function run(action) {
     setBusy(true)
@@ -88,6 +93,19 @@ export default function BookingDetailPage() {
 
         <div className="space-y-6 p-5 md:p-6">
           {booking.status === 'pending_group' && booking.inviteToken && <QRInvite booking={booking} />}
+          {booking.status === 'confirmed' && (
+            <section aria-labelledby="checkin-qr-title" className="grid items-center gap-5 rounded-card bg-surface-2 p-5 md:grid-cols-[auto_1fr]">
+              <CheckinQR booking={booking} />
+              <div className="space-y-1">
+                <h2 id="checkin-qr-title" className="text-h3 font-semibold">QR เช็กอิน</h2>
+                <p className="text-sm text-ink-muted">
+                  {staffCheckin
+                    ? 'เมื่อถึงเวลา ให้ทุกคนในกลุ่มมาพร้อมกันและแสดง QR นี้กับเจ้าหน้าที่ เจ้าหน้าที่จะนับจำนวนคนและยืนยันการเช็กอิน'
+                    : 'แสดง QR นี้กับเจ้าหน้าที่ หรือกดปุ่มเช็กอินด้านล่างเมื่อถึงที่นั่ง'}
+                </p>
+              </div>
+            </section>
+          )}
           {booking.status === 'expired' && (
             <Callout tone="danger" icon={XCircle}>สมาชิกไม่ครบ {booking.space?.minGroupSize} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</Callout>
           )}
@@ -99,15 +117,22 @@ export default function BookingDetailPage() {
               booking.seatId && ['ที่นั่ง', <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
               ['จองเมื่อ', formatTimestamp(booking.createdAt)],
               booking.checkedInAt && ['เช็กอินเมื่อ', formatTimestamp(booking.checkedInAt)],
+              booking.checkedInCount && staffCheckin && ['จำนวนที่มาเช็กอิน', `${booking.checkedInCount} คน`],
               booking.category === 'meeting' && ['สมาชิก', booking.participantEmails.join(', ')],
             ]}
           />
 
+          <PlacePhotos
+            building={{ url: booking.space?.buildingImageUrl, caption: booking.space?.building }}
+            area={{ url: booking.space?.imageUrl, caption: booking.space?.name }}
+            zone={{ url: booking.space?.zoneImageUrl, caption: booking.zoneName }}
+          />
+
           {actionError && <ErrorState message={actionError} />}
 
-          {(booking.status === 'confirmed' || canCancel) && (
+          {(canSelfCheckin || canCancel) && (
             <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-              {booking.status === 'confirmed' && (
+              {canSelfCheckin && (
                 <Button icon={LogIn} busy={busy} onClick={() => run(checkInBooking)}>เช็กอิน</Button>
               )}
               {canCancel && (

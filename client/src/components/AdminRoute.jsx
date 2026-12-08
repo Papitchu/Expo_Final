@@ -1,0 +1,26 @@
+import { ShieldAlert } from 'lucide-react'
+import { Outlet } from 'react-router-dom'
+import { useAuth } from '../context/auth.js'
+import { isAdmin, isStaff } from '../utils/roles.js'
+import { EmptyState, LinkButton } from './ui.jsx'
+
+/**
+ * Gate for /admin. Staff and admins get in; `adminOnly` routes (managing spaces and photos)
+ * need the admin role. The server checks the role on every request as well.
+ */
+export default function AdminRoute({ adminOnly = false }) {
+  const { user } = useAuth()
+  const allowed = adminOnly ? isAdmin(user) : isStaff(user)
+  if (allowed) return <Outlet />
+  return (
+    <div className="mx-auto max-w-lg px-4 py-16">
+      <EmptyState
+        icon={ShieldAlert}
+        title={adminOnly ? 'เฉพาะผู้ดูแลระบบ' : 'เฉพาะเจ้าหน้าที่'}
+        action={<LinkButton to={adminOnly ? '/admin' : '/'}>{adminOnly ? 'กลับพื้นที่เจ้าหน้าที่' : 'กลับหน้าหลัก'}</LinkButton>}
+      >
+        บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้ ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์
+      </EmptyState>
+    </div>
+  )
+}

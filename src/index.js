@@ -6,8 +6,10 @@ import express from 'express';
 import cookieSession from 'cookie-session';
 import { query } from './db.js';
 import { HttpError } from './http.js';
+import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { bookingsRouter } from './routes/bookings.js';
+import { imagesRouter } from './routes/images.js';
 import { spacesRouter } from './routes/spaces.js';
 import { sweepStatuses } from './services/data.js';
 
@@ -19,6 +21,7 @@ const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERC
 app.disable('x-powered-by');
 if (isProd) app.set('trust proxy', 1);  // required for secure cookies behind Vercel's proxy
 
+// JSON only; image uploads use their own raw-body parser in routes/admin.js.
 app.use(express.json({ limit: '10kb' }));
 // Signed, httpOnly cookie holding the user id. 7 days, so returning users skip the login page.
 app.use(cookieSession({
@@ -36,12 +39,14 @@ app.use('/api', (req, res, next) => {
 });
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRouter);
+app.use('/api/images', imagesRouter);
 // Expire unfilled meeting groups / complete finished slots before reading or booking.
-app.use(['/api/spaces', '/api/bookings'], (req, res, next) => {
+app.use(['/api/spaces', '/api/bookings', '/api/admin/checkin'], (req, res, next) => {
   sweepStatuses({ query }).then(() => next(), next);
 });
 app.use('/api/spaces', spacesRouter);
 app.use('/api/bookings', bookingsRouter);
+app.use('/api/admin', adminRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'ไม่พบเส้นทางนี้' }));
 
 // Local only: serve the built React app (npm run build → public/). On Vercel, public/ is
@@ -59,6 +64,9 @@ if (!process.env.VERCEL) {
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, next) => {
   if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'ไฟล์หรือข้อมูลที่ส่งมาใหญ่เกินไป' });
+  }
   if (error.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'ข้อมูลที่ส่งมาไม่ถูกต้อง' });
   }

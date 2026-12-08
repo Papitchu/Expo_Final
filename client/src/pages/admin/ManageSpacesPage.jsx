@@ -1,0 +1,549 @@
+import { Building2, ChevronRight, Plus, Save, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import ImageUploader from '../../components/admin/ImageUploader.jsx'
+import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
+import * as adminApi from '../../services/admin.js'
+import { CATEGORIES, categoryLabel } from '../../utils/format.js'
+
+/* ---------------- small form helpers ---------------- */
+
+const input =
+  'min-h-tap w-full rounded-control border border-border-strong bg-surface px-3 text-[15px] text-ink focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+
+function Field({ label, hint, children, className = '' }) {
+  return (
+    <label className={`block space-y-1.5 ${className}`}>
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-ink-subtle">{hint}</span>}
+    </label>
+  )
+}
+
+/** "a, b\nc" → ['a', 'b', 'c'] */
+const splitList = (value) => String(value || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
+const numberOrNull = (value) => (value === '' || value == null ? null : Number(value))
+
+/** Runs an admin call, shows its error, refreshes the catalog on success. */
+function useAction(refresh, setFlash) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = useCallback(
+    async (fn, message) => {
+      setBusy(true)
+      setError('')
+      try {
+        const result = await fn()
+        await refresh()
+        if (message) setFlash(typeof message === 'function' ? message(result) : message)
+        return result
+      } catch (err) {
+        setError(err.message)
+        return undefined
+      } finally {
+        setBusy(false)
+      }
+    },
+    [refresh, setFlash],
+  )
+  return { busy, error, run, setError }
+}
+
+/* ---------------- building editor ---------------- */
+
+function BuildingEditor({ building, refresh, setFlash, onCreated, onDeleted }) {
+  const { busy, error, run } = useAction(refresh, setFlash)
+  const [confirming, setConfirming] = useState(false)
+  const isNew = !building
+
+  async function submit(event) {
+    event.preventDefault()
+    const f = new FormData(event.currentTarget)
+    const body = {
+      name: f.get('name'),
+      description: f.get('description'),
+      lat: numberOrNull(f.get('lat')),
+      lng: numberOrNull(f.get('lng')),
+    }
+    if (isNew) {
+      const created = await run(() => adminApi.createBuilding(body), 'เพิ่มอาคารแล้ว · อัปโหลดรูปอาคารได้เลย')
+      if (created) onCreated(created.id)
+    } else {
+      await run(() => adminApi.updateBuilding(building.id, body), 'บันทึกอาคารแล้ว')
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-h2 font-semibold">{isNew ? 'เพิ่มอาคาร' : building.name}</h2>
+        {!isNew && <Badge>{building.spaceCount} พื้นที่</Badge>}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <form key={building?.id ?? 'new'} onSubmit={submit} className="space-y-4">
+          <Field label="ชื่ออาคาร">
+            <input name="name" required defaultValue={building?.name} className={input} maxLength={120} />
+          </Field>
+          <Field label="คำอธิบาย" hint="เช่น ทางเข้า จุดสังเกต เวลาเปิดปิด แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง">
+            <textarea name="description" rows={3} defaultValue={building?.description ?? ''} className={`${input} py-2`} maxLength={500} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="ละติจูด" hint="ใช้เป็นตำแหน่งเริ่มต้นของพื้นที่ใหม่">
+              <input name="lat" type="number" step="any" defaultValue={building?.lat ?? ''} className={input} />
+            </Field>
+            <Field label="ลองจิจูด">
+              <input name="lng" type="number" step="any" defaultValue={building?.lng ?? ''} className={input} />
+            </Field>
+          </div>
+          {error && <ErrorState message={error} />}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" icon={isNew ? Plus : Save} busy={busy}>{isNew ? 'เพิ่มอาคาร' : 'บันทึก'}</Button>
+            {!isNew && (
+              <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirming(true)}>ลบอาคาร</Button>
+            )}
+          </div>
+        </form>
+        {!isNew && (
+          <section aria-label="รูปอาคาร" className="space-y-2">
+            <h3 className="text-sm font-semibold">รูปอาคาร</h3>
+            <ImageUploader kind="buildings" id={building.id} imageUrl={building.imageUrl} label="อาคาร" onChange={() => refresh()} />
+          </section>
+        )}
+      </div>
+      {confirming && (
+        <ConfirmDialog
+          title={`ลบ ${building.name}?`}
+          confirmLabel="ลบอาคาร"
+          busy={busy}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            const ok = await run(() => adminApi.deleteBuilding(building.id), 'ลบอาคารแล้ว')
+            setConfirming(false)
+            if (ok) onDeleted()
+          }}
+        >
+          ลบได้เมื่ออาคารไม่มีพื้นที่ใช้งานอยู่แล้วเท่านั้น รูปอาคารจะถูกลบด้วย
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- reading-area editor ---------------- */
+
+function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit }) {
+  const isNew = !space
+  const [category, setCategory] = useState(space?.category ?? 'library')
+  const building = buildings.find((b) => b.id === (space?.buildingId ?? defaultBuildingId))
+
+  function submit(event) {
+    event.preventDefault()
+    const f = new FormData(event.currentTarget)
+    const body = {
+      name: f.get('name'),
+      buildingId: f.get('buildingId'),
+      floor: f.get('floor'),
+      description: f.get('description'),
+      amenities: splitList(f.get('amenities')),
+      rules: splitList(f.get('rules')),
+      lat: numberOrNull(f.get('lat')),
+      lng: numberOrNull(f.get('lng')),
+    }
+    if (isNew) body.category = category
+    if (category !== 'library') body.capacity = Number(f.get('capacity'))
+    if (category === 'meeting') body.minGroupSize = Number(f.get('minGroupSize'))
+    if (isNew && category === 'library') {
+      body.seats = { prefix: f.get('seatPrefix'), count: Number(f.get('seatCount')), start: 1 }
+    }
+    onSubmit(body)
+  }
+
+  return (
+    <form key={space?.id ?? 'new'} onSubmit={submit} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="ชื่อพื้นที่" className="sm:col-span-2">
+          <input name="name" required defaultValue={space?.name} className={input} maxLength={120} />
+        </Field>
+        <Field label="ประเภท" hint={isNew ? 'เปลี่ยนภายหลังไม่ได้' : undefined}>
+          <select value={category} disabled={!isNew} onChange={(e) => setCategory(e.target.value)} className={input}>
+            {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </Field>
+        <Field label="อาคาร">
+          <select name="buildingId" required defaultValue={space?.buildingId ?? defaultBuildingId} className={input}>
+            {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </Field>
+        <Field label="ชั้น">
+          <input name="floor" required defaultValue={space?.floor ?? ''} placeholder="ชั้น 2" className={input} maxLength={40} />
+        </Field>
+        {category === 'library' && isNew && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="รหัสนำหน้าที่นั่ง">
+              <input name="seatPrefix" defaultValue="A" maxLength={4} className={input} />
+            </Field>
+            <Field label="จำนวนที่นั่ง">
+              <input name="seatCount" type="number" min={1} max={200} required defaultValue={12} className={input} />
+            </Field>
+          </div>
+        )}
+        {category === 'library' && !isNew && (
+          <Field label="ความจุ" hint="เท่ากับจำนวนที่นั่งด้านล่าง">
+            <input value={`${space.seats.length} ที่นั่ง`} readOnly className={`${input} bg-surface-2 text-ink-muted`} />
+          </Field>
+        )}
+        {category !== 'library' && (
+          <Field label={category === 'meeting' ? 'ความจุสูงสุด (คน)' : 'ความจุ (คน)'}>
+            <input name="capacity" type="number" min={1} max={500} required defaultValue={space?.capacity ?? (category === 'meeting' ? 8 : 20)} className={input} />
+          </Field>
+        )}
+        {category === 'meeting' && (
+          <Field label="สมาชิกขั้นต่ำ (คน)" hint="ใช้ตรวจตอนเจ้าหน้าที่สแกน QR เช็กอิน">
+            <input name="minGroupSize" type="number" min={2} max={50} required defaultValue={space?.minGroupSize ?? 3} className={input} />
+          </Field>
+        )}
+        <Field label="คำอธิบาย" hint="แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง" className="sm:col-span-2">
+          <textarea name="description" rows={2} defaultValue={space?.description ?? ''} className={`${input} py-2`} maxLength={500} />
+        </Field>
+        <Field label="สิ่งอำนวยความสะดวก" hint="คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่">
+          <textarea name="amenities" rows={2} defaultValue={space?.amenities?.join(', ') ?? ''} className={`${input} py-2`} />
+        </Field>
+        <Field label="กฎการใช้งาน" hint="คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่">
+          <textarea name="rules" rows={2} defaultValue={space?.rules?.join(', ') ?? ''} className={`${input} py-2`} />
+        </Field>
+        <Field label="ละติจูด" hint={isNew ? 'เว้นว่างเพื่อใช้ตำแหน่งของอาคาร' : undefined}>
+          <input name="lat" type="number" step="any" defaultValue={space?.lat ?? building?.lat ?? ''} className={input} />
+        </Field>
+        <Field label="ลองจิจูด">
+          <input name="lng" type="number" step="any" defaultValue={space?.lng ?? building?.lng ?? ''} className={input} />
+        </Field>
+      </div>
+      {error && <ErrorState message={error} />}
+      <Button type="submit" icon={isNew ? Plus : Save} busy={busy}>{isNew ? 'เพิ่มพื้นที่' : 'บันทึกพื้นที่'}</Button>
+    </form>
+  )
+}
+
+function ZonesSection({ space, refresh, setFlash }) {
+  const { busy, error, run } = useAction(refresh, setFlash)
+  const [deleting, setDeleting] = useState(null)
+
+  async function add(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const name = new FormData(form).get('name')
+    const ok = await run(() => adminApi.createZone(space.id, { name }), 'เพิ่มโซนแล้ว')
+    if (ok) form.reset()
+  }
+
+  return (
+    <section aria-labelledby="zones-title" className="space-y-4">
+      <div>
+        <h3 id="zones-title" className="text-h3 font-semibold">โซนและรูปโซน</h3>
+        <p className="text-sm text-ink-muted">ผู้ใช้เลือกโซนก่อนเลือกที่นั่ง และเห็นรูปโซนก่อนยืนยันการจอง</p>
+      </div>
+      {space.zones.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มีโซน ผู้ใช้จะเห็นทั้งพื้นที่เป็นโซนเดียว</p>}
+      <ul className="grid gap-4 md:grid-cols-2">
+        {space.zones.map((zone) => (
+          <li key={zone.id} className="space-y-3 rounded-card border border-border p-4">
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                run(() => adminApi.updateZone(zone.id, { name: new FormData(e.currentTarget).get('name') }), 'บันทึกชื่อโซนแล้ว')
+              }}
+            >
+              <input name="name" defaultValue={zone.name} aria-label="ชื่อโซน" required maxLength={80} className={input} />
+              <Button type="submit" variant="secondary" icon={Save} disabled={busy} className="px-3" aria-label={`บันทึกชื่อ ${zone.name}`} />
+              <Button variant="danger-ghost" icon={Trash2} disabled={busy} className="px-3" aria-label={`ลบ ${zone.name}`} onClick={() => setDeleting(zone)} />
+            </form>
+            <p className="text-xs text-ink-subtle">{space.seats.filter((s) => s.zoneId === zone.id).length} ที่นั่งในโซนนี้</p>
+            <ImageUploader kind="zones" id={zone.id} imageUrl={zone.imageUrl} label="โซน" onChange={() => refresh()} />
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="flex max-w-md gap-2">
+        <input name="name" placeholder="ชื่อโซนใหม่ เช่น โซน C · ริมสวน" aria-label="ชื่อโซนใหม่" required maxLength={80} className={input} />
+        <Button type="submit" variant="secondary" icon={Plus} busy={busy} className="shrink-0 px-4">เพิ่มโซน</Button>
+      </form>
+      {error && <ErrorState message={error} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`ลบ ${deleting.name}?`}
+          confirmLabel="ลบโซน"
+          busy={busy}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await run(() => adminApi.deleteZone(deleting.id), 'ลบโซนแล้ว')
+            setDeleting(null)
+          }}
+        >
+          ที่นั่งในโซนนี้จะยังอยู่ แต่จะไม่มีโซน รูปโซนจะถูกลบด้วย
+        </ConfirmDialog>
+      )}
+    </section>
+  )
+}
+
+function SeatsSection({ space, refresh, setFlash }) {
+  const { busy, error, run } = useAction(refresh, setFlash)
+  const zoneName = (id) => space.zones.find((z) => z.id === id)?.name ?? 'ไม่มีโซน'
+
+  async function add(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const f = new FormData(form)
+    const ok = await run(
+      () => adminApi.addSeats(space.id, {
+        prefix: f.get('prefix'),
+        start: Number(f.get('start')),
+        count: Number(f.get('count')),
+        zoneId: f.get('zoneId') || null,
+      }),
+      'เพิ่มที่นั่งแล้ว',
+    )
+    if (ok) form.reset()
+  }
+
+  return (
+    <section aria-labelledby="seats-title" className="space-y-4">
+      <div>
+        <h3 id="seats-title" className="text-h3 font-semibold">ที่นั่ง ({space.seats.length})</h3>
+        <p className="text-sm text-ink-muted">ที่นั่งที่มีประวัติการจองจะถูกเก็บถาวรแทนการลบ เพิ่มรหัสเดิมอีกครั้งเพื่อนำกลับมา</p>
+      </div>
+      <div className="overflow-x-auto rounded-card border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-surface-2 text-ink-muted">
+            <tr>
+              <th scope="col" className="px-4 py-2 font-semibold">ที่นั่ง</th>
+              <th scope="col" className="px-4 py-2 font-semibold">โซน</th>
+              <th scope="col" className="px-4 py-2"><span className="sr-only">ลบ</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {space.seats.map((seat) => (
+              <tr key={seat.id}>
+                <td className="px-4 py-1.5 font-mono font-semibold">{seat.label}</td>
+                <td className="px-4 py-1.5">
+                  <select
+                    value={seat.zoneId ?? ''}
+                    disabled={busy}
+                    aria-label={`โซนของที่นั่ง ${seat.label}`}
+                    onChange={(e) => run(() => adminApi.updateSeat(seat.id, { zoneId: e.target.value || null }), `ย้าย ${seat.label} ไป ${zoneName(Number(e.target.value) || null)}`)}
+                    className="min-h-10 rounded-control border border-border bg-surface px-2"
+                  >
+                    <option value="">ไม่มีโซน</option>
+                    {space.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                  </select>
+                </td>
+                <td className="px-2 py-1.5 text-right">
+                  <Button
+                    variant="danger-ghost"
+                    icon={Trash2}
+                    disabled={busy || space.seats.length <= 1}
+                    aria-label={`ลบที่นั่ง ${seat.label}`}
+                    className="px-3"
+                    onClick={() =>
+                      run(() => adminApi.deleteSeat(seat.id), (r) => (r?.retired ? `เก็บ ${seat.label} ถาวรแล้ว (มีประวัติการจอง)` : `ลบ ${seat.label} แล้ว`))
+                    }
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <form onSubmit={add} className="grid max-w-2xl grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_1.5fr_auto]">
+        <Field label="รหัสนำหน้า"><input name="prefix" defaultValue={space.seats[0]?.label.replace(/\d+$/, '') ?? 'A'} maxLength={4} className={input} /></Field>
+        <Field label="เริ่มที่เลข"><input name="start" type="number" min={0} max={999} required defaultValue={space.seats.length + 1} className={input} /></Field>
+        <Field label="จำนวน"><input name="count" type="number" min={1} max={200} required defaultValue={1} className={input} /></Field>
+        <Field label="โซน">
+          <select name="zoneId" className={input}>
+            <option value="">ไม่มีโซน</option>
+            {space.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+          </select>
+        </Field>
+        <Button type="submit" variant="secondary" icon={Plus} busy={busy} className="col-span-2 px-4 sm:col-span-1">เพิ่ม</Button>
+      </form>
+      {error && <ErrorState message={error} />}
+    </section>
+  )
+}
+
+function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, onCreated, onDeleted }) {
+  const { busy, error, run } = useAction(refresh, setFlash)
+  const [confirming, setConfirming] = useState(false)
+  const isNew = !space
+
+  async function save(body) {
+    if (isNew) {
+      const created = await run(() => adminApi.createSpace(body), 'เพิ่มพื้นที่แล้ว · อัปโหลดรูปพื้นที่ได้เลย')
+      if (created) onCreated(created.id)
+    } else {
+      await run(() => adminApi.updateSpace(space.id, body), 'บันทึกพื้นที่แล้ว')
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-h2 font-semibold">{isNew ? 'เพิ่มพื้นที่อ่านหนังสือ' : space.name}</h2>
+        {!isNew && <Badge>{categoryLabel(space.category)}</Badge>}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <SpaceForm space={space} buildings={buildings} defaultBuildingId={defaultBuildingId} busy={busy} error={error} onSubmit={save} />
+        {!isNew && (
+          <section aria-label="รูปพื้นที่" className="space-y-2">
+            <h3 className="text-sm font-semibold">รูปพื้นที่</h3>
+            <ImageUploader kind="spaces" id={space.id} imageUrl={space.imageUrl} label="พื้นที่" onChange={() => refresh()} />
+          </section>
+        )}
+      </div>
+      {!isNew && space.category === 'library' && (
+        <>
+          <ZonesSection space={space} refresh={refresh} setFlash={setFlash} />
+          <SeatsSection space={space} refresh={refresh} setFlash={setFlash} />
+        </>
+      )}
+      {!isNew && (
+        <div className="border-t border-border pt-6">
+          <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirming(true)}>ลบพื้นที่นี้</Button>
+        </div>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title={`ลบ ${space.name}?`}
+          confirmLabel="ลบพื้นที่"
+          busy={busy}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            const result = await run(() => adminApi.deleteSpace(space.id), (r) => (r?.archived ? 'เก็บพื้นที่ถาวรแล้ว (มีประวัติการจอง)' : 'ลบพื้นที่แล้ว'))
+            setConfirming(false)
+            if (result) onDeleted()
+          }}
+        >
+          ผู้ใช้จะจองพื้นที่นี้ไม่ได้อีก ถ้ามีประวัติการจอง ระบบจะเก็บถาวรแทนการลบ (ลบไม่ได้หากยังมีการจองที่ใช้งานอยู่)
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- page ---------------- */
+
+export default function ManageSpacesPage() {
+  const [catalog, setCatalog] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [selected, setSelected] = useState(null) // { type: 'building' | 'space' | 'new-building' | 'new-space', id }
+  const [flash, setFlash] = useState('')
+
+  const refresh = useCallback(
+    () =>
+      adminApi.getCatalog().then(
+        (data) => {
+          setCatalog(data)
+          setLoadError('')
+        },
+        (err) => setLoadError(err.message),
+      ),
+    [],
+  )
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+  useEffect(() => {
+    if (!flash) return undefined
+    const t = setTimeout(() => setFlash(''), 4000)
+    return () => clearTimeout(t)
+  }, [flash])
+
+  const buildings = catalog?.buildings ?? []
+  const spaces = catalog?.spaces ?? []
+  const current = selected ?? (buildings[0] ? { type: 'building', id: buildings[0].id } : { type: 'new-building' })
+  const building = current.type === 'building' ? buildings.find((b) => b.id === current.id) : null
+  const space = current.type === 'space' ? spaces.find((s) => s.id === current.id) : null
+
+  const row = (active) =>
+    `flex min-h-tap w-full items-center gap-2 rounded-control px-3 text-left text-[15px] transition-colors ${
+      active ? 'bg-primary-soft font-semibold text-primary-soft-ink' : 'text-ink hover:bg-surface-2'
+    }`
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      <PageHeader
+        title="จัดการพื้นที่"
+        description="อาคาร พื้นที่อ่านหนังสือ โซน ที่นั่ง และรูปอ้างอิงที่ผู้ใช้เห็นก่อนยืนยันการจอง"
+        actions={<Button icon={Plus} variant="secondary" onClick={() => setSelected({ type: 'new-building' })}>เพิ่มอาคาร</Button>}
+      />
+      <p role="status" aria-live="polite" className={flash ? 'rounded-control bg-crowd-low-soft px-4 py-3 text-sm font-medium text-crowd-low-ink' : 'sr-only'}>
+        {flash}
+      </p>
+      {loadError && <ErrorState message={loadError} onRetry={refresh} />}
+
+      {!catalog && !loadError ? (
+        <div className="grid gap-6 md:grid-cols-[280px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
+      ) : catalog && (
+        <div className="grid items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
+          <nav aria-label="อาคารและพื้นที่" className="card p-3 md:sticky md:top-[calc(var(--spacing-topbar)+16px)]">
+            {buildings.length === 0 && (
+              <EmptyState icon={Building2} title="ยังไม่มีอาคาร">เริ่มจากเพิ่มอาคาร แล้วเพิ่มพื้นที่ในอาคารนั้น</EmptyState>
+            )}
+            <ul className="space-y-1">
+              {buildings.map((b) => (
+                <li key={b.id}>
+                  <button type="button" className={row(current.type === 'building' && current.id === b.id)} onClick={() => setSelected({ type: 'building', id: b.id })}>
+                    <Building2 className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                    {!b.imageUrl && <span className="text-xs font-normal text-ink-subtle">ไม่มีรูป</span>}
+                  </button>
+                  <ul className="ml-4 space-y-0.5 border-l border-border pl-2">
+                    {spaces.filter((s) => s.buildingId === b.id).map((s) => (
+                      <li key={s.id}>
+                        <button type="button" className={`${row(current.type === 'space' && current.id === s.id)} text-sm`} onClick={() => setSelected({ type: 'space', id: s.id })}>
+                          <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                    <li>
+                      <button type="button" className={`${row(current.type === 'new-space' && current.id === b.id)} text-sm text-primary-ink`} onClick={() => setSelected({ type: 'new-space', id: b.id })}>
+                        <Plus className="size-3.5 shrink-0" aria-hidden="true" /> เพิ่มพื้นที่
+                      </button>
+                    </li>
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="card min-w-0 p-5 md:p-6">
+            {(current.type === 'building' && building) || current.type === 'new-building' ? (
+              <BuildingEditor
+                key={building?.id ?? 'new'}
+                building={building}
+                refresh={refresh}
+                setFlash={setFlash}
+                onCreated={(id) => setSelected({ type: 'building', id })}
+                onDeleted={() => setSelected(null)}
+              />
+            ) : (current.type === 'space' && space) || current.type === 'new-space' ? (
+              <SpaceEditor
+                key={space?.id ?? `new-${current.id}`}
+                space={space}
+                buildings={buildings}
+                defaultBuildingId={space?.buildingId ?? current.id}
+                refresh={refresh}
+                setFlash={setFlash}
+                onCreated={(id) => setSelected({ type: 'space', id })}
+                onDeleted={() => setSelected(null)}
+              />
+            ) : (
+              <Callout tone="neutral">เลือกอาคารหรือพื้นที่จากรายการด้านซ้าย</Callout>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

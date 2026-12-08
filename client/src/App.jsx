@@ -1,9 +1,11 @@
 import { Compass } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import AdminLayout from './components/AdminLayout.jsx'
+import AdminRoute from './components/AdminRoute.jsx'
 import AppLayout from './components/AppLayout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
-import { EmptyState, LinkButton } from './components/ui.jsx'
+import { EmptyState, LinkButton, Skeleton } from './components/ui.jsx'
 import AuthProvider from './context/AuthContext.jsx'
 import { AnalyticsPage, FloorMonitorPage, PatrolPage, PoliciesPage } from './pages/AdminPages.jsx'
 import BookPage from './pages/BookPage.jsx'
@@ -13,6 +15,15 @@ import JoinGroupPage from './pages/JoinGroupPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import MyBookingsPage from './pages/MyBookingsPage.jsx'
 import OnboardingPage from './pages/OnboardingPage.jsx'
+
+// Staff-only pages load on demand: the QR scanner alone is ~300 kB students never need.
+const ManageSpacesPage = lazy(() => import('./pages/admin/ManageSpacesPage.jsx'))
+const ScanCheckinPage = lazy(() => import('./pages/admin/ScanCheckinPage.jsx'))
+const lazyPage = (Page) => (
+  <Suspense fallback={<Skeleton className="mx-auto h-96 max-w-[1400px]" />}>
+    <Page />
+  </Suspense>
+)
 
 function NotFound() {
   return (
@@ -38,11 +49,17 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route element={<ProtectedRoute />}>
-            <Route path="admin" element={<AdminLayout />}>
-              <Route index element={<FloorMonitorPage />} />
-              <Route path="patrol" element={<PatrolPage />} />
-              <Route path="policies" element={<PoliciesPage />} />
-              <Route path="analytics" element={<AnalyticsPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="admin" element={<AdminLayout />}>
+                <Route index element={<FloorMonitorPage />} />
+                <Route path="scan" element={lazyPage(ScanCheckinPage)} />
+                <Route path="patrol" element={<PatrolPage />} />
+                <Route element={<AdminRoute adminOnly />}>
+                  <Route path="spaces" element={lazyPage(ManageSpacesPage)} />
+                  <Route path="policies" element={<PoliciesPage />} />
+                </Route>
+                <Route path="analytics" element={<AnalyticsPage />} />
+              </Route>
             </Route>
             <Route element={<AppLayout />}>
               <Route index element={<HomePage />} />

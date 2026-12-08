@@ -1,5 +1,21 @@
-// Sample spaces around the KMUTT Bang Mod campus. Edit to match the real rooms, then
-// re-run `npm run db:setup`. Library spaces list their seats; other spaces use `capacity`.
+// Starting data for a new database, around the KMUTT Bang Mod campus. `npm run db:setup`
+// only inserts what is missing, so edits made in the admin portal (/admin/spaces) are kept.
+// Library spaces list their seats (and optionally zones); other spaces use `capacity`.
+export const buildings = [
+  { id: 'bld-library', name: 'หอสมุด', lat: 13.65155, lng: 100.49395 },
+  { id: 'bld-cb2', name: 'อาคารเรียนรวม 2', lat: 13.65045, lng: 100.4952 },
+  { id: 'bld-lx', name: 'อาคาร Learning Exchange', lat: 13.6521, lng: 100.4947 },
+  { id: 'bld-activity', name: 'อาคารกิจกรรมนักศึกษา', lat: 13.6498, lng: 100.4941 },
+]
+
+const halves = (seats, names) => {
+  const half = Math.ceil(seats.length / 2)
+  return [
+    { name: names[0], seats: seats.slice(0, half) },
+    { name: names[1], seats: seats.slice(half) },
+  ]
+}
+
 export const spaces = [
   {
     id: 'lib-central',
@@ -10,6 +26,7 @@ export const spaces = [
     lat: 13.65155,
     lng: 100.49395,
     seats: ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10', 'A11', 'A12'],
+    zones: ['โซน A · ฝั่งหน้าต่าง', 'โซน B · ฝั่งใน'],
     amenities: ['ปลั๊กไฟทุกที่นั่ง', 'Wi-Fi', 'เครื่องปรับอากาศ'],
     rules: ['งดใช้เสียง', 'ห้ามนำอาหารเข้าพื้นที่'],
   },
@@ -22,6 +39,7 @@ export const spaces = [
     lat: 13.65045,
     lng: 100.4952,
     seats: ['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08'],
+    zones: ['โซน A · ฝั่งหน้าต่าง', 'โซน B · ฝั่งใน'],
     amenities: ['ปลั๊กไฟ', 'Wi-Fi', 'โคมไฟส่วนตัว'],
     rules: ['งดใช้เสียงโดยเด็ดขาด', 'ปิดเสียงโทรศัพท์'],
   },
@@ -76,3 +94,9 @@ export const spaces = [
     rules: ['งดใช้เสียงดังรบกวนพื้นที่ข้างเคียง'],
   },
 ]
+
+// Building id from the building name, and zone seat lists from the zone names.
+for (const space of spaces) {
+  space.buildingId = buildings.find((b) => b.name === space.building)?.id ?? null
+  if (space.zones) space.zones = halves(space.seats, space.zones)
+}

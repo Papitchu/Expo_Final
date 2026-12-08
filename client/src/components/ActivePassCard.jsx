@@ -1,4 +1,3 @@
-import { QRCodeSVG } from 'qrcode.react'
 import { AlertTriangle, ArrowRight, Coffee, LogIn, LogOut, MapPin, Undo2, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,6 +7,7 @@ import { PILOT_NOTE, POLICY, usePassExtras } from '../services/demo.js'
 import { fullSeatId } from '../utils/seats.js'
 import { formatDate, slotLabel } from '../utils/format.js'
 import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
+import CheckinQR from './CheckinQR.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import { Button, Callout, DemoTag, ErrorState, LinkButton } from './ui.jsx'
 
@@ -83,6 +83,8 @@ export default function ActivePassCard({ booking, onChanged }) {
   const announce = useCountdownAnnouncer(phase, remaining)
   const seat = booking.seatId ? fullSeatId(booking.space, booking.seatId) : null
   const breakUsed = Boolean(extras.breakStartedAt)
+  // Group bookings are checked in by staff scanning the QR and counting heads.
+  const staffCheckin = booking.category === 'meeting'
 
   async function checkIn() {
     setBusy(true)
@@ -156,7 +158,7 @@ export default function ActivePassCard({ booking, onChanged }) {
           {error && <ErrorState message={error} />}
 
           <div className="flex flex-wrap gap-2">
-            {(phase.key === 'checkin' || phase.key === 'late' || phase.key === 'waiting') && (
+            {!staffCheckin && (phase.key === 'checkin' || phase.key === 'late' || phase.key === 'waiting') && (
               <Button icon={LogIn} busy={busy} disabled={phase.key === 'waiting'} onClick={checkIn}>
                 {phase.key === 'waiting' ? 'ยังไม่เปิดเช็กอิน' : 'เช็กอิน'}
               </Button>
@@ -190,11 +192,7 @@ export default function ActivePassCard({ booking, onChanged }) {
 
         {phase.key !== 'done' && phase.key !== 'group' && (
           <div className="flex flex-col items-center gap-2 justify-self-center">
-            <div className="rounded-card bg-white p-3 shadow-xs ring-1 ring-border">
-              <QRCodeSVG value={`seatsense:checkin:${booking.id}`} size={168} marginSize={1} />
-            </div>
-            <p className="font-mono text-sm font-semibold">{booking.id}</p>
-            <p className="max-w-[200px] text-center text-xs text-ink-subtle">แสดง QR นี้ที่จุดเช็กอินของพื้นที่</p>
+            <CheckinQR booking={booking} />
           </div>
         )}
       </div>

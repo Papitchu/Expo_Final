@@ -1,17 +1,32 @@
 import { Link } from 'react-router-dom'
 
-/** "S" mark in KMUTT Orange + wordmark. The mark is decorative; the wordmark is the accessible name. */
-export function BrandMark({ className = 'size-8 text-lg' }) {
+// One logo for the whole app: client/public/logo.svg (also the favicon). The navbar, login
+// page, staff rail, onboarding and loading screen all render it through <BrandMark>, so its
+// image, proportions and corner radius always match. Replace that file to change the logo.
+export const LOGO_SRC = '/logo.svg'
+
+/** The logo image. Decorative: the wordmark next to it is the accessible name. */
+export function BrandMark({ className = 'size-8' }) {
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-[10px] bg-brand font-bold text-[#1C1917] ${className}`}>
-      S
-    </span>
+    <img
+      src={LOGO_SRC}
+      alt=""
+      aria-hidden="true"
+      width="32"
+      height="32"
+      draggable="false"
+      className={`shrink-0 select-none ${className}`}
+    />
   )
 }
 
-export default function Brand({ to = '/', suffix }) {
+/** Logo + "seat.kmutt" wordmark. `inverted` for dark backgrounds (login hero panel). */
+export default function Brand({ to = '/', suffix, inverted = false }) {
   return (
-    <Link to={to} className="flex min-h-tap items-center gap-2.5 rounded-control font-bold text-ink no-underline">
+    <Link
+      to={to}
+      className={`flex min-h-tap items-center gap-2.5 rounded-control font-bold no-underline ${inverted ? 'text-[#F5F5F4]' : 'text-ink'}`}
+    >
       <BrandMark />
       <span className="text-[17px] tracking-[-0.01em]">
         seat<span className="text-brand">.</span>kmutt

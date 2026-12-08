@@ -34,16 +34,15 @@ export function fullSeatId(space, label) {
 }
 
 /**
- * Zones inside one space: the seat list split in two halves (window side / inner side).
- * Non-library spaces have a single zone covering the whole room.
+ * Zones inside one space, as set up in the admin portal (each may have a photo). Seats not
+ * in any zone form one extra zone. Spaces without zones are a single zone.
  */
 export function zonesFor(space) {
-  if (space.category !== 'library' || !space.seats?.length) {
-    return [{ id: 'all', name: space.category === 'meeting' ? 'ทั้งห้อง' : 'ทั้งพื้นที่', seats: space.seats ?? [] }]
-  }
-  const half = Math.ceil(space.seats.length / 2)
-  return [
-    { id: 'a', name: 'โซน A · ฝั่งหน้าต่าง', seats: space.seats.slice(0, half) },
-    { id: 'b', name: 'โซน B · ฝั่งใน', seats: space.seats.slice(half) },
-  ].filter((z) => z.seats.length)
+  const whole = { id: 'all', name: space.category === 'meeting' ? 'ทั้งห้อง' : 'ทั้งพื้นที่', seats: space.seats ?? [] }
+  if (space.category !== 'library' || !space.zones?.length) return [whole]
+  const zones = space.zones.filter((z) => z.seats.length).map((z) => ({ ...z, id: String(z.id) }))
+  const zoned = new Set(zones.flatMap((z) => z.seats))
+  const rest = (space.seats ?? []).filter((label) => !zoned.has(label))
+  if (rest.length) zones.push({ id: 'rest', name: zones.length ? 'ที่นั่งอื่น' : whole.name, seats: rest })
+  return zones.length ? zones : [whole]
 }

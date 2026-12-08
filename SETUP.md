@@ -43,7 +43,12 @@ The Vite dev server also listens on your LAN IP, so a phone on the same Wi-Fi ca
 
 ### Upgrading an existing database
 
-The schema changed (categories, seats per library, group bookings). If `db:setup` reports the old
+`npm run db:setup` is safe to re-run: it adds new tables and columns (buildings, zones, images,
+roles, QR check-in) without touching existing data, and only inserts sample spaces that are
+missing — edits made in the admin portal are kept. (A sample space you hard-deleted in the admin
+portal comes back on the next run; archive it or remove it from `scripts/seed-data.js`.)
+
+Very old databases (before space categories) cannot be upgraded in place. The schema changed (categories, seats per library, group bookings). If `db:setup` reports the old
 schema, reset it — **this deletes all users and bookings**:
 
 ```sh
@@ -53,11 +58,73 @@ npm run db:setup -- --reset
 ## 3. Deploy on Vercel
 
 1. Commit `package.json`, `package-lock.json` and `client/package-lock.json`. Never commit `.env`.
-2. Project Settings → Environment Variables: add `DATABASE_URL` and `SESSION_SECRET`
-   (optional: `INVITE_TTL_MINUTES`, default 15).
+2. Project Settings → Environment Variables: add `DATABASE_URL`, `SESSION_SECRET` and
+   `ADMIN_EMAILS` (optional: `STAFF_EMAILS`, `INVITE_TTL_MINUTES` default 15, `MAX_IMAGE_MB` default 3).
 3. Run `npm run db:setup` once from your computer with `.env` pointing at the hosted database.
 4. Push. Vercel runs `vercel-build` (builds the client into `public/`) and serves `api/index.js`
    (which loads the Express app) as the function for `/api/*`. Test on a Preview deployment first.
+
+## Admin portal, reference photos and QR check-in
+
+### Who can open `/admin`
+
+| Role | Can do | How to grant |
+|---|---|---|
+| `student` | Book seats (default for every new account) | — |
+| `staff` | `/admin/scan`: scan booking QR codes and verify member counts; monitor pages | Add the email to `STAFF_EMAILS` |
+| `admin` | Everything staff can, plus `/admin/spaces` (buildings, areas, zones, seats, photos) and Policies | Add the email to `ADMIN_EMAILS` |
+
+Roles are applied when the person signs in (or reloads the app). You can also set one directly:
+`UPDATE users SET role = 'admin' WHERE email = 'name@mail.kmutt.ac.th';`. Removing an email from
+the setting does not demote the account; set the role back to `student` in SQL. The server checks
+the role on every admin request, so the UI hiding a menu item is never the only protection.
+
+### Where photos are stored
+
+Photos are stored **in the Postgres database** (table `images`), not on disk. Vercel functions have
+no permanent disk, so files saved to a folder would vanish between requests; the database works the
+same locally (PGlite) and in production (Neon / Supabase), with no extra account or keys.
+
+- Upload: the admin page shrinks each photo in the browser (max 1600 px, WebP, ~200–400 KB) and
+  sends it to `PUT /api/admin/{buildings|spaces|zones}/:id/image`. The server checks the admin role,
+  checks the real file type from the file's bytes (JPG, PNG or WebP only; SVG and others are
+  refused) and the size (`MAX_IMAGE_MB`, default 3), then saves it.
+- Replace: uploading again stores the new photo under a new id and deletes the old one.
+- Delete: `DELETE` on the same path removes the photo; users see the illustrated placeholder again.
+- Display: API responses include `imageUrl: /api/images/<id>`. That route is public and cached for a
+  year (ids change on every replace, so a new photo always shows up immediately).
+
+A few dozen photos at ~300 KB each is a few MB, well inside free database plans. To move to Vercel
+Blob, Supabase Storage, S3 or Cloudinary later, change only `saveImage`, `deleteImage` and
+`imageUrl` in `src/services/images.js`.
+
+### Adding reference photos, step by step
+
+1. Put your email in `ADMIN_EMAILS` (`.env` locally, Vercel Environment Variables in production)
+   and restart / redeploy. Run `npm run db:setup` once if the database predates this feature.
+2. Sign in with that email, open the avatar menu → staff workspace, then **จัดการพื้นที่**
+   (`/admin/spaces`).
+3. Pick a building in the left list → **อัปโหลดรูป** under *รูปอาคาร*. Choose a clear photo of the
+   entrance or outside (phone photos, including HEIC, are fine: they are resized automatically).
+4. Pick a reading area under that building → upload *รูปพื้นที่* (a wide shot of the room).
+5. For library areas, scroll to *โซนและรูปโซน*: add zones if needed, upload a photo for each zone,
+   and assign seats to zones in the seat table.
+6. Use **เปลี่ยนรูป** to replace or **ลบรูป** to remove a photo at any time.
+7. Check it as a student: open **จอง**, choose the area, go to step 3 — the building, area and zone
+   photos appear under *ตรวจสอบสถานที่ก่อนยืนยัน*, above the confirm button. They also show on the
+   booking's detail page.
+
+Use photos KMUTT has the right to publish, and avoid recognisable people.
+
+### QR check-in for group bookings
+
+Every booking gets an unguessable check-in code; its QR (on the pass card and booking page) links to
+`/admin/scan?code=…`. Meeting-room bookings cannot self check-in: staff open **สแกนเช็กอิน**, scan the
+QR (in-app camera, a phone camera that opens the link, or by typing the code), count the people
+present and confirm. The server accepts a headcount between the room's minimum group size and its
+capacity, inside the check-in window (10 minutes before the slot until it ends), and records the
+headcount and the staff member. One-person library and co-working bookings keep the self check-in
+button. The camera needs `https://` or `localhost`; on a phone over plain `http://` LAN, type the code.
 
 ## 4. Checks after the first deploy
 
@@ -73,6 +140,8 @@ curl -i https://YOUR-PREVIEW-URL/package.json          # must NOT return package
 Then in the browser: log in with an `@mail.kmutt.ac.th` address, refresh (you should stay logged in),
 book a library seat, open "My bookings", and try the same seat/slot from a second account (rejected).
 For a meeting room, open the QR link from two other accounts — it becomes confirmed at 3 people.
+Sign in as an `ADMIN_EMAILS` account, upload a building photo in `/admin/spaces`, and check it shows
+in the booking drawer's last step; scan a confirmed meeting booking's QR in `/admin/scan`.
 
 ## Troubleshooting
 

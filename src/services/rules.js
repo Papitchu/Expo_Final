@@ -44,3 +44,43 @@ export function validateJoin(booking, userId, now = new Date()) {
   if (booking.participants.includes(userId)) throw new HttpError(409, 'คุณอยู่ในกลุ่มนี้แล้ว');
   if (booking.participants.length >= booking.space.capacity) throw new HttpError(409, 'ห้องเต็มแล้ว');
 }
+
+/** Only KMUTT university mailboxes may sign in. Shared by the login route and its tests. */
+export const KMUTT_EMAIL_DOMAIN = 'mail.kmutt.ac.th';
+const KMUTT_EMAIL_PATTERN = /^[^\s@]+@mail\.kmutt\.ac\.th$/;
+
+export function isKmuttEmail(email) {
+  return typeof email === 'string' && KMUTT_EMAIL_PATTERN.test(email.trim().toLowerCase());
+}
+
+/**
+ * Role for an email from comma-separated ADMIN_EMAILS / STAFF_EMAILS settings, or null when
+ * the email is in neither (then the role stored in the database is kept).
+ */
+export function configuredRole(email, env = process.env) {
+  const list = (value) => String(value || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const normalized = String(email || '').trim().toLowerCase();
+  if (list(env.ADMIN_EMAILS).includes(normalized)) return 'admin';
+  if (list(env.STAFF_EMAILS).includes(normalized)) return 'staff';
+  return null;
+}
+
+/** People who joined a booking must be there to check in. Meeting rooms need the minimum group. */
+export function headcountLimits(booking) {
+  if (booking.category === 'meeting') {
+    return { min: booking.space.minGroupSize ?? 3, max: booking.space.capacity };
+  }
+  return { min: 1, max: Math.max(1, booking.expectedMembers ?? 1) };
+}
+
+/** Staff-verified check-in: status, time window and the number of people present. */
+export function validateStaffCheckin(booking, headcount, { opensAt, endsAt, now = new Date() }) {
+  if (!booking) throw new HttpError(404, 'ไม่พบรายการจองจาก QR นี้');
+  if (booking.status === 'checked_in') throw new HttpError(409, 'รายการนี้เช็กอินแล้ว');
+  if (booking.status !== 'confirmed') throw new HttpError(409, 'เช็กอินได้เฉพาะรายการที่ยืนยันแล้ว');
+  if (now < opensAt || now >= endsAt) throw new HttpError(409, 'ยังไม่ถึงเวลาเช็กอิน หรือหมดช่วงเวลาแล้ว');
+  if (!Number.isInteger(headcount) || headcount < 1) throw new HttpError(400, 'กรุณาระบุจำนวนคนที่มาจริง');
+  const { min, max } = headcountLimits(booking);
+  if (headcount < min) throw new HttpError(422, `สมาชิกไม่ครบ: ต้องมีอย่างน้อย ${min} คน (มา ${headcount} คน)`);
+  if (headcount > max) throw new HttpError(422, `เกินจำนวนที่จองไว้: ได้สูงสุด ${max} คน (มา ${headcount} คน)`);
+}

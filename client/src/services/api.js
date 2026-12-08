@@ -14,13 +14,17 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+/**
+ * JSON by default. Pass `file` (a Blob) to send it as the raw request body with its own
+ * Content-Type: used for admin image uploads.
+ */
+export async function api(path, { method = 'GET', body, file } = {}) {
   let res
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined,
+      headers: file ? { 'Content-Type': file.type } : body ? { 'Content-Type': 'application/json' } : {},
+      body: file ?? (body ? JSON.stringify(body) : undefined),
     })
   } catch {
     throw new ApiError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 0)

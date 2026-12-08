@@ -11,7 +11,7 @@ export default function ProtectedRoute() {
     return (
       <div className="grid min-h-dvh place-items-center" role="status">
         <div className="flex flex-col items-center gap-3 text-sm text-ink-muted">
-          <BrandMark className="size-10 text-xl" />
+          <BrandMark className="size-10" />
           กำลังตรวจสอบการเข้าสู่ระบบ…
         </div>
       </div>

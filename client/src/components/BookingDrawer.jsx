@@ -12,6 +12,7 @@ import { addDays, categoryLabel, formatDate, slotLabel, toDateString } from '../
 import { ATTRIBUTES, fullSeatId, seatAttributes, zonesFor } from '../utils/seats.js'
 import CrowdBadge from './CrowdBadge.jsx'
 import Drawer from './Drawer.jsx'
+import PlacePhotos from './PlacePhotos.jsx'
 import SeatMap, { SeatLegend } from './SeatMap.jsx'
 import Stepper from './Stepper.jsx'
 import { Button, Callout, Chip, DemoTag, ErrorState, Skeleton } from './ui.jsx'
@@ -124,8 +125,8 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold">{space.building} · {space.floor}</p>
-        {space.category === 'library' && <DemoTag>แบ่งโซนจากข้อมูลตัวอย่าง</DemoTag>}
       </div>
+      {space.description && <p className="text-sm text-ink-muted">{space.description}</p>}
       <div className="space-y-3" role="radiogroup" aria-label="โซน">
         {zones.map((z) => {
           const free = space.category === 'library' ? z.seats.filter((s) => !taken.includes(s)).length : selectedSlot?.remaining ?? 0
@@ -151,8 +152,12 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
               >
                 {active && <span className="size-2.5 rounded-full bg-primary" />}
               </span>
+              {z.imageUrl && (
+                <img src={z.imageUrl} alt="" loading="lazy" width="80" height="50" className="aspect-[16/10] w-20 shrink-0 rounded-[8px] object-cover ring-1 ring-border" />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{z.name}</span>
+                {z.description && <span className="block text-sm text-ink-muted">{z.description}</span>}
                 <span className="block text-sm text-ink-muted tabular">
                   {space.category === 'meeting' ? (free > 0 ? 'ห้องว่างในรอบนี้' : 'ห้องถูกจองแล้ว') : `ว่าง ${free} จาก ${cap} ที่`}
                 </span>
@@ -349,6 +354,15 @@ export default function BookingDrawer({ space, onClose }) {
             setSeat('')
           }}
           selectedSlot={selectedSlot}
+        />
+      )}
+      {step === 3 && (
+        <PlacePhotos
+          title="ตรวจสอบสถานที่ก่อนยืนยัน"
+          className="mb-5"
+          building={{ url: space.buildingImageUrl, caption: space.building }}
+          area={{ url: space.imageUrl, caption: `${space.name} · ${space.floor}` }}
+          zone={{ url: zones.find((z) => z.id === zone)?.imageUrl, caption: zones.find((z) => z.id === zone)?.name }}
         />
       )}
       {step === 3 && (

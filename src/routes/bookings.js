@@ -21,6 +21,8 @@ bookingsRouter.use(requireLogin);
 const db = { query };
 const INVITE_TTL_MS = Number(process.env.INVITE_TTL_MINUTES || 15) * 60 * 1000;
 const newBookingId = () => `BK-${randomBytes(4).toString('hex').toUpperCase()}`;
+// The value inside the booking's check-in QR. Unguessable, unlike the booking id.
+const newCheckinCode = () => randomBytes(12).toString('base64url');
 
 async function requireOwnBooking(client, id, userId, options) {
   const booking = await findBookingForUser(client, id, userId, options);
@@ -49,6 +51,10 @@ bookingsRouter.post('/join/:token', wrap(async (req, res) => {
       throw new HttpError(409, 'คุณมีการจองอื่นในช่วงเวลานี้แล้ว');
     }
     await client.query('INSERT INTO booking_participants (booking_id, user_id) VALUES ($1, $2)', [pending.id, userId]);
+    // Everyone who joined is expected at check-in.
+    await client.query('UPDATE bookings SET expected_members = $2, updated_at = now() WHERE id = $1', [
+      pending.id, pending.participants.length + 1,
+    ]);
     // Enough people: confirm the room and retire the invite.
     if (pending.participants.length + 1 >= (pending.space.minGroupSize ?? 3)) {
       await client.query(
@@ -78,19 +84,21 @@ bookingsRouter.post('/', wrap(async (req, res) => {
 
     let seatRowId = null;
     if (space.category === 'library') {
-      const seat = await client.query('SELECT id FROM seats WHERE space_id = $1 AND label = $2', [space.id, seatId]);
+      const seat = await client.query('SELECT id FROM seats WHERE space_id = $1 AND label = $2 AND retired_at IS NULL', [space.id, seatId]);
       seatRowId = seat.rows[0].id;
     }
     const isMeeting = space.category === 'meeting';
     const id = newBookingId();
     await client.query(
-      `INSERT INTO bookings (id, owner_id, space_id, seat_id, booking_date, slot, status, invite_token, invite_expires_at)
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9)`,
+      `INSERT INTO bookings (id, owner_id, space_id, seat_id, booking_date, slot, status, invite_token, invite_expires_at,
+                             checkin_code, expected_members)
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, 1)`,
       [
         id, userId, space.id, seatRowId, date, slot,
         isMeeting ? 'pending_group' : 'confirmed',
         isMeeting ? randomBytes(12).toString('base64url') : null,
         isMeeting ? new Date(Date.now() + INVITE_TTL_MS) : null,
+        newCheckinCode(),
       ],
     );
     await client.query('INSERT INTO booking_participants (booking_id, user_id) VALUES ($1, $2)', [id, userId]);
@@ -122,18 +130,24 @@ bookingsRouter.post('/:id/cancel', wrap(async (req, res) => {
   res.json({ booking });
 }));
 
+// Self check-in for one-person bookings. Group (meeting-room) bookings are checked in by
+// staff scanning the booking QR and counting heads: see POST /api/admin/checkin/:code.
 bookingsRouter.post('/:id/checkin', wrap(async (req, res) => {
   const userId = currentUserId(req);
   const booking = await transaction(async (client) => {
     const current = await requireOwnBooking(client, req.params.id, userId, { lock: true });
     if (current.status !== 'confirmed') throw new HttpError(409, 'เช็กอินได้เฉพาะรายการที่ยืนยันแล้ว');
+    if (current.category === 'meeting') {
+      throw new HttpError(409, 'ห้องประชุมต้องให้เจ้าหน้าที่สแกน QR เพื่อตรวจจำนวนสมาชิก');
+    }
     const now = Date.now();
     const opens = slotStart(current.date, current.slot).getTime() - CHECKIN_EARLY_MINUTES * 60 * 1000;
     if (now < opens || now >= slotEnd(current.date, current.slot).getTime()) {
       throw new HttpError(409, `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MINUTES} นาทีก่อนเริ่มจนจบช่วงเวลา`);
     }
     await client.query(
-      `UPDATE bookings SET status = 'checked_in', checked_in_at = now(), updated_at = now() WHERE id = $1`,
+      `UPDATE bookings SET status = 'checked_in', checked_in_at = now(), checked_in_count = 1, updated_at = now()
+       WHERE id = $1`,
       [current.id],
     );
     return findBookingForUser(client, current.id, userId);

@@ -79,6 +79,14 @@ vercel.json             ส่ง /api/* ไปที่ api/index.js และ�
 | POST | `/api/bookings/:id/checkin` | เช็กอิน |
 | GET | `/api/bookings/invite/:token` | ดูคำเชิญห้องประชุม |
 | POST | `/api/bookings/join/:token` | เข้าร่วมกลุ่มห้องประชุม |
+| GET | `/api/images/:id` | รูปอ้างอิง (สาธารณะ แคช 1 ปี) |
+| GET / POST | `/api/admin/checkin/:code` | ดูรายการจองจาก QR / ยืนยันเช็กอิน `{ headcount }` (staff, admin) |
+| GET | `/api/admin/catalog` | อาคาร พื้นที่ โซน ที่นั่งทั้งหมด (admin) |
+| POST / PATCH / DELETE | `/api/admin/buildings[/:id]`, `/api/admin/spaces[/:id]`, `/api/admin/zones/:id`, `/api/admin/seats/:id` | จัดการข้อมูล (admin) |
+| POST | `/api/admin/spaces/:id/zones`, `/api/admin/spaces/:id/seats` | เพิ่มโซน / ที่นั่ง (admin) |
+| PUT / DELETE | `/api/admin/{buildings\|spaces\|zones}/:id/image` | อัปโหลด เปลี่ยน ลบรูป (admin, body = ไฟล์รูป) |
+
+วิธีตั้งค่าสิทธิ์ admin การเก็บรูป และขั้นตอนเพิ่มรูปอ้างอิง: ดู [SETUP.md](SETUP.md#admin-portal-reference-photos-and-qr-check-in)
 
 ## ถ้าต้องการออกแบบ UX/UI และพัฒนาต่อเอง
 
@@ -86,12 +94,11 @@ vercel.json             ส่ง /api/* ไปที่ api/index.js และ�
 2. **ร่าง wireframe**: วางลำดับข้อมูลและปุ่มของแต่ละหน้าก่อนเลือกสีหรือรายละเอียดตกแต่ง ใช้กระดาษ, Figma หรือเครื่องมือออกแบบที่ถนัด
 3. **แก้เนื้อหาของหน้า**: เปิดไฟล์ใน `client/src/pages/` เช่น หน้า login → `LoginPage.jsx`, หน้าหลัก → `HomePage.jsx`
 4. **ปรับหน้าตา**: CSS แยกตามส่วนใน `client/src/styles/` (สีปุ่มหลัก → `.primary-action` ใน `auth.css`, สีความหนาแน่น → `.density-*` ใน `spaces.css`)
-5. **เพิ่มหรือแก้ข้อมูลพื้นที่**: แก้ `scripts/seed-data.js` แล้วรัน `npm run db:setup` (`library` ต้องมี `seats`, `coworking`/`meeting` ใช้ `capacity`, ห้องประชุมกำหนด `minGroupSize`)
+5. **เพิ่มหรือแก้ข้อมูลพื้นที่**: ใช้หน้า `/admin/spaces` (ต้องมีสิทธิ์ admin) เพิ่ม/แก้/ลบอาคาร พื้นที่ โซน ที่นั่ง และรูป ส่วน `scripts/seed-data.js` ใช้เป็นข้อมูลเริ่มต้นของฐานข้อมูลใหม่เท่านั้น
 6. **เปลี่ยนกฎการจอง**: แก้ `src/services/rules.js` (ฐานข้อมูลยังป้องกันการจองที่นั่งซ้ำด้วย unique index ใน `scripts/schema.sql`)
-7. **เชื่อมระบบจริงภายหลัง**: เชื่อม Google/Microsoft/ModLink ผ่าน OAuth ที่มหาวิทยาลัยกำหนด แทนการล็อกอินโหมดสาธิต
+7. **เปลี่ยนโลโก้**: แทนไฟล์ `client/public/logo.svg` (และ `favicon.svg`) ทุกหน้าใช้ไฟล์นี้ผ่าน `<BrandMark>`
 
 ## ข้อจำกัดตอนนี้
 
-- ล็อกอินเป็นโหมดสาธิต: อีเมล KMUTT ใดก็ได้สมัครได้เอง ยังไม่มีการยืนยันอีเมล
-- ปุ่ม Google / Microsoft / ModLink ยังไม่เชื่อมต่อ
+- ล็อกอินเป็นโหมดสาธิต: เฉพาะอีเมล `@mail.kmutt.ac.th` (ตรวจทั้งหน้าเว็บและเซิร์ฟเวอร์) สมัครได้เอง ยังไม่มีการยืนยันอีเมล
 - สถานะ "หมดเวลา" / "เสร็จสิ้น" อัปเดตเมื่อมีคนเรียก API (ไม่มี cron)

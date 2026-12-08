@@ -1,13 +1,17 @@
-import { BarChart3, ChevronLeft, Footprints, MonitorDot, SlidersHorizontal } from 'lucide-react'
+import { BarChart3, Building2, ChevronLeft, Footprints, MonitorDot, ScanLine, SlidersHorizontal } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../context/auth.js'
 import { useNow } from '../hooks/useNow.js'
 import Brand, { BrandMark } from './Brand.jsx'
+import { isAdmin } from '../utils/roles.js'
 import UserMenu from './UserMenu.jsx'
 
 const NAV = [
   { to: '/admin', label: 'Live Floor Monitor', short: 'Monitor', icon: MonitorDot, end: true },
+  { to: '/admin/scan', label: 'สแกนเช็กอิน', short: 'สแกน', icon: ScanLine },
   { to: '/admin/patrol', label: 'Patrol', short: 'Patrol', icon: Footprints },
-  { to: '/admin/policies', label: 'Policies', short: 'Policies', icon: SlidersHorizontal },
+  { to: '/admin/spaces', label: 'จัดการพื้นที่', short: 'พื้นที่', icon: Building2, adminOnly: true },
+  { to: '/admin/policies', label: 'Policies', short: 'Policies', icon: SlidersHorizontal, adminOnly: true },
   { to: '/admin/analytics', label: 'Analytics', short: 'Analytics', icon: BarChart3 },
 ]
 
@@ -27,6 +31,8 @@ const railLink = ({ isActive }) =>
 
 /** Staff workspace shell: left rail on desktop, icon rail on tablet, bottom bar on phone. */
 export default function AdminLayout() {
+  const { user } = useAuth()
+  const nav = NAV.filter((n) => !n.adminOnly || isAdmin(user))
   return (
     <div className="flex min-h-dvh bg-canvas">
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2">
@@ -42,7 +48,7 @@ export default function AdminLayout() {
         </div>
         <nav aria-label="เมนูเจ้าหน้าที่" className="flex-1 px-3 py-4">
           <ul className="space-y-1">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <li key={n.to}>
                 <NavLink to={n.to} end={n.end} className={railLink} title={n.label}>
                   <n.icon className="size-5 shrink-0" aria-hidden="true" />
@@ -79,8 +85,8 @@ export default function AdminLayout() {
       </div>
 
       <nav aria-label="เมนูเจ้าหน้าที่" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-        <ul className="grid h-tabbar grid-cols-4">
-          {NAV.map((n) => (
+        <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+          {nav.map((n) => (
             <li key={n.to} className="flex">
               <NavLink
                 to={n.to}

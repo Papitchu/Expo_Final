@@ -2,12 +2,20 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { wrap } from '../http.js';
+import { configuredRole, isKmuttEmail } from '../services/rules.js';
 import { currentUserId, requireLogin } from '../session.js';
 
 export const authRouter = Router();
 
-const EMAIL_PATTERN = /^[^\s@]+@mail\.kmutt\.ac\.th$/i;
-const publicUser = (row) => ({ id: row.id, email: row.email, name: row.name });
+const publicUser = (row) => ({ id: row.id, email: row.email, name: row.name, role: row.role });
+
+/** Applies ADMIN_EMAILS / STAFF_EMAILS (promotion only; roles can also be set in SQL). */
+async function syncRole(user) {
+  const role = configuredRole(user.email);
+  if (!role || role === user.role) return user;
+  const { rows } = await query('UPDATE users SET role = $2 WHERE id = $1 RETURNING *', [user.id, role]);
+  return rows[0];
+}
 
 /**
  * Demo login: the first sign-in with a KMUTT email creates the account; later sign-ins
@@ -16,7 +24,8 @@ const publicUser = (row) => ({ id: row.id, email: row.email, name: row.name });
 authRouter.post('/login', wrap(async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ error: 'กรุณาใช้อีเมล @mail.kmutt.ac.th' });
+  // Only KMUTT mailboxes: the same rule as the login form, enforced here for any client.
+  if (!isKmuttEmail(email)) return res.status(400).json({ error: 'เข้าสู่ระบบได้เฉพาะอีเมล @mail.kmutt.ac.th เท่านั้น' });
   if (password.length < 6) return res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
 
   let { rows } = await query('SELECT * FROM users WHERE email = $1', [email]);
@@ -37,6 +46,7 @@ authRouter.post('/login', wrap(async (req, res) => {
     if (!user) return res.status(409).json({ error: 'กรุณาลองเข้าสู่ระบบอีกครั้ง' });
   }
 
+  user = await syncRole(user);
   req.session.userId = user.id;
   res.json({ user: publicUser(user) });
 }));
@@ -47,10 +57,11 @@ authRouter.post('/logout', (req, res) => {
 });
 
 authRouter.get('/me', requireLogin, wrap(async (req, res) => {
-  const { rows } = await query('SELECT id, email, name FROM users WHERE id = $1', [currentUserId(req)]);
-  if (!rows[0]) {
-    req.session = null; // cookie for a user that no longer exists
+  const { rows } = await query('SELECT id, email, name, role FROM users WHERE id = $1', [currentUserId(req)]);
+  // Cookie for a user that no longer exists, or from before the email rule: sign out.
+  if (!rows[0] || !isKmuttEmail(rows[0].email)) {
+    req.session = null;
     return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
   }
-  res.json({ user: publicUser(rows[0]) });
+  res.json({ user: publicUser(await syncRole(rows[0])) });
 }));

@@ -143,6 +143,7 @@ export function Callout({ tone = 'primary', icon: Icon = Info, title, children, 
     neutral: 'bg-surface-2 text-ink-muted',
     warning: 'bg-warning-soft text-warning',
     danger: 'bg-danger-soft text-danger',
+    success: 'bg-crowd-low-soft text-crowd-low-ink',
   }
   return (
     <div className={`flex gap-3 rounded-control p-4 text-sm ${tones[tone]} ${className}`}>

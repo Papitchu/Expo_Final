@@ -1,5 +1,6 @@
 // SQL for spaces and bookings. Every function takes `db`: the pool or a transaction client.
 import { SLOTS, currentSlot, slotEnd, todayBangkok } from '../dates.js';
+import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
 
 /** Statuses that hold a seat/room for their slot. */
@@ -25,18 +26,31 @@ export async function sweepStatuses(db) {
 
 const SPACE_SQL = `
   SELECT sp.*,
+         bd.image_id AS building_image_id, bd.description AS building_description,
          COALESCE(st.labels, '{}') AS seat_labels,
+         COALESCE(zn.zones, '[]') AS zone_list,
          COALESCE(active.n, 0) AS active_count
   FROM spaces sp
+  LEFT JOIN buildings bd ON bd.id = sp.building_id
   LEFT JOIN (
-    SELECT space_id, array_agg(label ORDER BY label) AS labels FROM seats GROUP BY space_id
+    SELECT space_id, array_agg(label ORDER BY label) AS labels FROM seats WHERE retired_at IS NULL GROUP BY space_id
   ) st ON st.space_id = sp.id
+  LEFT JOIN (
+    SELECT z.space_id,
+           json_agg(json_build_object(
+             'id', z.id, 'name', z.name, 'description', z.description, 'imageId', z.image_id,
+             'seats', COALESCE((SELECT array_agg(s.label ORDER BY s.label) FROM seats s
+                                WHERE s.zone_id = z.id AND s.retired_at IS NULL), '{}'::text[])
+           ) ORDER BY z.sort_order, z.id) AS zones
+    FROM zones z GROUP BY z.space_id
+  ) zn ON zn.space_id = sp.id
   LEFT JOIN (
     SELECT b.space_id, COUNT(*)::int AS n
     FROM bookings b JOIN booking_participants p ON p.booking_id = b.id
     WHERE b.booking_date = $1::date AND b.slot = $2 AND b.status IN ('confirmed', 'checked_in')
     GROUP BY b.space_id
-  ) active ON active.space_id = sp.id`;
+  ) active ON active.space_id = sp.id
+  WHERE sp.archived_at IS NULL`;
 
 function toSpace(row) {
   const space = {
@@ -44,6 +58,14 @@ function toSpace(row) {
     name: row.name,
     category: row.category,
     building: row.building,
+    buildingId: row.building_id,
+    buildingDescription: row.building_description,
+    buildingImageUrl: imageUrl(row.building_image_id),
+    description: row.description,
+    imageUrl: imageUrl(row.image_id),
+    zones: row.zone_list.map((z) => ({
+      id: z.id, name: z.name, description: z.description, imageUrl: imageUrl(z.imageId), seats: z.seats,
+    })),
     floor: row.floor,
     lat: row.lat,
     lng: row.lng,
@@ -72,7 +94,7 @@ export async function listSpaces(db) {
 /** One space; pass `{ lock: true }` inside a transaction to serialize bookings for it. */
 export async function findSpace(db, id, { lock = false } = {}) {
   if (lock) await db.query('SELECT 1 FROM spaces WHERE id = $1 FOR UPDATE', [id]);
-  const { rows } = await db.query(`${SPACE_SQL} WHERE sp.id = $3`, [...liveParams(), id]);
+  const { rows } = await db.query(`${SPACE_SQL} AND sp.id = $3`, [...liveParams(), id]);
   return rows[0] ? toSpace(rows[0]) : null;
 }
 
@@ -112,15 +134,19 @@ export async function slotAvailability(db, space, date, now = new Date()) {
 const BOOKING_SQL = `
   SELECT b.id, b.owner_id, b.space_id, b.slot, b.status, b.invite_token, b.invite_expires_at,
          b.checked_in_at, b.created_at, b.updated_at,
+         b.checkin_code, b.expected_members, b.checked_in_count,
          to_char(b.booking_date, 'YYYY-MM-DD') AS date,
-         st.label AS seat_label,
+         st.label AS seat_label, z.name AS zone_name, z.image_id AS zone_image_id,
          sp.name, sp.category, sp.building, sp.floor, sp.capacity, sp.min_group_size,
+         sp.image_id AS space_image_id, bd.image_id AS building_image_id,
          (SELECT json_agg(json_build_object('id', u.id, 'email', u.email) ORDER BY p.joined_at)
           FROM booking_participants p JOIN users u ON u.id = p.user_id
           WHERE p.booking_id = b.id) AS people
   FROM bookings b
   JOIN spaces sp ON sp.id = b.space_id
-  LEFT JOIN seats st ON st.id = b.seat_id`;
+  LEFT JOIN seats st ON st.id = b.seat_id
+  LEFT JOIN zones z ON z.id = st.zone_id
+  LEFT JOIN buildings bd ON bd.id = sp.building_id`;
 
 function toBooking(row) {
   const people = row.people ?? [];
@@ -136,6 +162,10 @@ function toBooking(row) {
     inviteToken: row.invite_token,
     inviteExpiresAt: row.invite_expires_at,
     checkedInAt: row.checked_in_at,
+    checkinCode: row.checkin_code,
+    expectedMembers: row.expected_members,
+    checkedInCount: row.checked_in_count,
+    zoneName: row.zone_name,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     participants: people.map((p) => p.id),
@@ -148,6 +178,9 @@ function toBooking(row) {
       floor: row.floor,
       capacity: row.capacity,
       minGroupSize: row.min_group_size,
+      imageUrl: imageUrl(row.space_image_id),
+      buildingImageUrl: imageUrl(row.building_image_id),
+      zoneImageUrl: imageUrl(row.zone_image_id),
     },
   };
 }
@@ -166,9 +199,17 @@ export async function findBookingForUser(db, id, userId, { lock = false } = {}) 
   return rows[0] ? toBooking(rows[0]) : null;
 }
 
+/** Invite preview for someone not in the group yet: never includes the check-in code. */
 export async function findBookingByInvite(db, token, { lock = false } = {}) {
   if (lock) await db.query('SELECT 1 FROM bookings WHERE invite_token = $1 FOR UPDATE', [token]);
   const { rows } = await db.query(`${BOOKING_SQL} WHERE b.invite_token = $1`, [token]);
+  return rows[0] ? { ...toBooking(rows[0]), checkinCode: null } : null;
+}
+
+/** Staff check-in lookup by the code in the booking's QR (any participant's view). */
+export async function findBookingByCheckinCode(db, code, { lock = false } = {}) {
+  if (lock) await db.query('SELECT 1 FROM bookings WHERE checkin_code = $1 FOR UPDATE', [code]);
+  const { rows } = await db.query(`${BOOKING_SQL} WHERE b.checkin_code = $1`, [code]);
   return rows[0] ? toBooking(rows[0]) : null;
 }
 

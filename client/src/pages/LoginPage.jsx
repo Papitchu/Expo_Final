@@ -1,10 +1,11 @@
 import { ArrowRight, CalendarCheck, Eye, EyeOff, Map, QrCode } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { BrandMark } from '../components/Brand.jsx'
+import Brand from '../components/Brand.jsx'
 import { CrowdGlyph } from '../components/CrowdBadge.jsx'
 import { Button, Callout } from '../components/ui.jsx'
 import { useAuth } from '../context/auth.js'
+import { KMUTT_EMAIL_DOMAIN, isKmuttEmail } from '../utils/email.js'
 
 /** Only allow same-app relative redirects (blocks //evil.com). */
 function safeNext(value) {
@@ -45,7 +46,6 @@ export default function LoginPage() {
   const { status, login } = useAuth()
   const [params] = useSearchParams()
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
 
@@ -55,10 +55,22 @@ export default function LoginPage() {
   async function submitLogin(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const email = String(form.get('email')).trim()
+    // Checked here for a clear message; the server enforces the same rule.
+    // noValidate: our own messages instead of the browser's generic tooltip.
+    if (!isKmuttEmail(email)) {
+      setError(`เข้าสู่ระบบได้เฉพาะอีเมล @${KMUTT_EMAIL_DOMAIN} เท่านั้น`)
+      event.currentTarget.elements.email.focus()
+      return
+    }
+    if (String(form.get('password')).length < 6) {
+      setError('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      await login(String(form.get('email')).trim(), String(form.get('password')))
+      await login(email, String(form.get('password')))
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -73,8 +85,8 @@ export default function LoginPage() {
       <section aria-label="แนะนำบริการ" className="relative hidden flex-col justify-between overflow-hidden bg-[#1C1917] p-10 text-[#F5F5F4] lg:flex xl:p-14">
         <div aria-hidden="true" className="absolute -top-40 -right-40 size-[520px] rounded-full bg-brand opacity-20" />
         <div aria-hidden="true" className="absolute -bottom-52 -left-24 size-[420px] rounded-full bg-brand opacity-10" />
-        <div className="relative flex items-center gap-2.5 text-lg font-bold">
-          <BrandMark /> seat<span className="text-brand">.</span>kmutt
+        <div className="relative">
+          <Brand to="/login" inverted />
         </div>
         <div className="relative space-y-8">
           <div className="space-y-3">
@@ -101,15 +113,15 @@ export default function LoginPage() {
 
       <section className="flex flex-col justify-center px-5 py-10 sm:px-10">
         <div className="mx-auto w-full max-w-[420px] space-y-8">
-          <div className="flex items-center gap-2.5 text-lg font-bold lg:hidden">
-            <BrandMark /> seat<span className="text-brand">.</span>kmutt
+          <div className="lg:hidden">
+            <Brand to="/login" />
           </div>
           <div className="space-y-2">
             <h1 className="text-h1 font-bold tracking-[-0.01em]">เข้าสู่ระบบ</h1>
             <p className="text-ink-muted">ใช้อีเมลมหาวิทยาลัยเพื่อดูความหนาแน่นและจองที่นั่ง</p>
           </div>
 
-          <form onSubmit={submitLogin} className="space-y-5" noValidate={false}>
+          <form onSubmit={submitLogin} className="space-y-5" noValidate>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">อีเมลมหาวิทยาลัย</span>
               <input
@@ -118,11 +130,11 @@ export default function LoginPage() {
                 type="email"
                 inputMode="email"
                 placeholder="name@mail.kmutt.ac.th"
-                pattern=".+@mail\.kmutt\.ac\.th"
-                title="ใช้อีเมล @mail.kmutt.ac.th"
                 required
                 className={input}
                 aria-describedby="email-help"
+                aria-invalid={error.includes(KMUTT_EMAIL_DOMAIN) || undefined}
+                onChange={() => error && setError('')}
               />
               <span id="email-help" className="block text-xs text-ink-subtle">ต้องลงท้ายด้วย @mail.kmutt.ac.th</span>
             </label>
@@ -156,25 +168,6 @@ export default function LoginPage() {
             </Button>
             <Callout tone="neutral">เข้าสู่ระบบครั้งแรกจะสร้างบัญชีให้อัตโนมัติ (โหมดสาธิต)</Callout>
           </form>
-
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 text-xs text-ink-subtle">
-              <span className="h-px flex-1 bg-border" /> หรือ <span className="h-px flex-1 bg-border" />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {['Google', 'Microsoft', 'ModLink'].map((provider) => (
-                <button
-                  key={provider}
-                  type="button"
-                  onClick={() => setNotice(`การเข้าสู่ระบบด้วย ${provider} ยังไม่เปิดให้บริการ`)}
-                  className="min-h-tap rounded-control border border-border bg-surface text-sm font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
-                >
-                  {provider}
-                </button>
-              ))}
-            </div>
-            {notice && <p role="status" className="text-sm text-ink-muted">{notice}</p>}
-          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <Link to="/onboarding" className="font-semibold text-primary-ink underline-offset-4 hover:underline">วิธีใช้งานใน 3 ขั้น</Link>

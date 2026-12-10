@@ -10,6 +10,21 @@ export const createBuilding = (input) => api('/admin/buildings', { method: 'POST
 export const updateBuilding = (id, input) => api(`/admin/buildings/${enc(id)}`, { method: 'PATCH', body: input })
 export const deleteBuilding = (id) => api(`/admin/buildings/${enc(id)}`, { method: 'DELETE' })
 
+/* ---------- opening hours: weekly schedule, date exceptions, maintenance switch ---------- */
+// Changes that strand active bookings answer 409 until `acknowledgeConflicts: true`;
+// `cancelAffected: true` also cancels those bookings. `hoursImpact` previews without saving.
+
+export const hoursImpact = (id, change) => api(`/admin/buildings/${enc(id)}/hours/impact`, { method: 'POST', body: change })
+export const bookingLoad = (id) => api(`/admin/buildings/${enc(id)}/booking-load`).then((d) => d.load)
+export const saveWeeklyHours = (id, weekly, opts = {}) =>
+  api(`/admin/buildings/${enc(id)}/hours`, { method: 'PUT', body: { weekly, ...opts } })
+export const saveOverride = (id, date, override, opts = {}) =>
+  api(`/admin/buildings/${enc(id)}/overrides/${enc(date)}`, { method: 'PUT', body: { ...override, ...opts } })
+export const removeOverride = (id, date, opts = {}) =>
+  api(`/admin/buildings/${enc(id)}/overrides/${enc(date)}`, { method: 'DELETE', body: opts })
+export const setMaintenance = (ids, on, note, opts = {}) =>
+  api('/admin/buildings/maintenance', { method: 'POST', body: { ids, on, note, ...opts } })
+
 export const createSpace = (input) => api('/admin/spaces', { method: 'POST', body: input })
 export const updateSpace = (id, input) => api(`/admin/spaces/${enc(id)}`, { method: 'PATCH', body: input })
 export const deleteSpace = (id) => api(`/admin/spaces/${enc(id)}`, { method: 'DELETE' })

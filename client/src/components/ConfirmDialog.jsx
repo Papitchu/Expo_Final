@@ -16,7 +16,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, cancelLab
     const onKey = (e) => {
       if (e.key === 'Escape') onClose()
       if (e.key !== 'Tab' || !boxRef.current) return
-      const items = boxRef.current.querySelectorAll('button:not([disabled])')
+      const items = boxRef.current.querySelectorAll('button:not([disabled]), input:not([disabled])')
       const first = items[0]
       const last = items[items.length - 1]
       if (e.shiftKey && document.activeElement === first) {

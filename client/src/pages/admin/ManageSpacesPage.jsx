@@ -1,8 +1,12 @@
-import { Building2, ChevronRight, Plus, Save, Trash2 } from 'lucide-react'
+import { Building2, CalendarClock, ChevronRight, DoorOpen, ListChecks, Plus, Save, Trash2, Wrench } from 'lucide-react'
+import { liveStatus } from '../../../../shared/hours.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import CoordinatePicker from '../../components/admin/CoordinatePicker.jsx'
 import ImageUploader from '../../components/admin/ImageUploader.jsx'
+import OperatingHours from '../../components/admin/OperatingHours.jsx'
 import OptionPicker from '../../components/admin/OptionPicker.jsx'
+import { OpenStatusBadge } from '../../components/HoursBadge.jsx'
+import { useNow } from '../../hooks/useNow.js'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
 import * as adminApi from '../../services/admin.js'
@@ -138,6 +142,13 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
         >
           ลบได้เมื่ออาคารไม่มีพื้นที่ใช้งานอยู่แล้วเท่านั้น รูปอาคารจะถูกลบด้วย
         </ConfirmDialog>
+      )}
+      {isNew ? (
+        <Callout tone="neutral" icon={CalendarClock}>
+          อาคารใหม่เปิด 08:00–20:00 ทุกวัน เพิ่มอาคารแล้วตั้งตารางประจำสัปดาห์และวันพิเศษได้ที่ส่วน “เวลาเปิด–ปิด”
+        </Callout>
+      ) : (
+        <OperatingHours building={building} refresh={refresh} setFlash={setFlash} />
       )}
     </div>
   )
@@ -416,10 +427,12 @@ function SeatsSection({ space, refresh, setFlash }) {
   )
 }
 
-function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, onCreated, onDeleted }) {
+function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, onCreated, onDeleted, onOpenBuilding }) {
   const { busy, error, run } = useAction(refresh, setFlash)
   const [confirming, setConfirming] = useState(false)
   const isNew = !space
+  const owner = buildings.find((b) => b.id === (space?.buildingId ?? defaultBuildingId))
+  const live = owner?.hours ? liveStatus(owner.hours) : null
 
   async function save(body) {
     if (isNew) {
@@ -436,6 +449,16 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
         <h2 className="text-h2 font-semibold">{isNew ? 'เพิ่มพื้นที่อ่านหนังสือ' : space.name}</h2>
         {!isNew && <Badge>{categoryLabel(space.category)}</Badge>}
       </div>
+      {owner && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+          <CalendarClock className="size-4" aria-hidden="true" />
+          เวลาเปิด–ปิดตามอาคาร {owner.name}
+          <OpenStatusBadge live={live} />
+          <button type="button" onClick={() => onOpenBuilding(owner.id)} className="min-h-tap font-semibold text-primary-ink underline underline-offset-4">
+            แก้เวลาเปิด–ปิด
+          </button>
+        </p>
+      )}
       <SpaceForm
         space={space}
         buildings={buildings}
@@ -480,6 +503,108 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
   )
 }
 
+/* ---------------- campus status: KPIs, filters, bulk maintenance ---------------- */
+
+const STATUS_FILTERS = [
+  { id: 'all', label: 'ทั้งหมด' },
+  { id: 'open', label: 'เปิดอยู่', icon: DoorOpen, tone: 'text-success' },
+  { id: 'closed', label: 'ปิดอยู่', icon: CalendarClock, tone: 'text-ink-muted' },
+  { id: 'maintenance', label: 'ปิดปรับปรุง', icon: Wrench, tone: 'text-danger' },
+]
+
+/** 'open' (incl. closing soon) | 'closed' | 'maintenance' for a building right now. */
+function statusKey(live) {
+  if (live.day?.status === 'maintenance') return 'maintenance'
+  return live.state === 'closed' ? 'closed' : 'open'
+}
+
+function StatusStrip({ counts, filter, onFilter }) {
+  return (
+    <div role="group" aria-label="กรองอาคารตามสถานะ" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {STATUS_FILTERS.map((f) => {
+        const active = filter === f.id
+        const Icon = f.icon
+        return (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={active}
+            aria-label={`${f.label} ${counts[f.id]} อาคาร`}
+            onClick={() => onFilter(f.id)}
+            className={`flex min-h-tap items-center gap-3 rounded-control border px-3 py-2.5 text-left transition-colors ${
+              active ? 'border-primary bg-primary-soft' : 'border-border bg-surface hover:border-border-strong'
+            }`}
+          >
+            {Icon && <Icon className={`size-5 shrink-0 ${f.tone}`} aria-hidden="true" />}
+            <span className="min-w-0 flex-1 text-sm font-medium">{f.label}</span>
+            <span className="text-xl font-bold tabular">{counts[f.id]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [conflict, setConflict] = useState(null) // { on, message }
+  const [cancelAffected, setCancelAffected] = useState(true)
+  const names = buildings.filter((b) => ids.includes(b.id)).map((b) => b.name)
+
+  async function apply(on, opts = {}) {
+    if (on && !note.trim()) return setError('ใส่เหตุผลที่ปิด นักศึกษาจะเห็นข้อความนี้')
+    setBusy(true)
+    setError('')
+    try {
+      const r = await adminApi.setMaintenance(ids, on, note.trim(), opts)
+      await refresh()
+      setFlash(`${on ? 'ปิดปรับปรุง' : 'เปิดให้บริการ'} ${ids.length} อาคารแล้ว${r.cancelled ? ` · ยกเลิกการจอง ${r.cancelled} รายการ` : ''}`)
+      setConflict(null)
+      onDone()
+    } catch (err) {
+      if (err.status === 409 && !opts.acknowledgeConflicts) setConflict({ on, message: err.message })
+      else setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card space-y-3 p-4" role="region" aria-label="จัดการหลายอาคาร">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">เลือก {ids.length} อาคาร: <span className="font-normal text-ink-muted">{names.join(', ')}</span></p>
+        <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={onClear}>ล้างที่เลือก</Button>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block min-w-[240px] flex-1 space-y-1.5">
+          <span className="text-sm font-medium">เหตุผลที่ปิด (นักศึกษาเห็นข้อความนี้)</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="เช่น ไฟฟ้าขัดข้อง · ปิดซ่อมระบบปรับอากาศ" className={input} />
+        </label>
+        <Button variant="danger" icon={Wrench} busy={busy} onClick={() => apply(true)}>ปิดปรับปรุงทันที</Button>
+        <Button variant="secondary" icon={DoorOpen} disabled={busy} onClick={() => apply(false)}>เปิดให้บริการอีกครั้ง</Button>
+      </div>
+      {error && <ErrorState message={error} />}
+      {conflict && (
+        <ConfirmDialog
+          title="มีนักศึกษาจองไว้แล้ว"
+          confirmLabel={cancelAffected ? 'ปิดและยกเลิกการจอง' : 'ปิดโดยคงการจองไว้'}
+          busy={busy}
+          onClose={() => setConflict(null)}
+          onConfirm={() => apply(conflict.on, { acknowledgeConflicts: true, cancelAffected })}
+        >
+          <p>{conflict.message}</p>
+          <label className="flex min-h-tap items-center gap-2 font-medium text-ink">
+            <input type="checkbox" checked={cancelAffected} onChange={(e) => setCancelAffected(e.target.checked)} className="size-4 accent-primary" />
+            ยกเลิกการจองที่ได้รับผลกระทบทันที (ไม่หักคะแนนผู้จอง)
+          </label>
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
 /* ---------------- page ---------------- */
 
 export default function ManageSpacesPage() {
@@ -487,6 +612,10 @@ export default function ManageSpacesPage() {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null) // { type: 'building' | 'space' | 'new-building' | 'new-space', id }
   const [flash, setFlash] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [bulk, setBulk] = useState(false)
+  const [picked, setPicked] = useState([])
+  const now = useNow(60_000)
 
   const refresh = useCallback(
     () =>
@@ -508,10 +637,23 @@ export default function ManageSpacesPage() {
     return () => clearTimeout(t)
   }, [flash])
 
-  const buildings = catalog?.buildings ?? []
+  const allBuildings = useMemo(
+    () => (catalog?.buildings ?? []).map((b) => {
+      const live = liveStatus(b.hours, now)
+      return { ...b, live, statusKey: statusKey(live) }
+    }),
+    [catalog, now],
+  )
+  const counts = useMemo(() => {
+    const c = { all: allBuildings.length, open: 0, closed: 0, maintenance: 0 }
+    for (const b of allBuildings) c[b.statusKey] += 1
+    return c
+  }, [allBuildings])
+  const buildings = filter === 'all' ? allBuildings : allBuildings.filter((b) => b.statusKey === filter)
   const spaces = catalog?.spaces ?? []
+  const togglePick = (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   const current = selected ?? (buildings[0] ? { type: 'building', id: buildings[0].id } : { type: 'new-building' })
-  const building = current.type === 'building' ? buildings.find((b) => b.id === current.id) : null
+  const building = current.type === 'building' ? allBuildings.find((b) => b.id === current.id) : null
   const space = current.type === 'space' ? spaces.find((s) => s.id === current.id) : null
 
   const row = (active) =>
@@ -524,8 +666,19 @@ export default function ManageSpacesPage() {
       <PageHeader
         title="จัดการพื้นที่"
         description="อาคาร พื้นที่อ่านหนังสือ โซน ที่นั่ง และรูปอ้างอิงที่ผู้ใช้เห็นก่อนยืนยันการจอง"
-        actions={<Button icon={Plus} variant="secondary" onClick={() => setSelected({ type: 'new-building' })}>เพิ่มอาคาร</Button>}
+        actions={
+          <>
+            <Button icon={ListChecks} variant={bulk ? 'primary' : 'secondary'} aria-pressed={bulk} onClick={() => { setBulk(!bulk); setPicked([]) }}>
+              เลือกหลายอาคาร
+            </Button>
+            <Button icon={Plus} variant="secondary" onClick={() => setSelected({ type: 'new-building' })}>เพิ่มอาคาร</Button>
+          </>
+        }
       />
+      {catalog && <StatusStrip counts={counts} filter={filter} onFilter={setFilter} />}
+      {bulk && picked.length > 0 && (
+        <BulkBar ids={picked} buildings={allBuildings} refresh={refresh} setFlash={setFlash} onClear={() => setPicked([])} onDone={() => setPicked([])} />
+      )}
       <p role="status" aria-live="polite" className={flash ? 'rounded-control bg-crowd-low-soft px-4 py-3 text-sm font-medium text-crowd-low-ink' : 'sr-only'}>
         {flash}
       </p>
@@ -536,17 +689,31 @@ export default function ManageSpacesPage() {
       ) : catalog && (
         <div className="grid items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
           <nav aria-label="อาคารและพื้นที่" className="card p-3 md:sticky md:top-[calc(var(--spacing-topbar)+16px)]">
-            {buildings.length === 0 && (
+            {allBuildings.length === 0 && (
               <EmptyState icon={Building2} title="ยังไม่มีอาคาร">เริ่มจากเพิ่มอาคาร แล้วเพิ่มพื้นที่ในอาคารนั้น</EmptyState>
+            )}
+            {allBuildings.length > 0 && buildings.length === 0 && (
+              <EmptyState icon={Building2} title="ไม่มีอาคารในสถานะนี้" action={<Button variant="ghost" onClick={() => setFilter('all')}>แสดงทั้งหมด</Button>} />
             )}
             <ul className="space-y-1">
               {buildings.map((b) => (
                 <li key={b.id}>
-                  <button type="button" className={row(current.type === 'building' && current.id === b.id)} onClick={() => setSelected({ type: 'building', id: b.id })}>
-                    <Building2 className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                    {!b.imageUrl && <span className="text-xs font-normal text-ink-subtle">ไม่มีรูป</span>}
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {bulk && (
+                      <input
+                        type="checkbox"
+                        aria-label={`เลือก ${b.name}`}
+                        checked={picked.includes(b.id)}
+                        onChange={() => togglePick(b.id)}
+                        className="ml-1 size-5 shrink-0 accent-primary"
+                      />
+                    )}
+                    <button type="button" className={row(current.type === 'building' && current.id === b.id)} onClick={() => setSelected({ type: 'building', id: b.id })}>
+                      <Building2 className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                      <OpenStatusBadge live={b.live} compact className="h-5 px-2 text-xs" />
+                    </button>
+                  </div>
                   <ul className="ml-4 space-y-0.5 border-l border-border pl-2">
                     {spaces.filter((s) => s.buildingId === b.id).map((s) => (
                       <li key={s.id}>
@@ -588,6 +755,7 @@ export default function ManageSpacesPage() {
                 setFlash={setFlash}
                 onCreated={(id) => setSelected({ type: 'space', id })}
                 onDeleted={() => setSelected(null)}
+                onOpenBuilding={(id) => setSelected({ type: 'building', id })}
               />
             ) : (
               <Callout tone="neutral">เลือกอาคารหรือพื้นที่จากรายการด้านซ้าย</Callout>

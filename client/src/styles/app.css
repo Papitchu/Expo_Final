@@ -1,5 +1,8 @@
 /* Seatsense design tokens — see DESIGN.md §9. */
 @import "tailwindcss";
+/* The dev monitor is development-only (main.jsx); its classes live in styles/devmonitor.css so
+   production CSS never carries them. */
+@source not "../components/DevMonitor.jsx";
 
 /* `dark:` targets the resolved theme on <html data-theme>, set before first paint (index.html). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

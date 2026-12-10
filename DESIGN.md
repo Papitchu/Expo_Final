@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Color
+## 2. Colors
 
 ### 2.1 Brand
 
@@ -63,7 +63,7 @@ All ratios measured (WCAG 2.1). Neutrals are a warm stone scale so orange feels 
 
 ### 2.3 Crowd density (pins & badges)
 
-Thresholds unchanged: **< 50% / 50–79% / ≥ 80%** (`crowdLevel()` in `utils/density.js`).
+Thresholds unchanged: **< 50% / 50–79% / ≥ 80%** (`crowdLevel()` in `client/src/utils/density.js`).
 Deliberately green → **yellow** → red so "busy" never reads as the orange CTA.
 
 | Level | Glyph | Pin fill (light & dark) | Badge bg / text (light) | Badge bg / text (dark) | Label |
@@ -182,7 +182,7 @@ Loading state: spinner (16px) replaces leading icon, label changes ("กำล�
 h-11, radius `control`, `bg-surface border-border-strong`, focus `ring-2 ring-ring` + border `primary`. Visible label above (14/500). Helper text below in `ink-muted`; error text in `danger` with icon, `aria-describedby`.
 
 ### Chips (filters, segmented)
-Pill, h-9 (desktop) / h-11 (touch), `bg-surface border-border text-ink-muted`; selected = `bg-primary-soft text-primary-soft-ink border-primary/40` with a ✓. Segmented control = `surface-2` track with `surface` + `shadow-xs` thumb.
+Pill, h-9 (desktop) / h-11 (touch), `bg-surface border-border text-ink-muted`; selected = `bg-primary-soft text-primary-soft-ink` with a 40%-opacity `primary` border and a ✓. Segmented control = `surface-2` track with `surface` + `shadow-xs` thumb.
 
 ### Cards
 `bg-surface rounded-card shadow-card` (dark: + `border border-border`). Clickable cards: whole card is the link/button, hover `shadow-raised`, focus ring on the card. Cards never nest — inner groupings use `surface-2` panels or dividers.
@@ -192,7 +192,7 @@ Pill, h-9 (desktop) / h-11 (touch), `bg-surface border-border text-ink-muted`; s
 - `<StatusBadge>` (booking): pill, soft tint + dark text. ยืนยันแล้ว = success-soft, เช็กอินแล้ว = primary-soft, รอสมาชิก = warning-soft, ยกเลิก/หมดอายุ = `surface-2` + `ink-muted`, เสร็จสิ้น = `surface-2` + `ink`.
 
 ### Navigation (student)
-- **Desktop/tablet ≥ 768:** sticky top bar 64px, `bg-surface/95` (no blur) + bottom hairline; gains `shadow-raised` once scrolled. Left: logo mark (orange rounded square, ink `#1C1917` "S" for ≥ 4.5:1 — the mark is decorative; wordmark beside it is the accessible name). Center: pill nav — active = `bg-primary-soft text-primary-soft-ink`. Right: credit score chip (`เครดิต 92`) + avatar menu (email, theme toggle, ออกจากระบบ).
+- **Desktop/tablet ≥ 768:** sticky top bar 64px, 95%-opaque `bg-surface` (no blur) + bottom hairline; gains `shadow-raised` once scrolled. Left: logo mark (orange rounded square, ink `#1C1917` "S" for ≥ 4.5:1 — the mark is decorative; wordmark beside it is the accessible name). Center: pill nav — active = `bg-primary-soft text-primary-soft-ink`. Right: credit score chip (`เครดิต 92`) + avatar menu (email, theme toggle, ออกจากระบบ).
 - **Phone < 768:** compact top bar (logo + avatar) and **bottom tab bar** 64px + safe-area: 3 tabs, icon (Lucide, 22px) + label; active = `primary-ink` icon/label + 3px KMUTT Orange bar on top.
 
 ### Admin shell
@@ -227,7 +227,7 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 
 ### `/` — หน้าหลัก (Campus crowd map)
 1. Hero row: display title "ตอนนี้ที่ไหนยังว่าง?", sub-line with live dot + "อัปเดต 14:32 น." and legend on the right.
-2. 12-col: **map card** (8 cols, min-h 520, rounded-card, overflow hidden) + **building list card** (4 cols, scrollable, synced selection; selected row = `primary-soft` + inset `primary/40` ring, no side bar). Location strip at top of list: "ใกล้คุณและยังว่าง: …" or building picker fallback. Phone: map (4:3) above list.
+2. 12-col: **map card** (8 cols, min-h 520, rounded-card, overflow hidden) + **building list card** (4 cols, scrollable, synced selection; selected row = `primary-soft` + inset 40%-opacity `primary` ring, no side bar). Location strip at top of list: "ใกล้คุณและยังว่าง: …" or building picker fallback. Phone: map (4:3) above list.
 3. "ว่างที่สุดตอนนี้" — 4 venue rows in one card (thumb, name, meta, crowd badge, "จอง": filled on the first row only, Secondary on the rest). When closed: "จองล่วงหน้าสำหรับรอบถัดไป" with capacity instead of crowd.
 4. 3 cross-link cards (icon tile in `primary-soft`, title, description, → ).
 
@@ -368,8 +368,8 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 
 > Implementation note (Step 3): the dark block is applied both under `prefers-color-scheme: dark` (guarded by
 > `:root:not([data-theme="light"])`) and under `[data-theme="dark"]`; the `dark:` variant targets the latter, and a tiny
-> boot script sets `data-theme` from `localStorage` or the OS before first paint. The legacy CSS files
-> (`base/auth/layout/spaces/booking.css`) are removed once every page is on Tailwind.
+> boot script sets `data-theme` from `localStorage` or the OS before first paint. Every page is on Tailwind;
+> `client/src/styles/app.css` is the only stylesheet.
 
 ---
 

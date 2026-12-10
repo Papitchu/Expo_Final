@@ -1,0 +1,5 @@
+/* Utilities for the development-only DevMonitor. Imported by DevMonitor.jsx, which main.jsx loads
+   only when import.meta.env.DEV, so none of this reaches a production build. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/DevMonitor.jsx";

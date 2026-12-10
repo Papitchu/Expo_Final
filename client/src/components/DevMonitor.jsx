@@ -1,6 +1,7 @@
 import { Bug, Check, Copy, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clearDevEvents, formatDevEvents, subscribeDevEvents } from '../utils/devMonitor.js'
+import '../styles/devmonitor.css'
 
 // The toggle is a small tab on the left edge, 30% up: clear of the bottom tab bar, drawer
 // footers and primary buttons, which all sit at the bottom or right.

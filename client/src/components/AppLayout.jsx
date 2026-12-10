@@ -29,7 +29,7 @@ function CreditChip({ score }) {
   return (
     <Link
       to="/my-bookings#credit"
-      className="hidden min-h-tap items-center gap-2 rounded-pill px-3 text-sm font-medium text-ink-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink lg:inline-flex"
+      className="hidden min-h-10 items-center gap-2 rounded-pill border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink lg:inline-flex"
       aria-label={`คะแนนเครดิต ${score} จาก 100`}
     >
       <span className="text-ink-subtle">เครดิต</span>
@@ -54,8 +54,8 @@ export default function AppLayout() {
         </a>
 
         <header
-          className={`sticky top-0 z-30 border-b bg-surface/95 transition-shadow ${
-            scrolled ? 'border-transparent shadow-raised' : 'border-border'
+          className={`sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur-md transition-shadow ${
+            scrolled ? 'shadow-raised' : ''
           }`}
         >
           <div className="mx-auto flex h-topbar max-w-content items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
@@ -70,7 +70,7 @@ export default function AppLayout() {
                       end={item.end}
                       className={({ isActive }) =>
                         `inline-flex min-h-10 items-center gap-2 rounded-pill px-4 text-[15px] font-medium no-underline transition-colors ${
-                          isActive ? 'bg-primary-soft text-primary-soft-ink' : 'text-ink-muted hover:bg-surface-2 hover:text-ink'
+                          isActive ? 'bg-ink font-semibold text-canvas' : 'text-ink-muted hover:bg-surface-2 hover:text-ink'
                         }`
                       }
                     >
@@ -102,7 +102,7 @@ export default function AppLayout() {
 
         <nav
           aria-label="เมนูหลัก"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
         >
           <ul className="grid h-tabbar grid-cols-3">
             {NAV.map((item) => (

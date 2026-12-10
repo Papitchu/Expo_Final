@@ -36,17 +36,17 @@ All ratios measured (WCAG 2.1). Neutrals are a warm stone scale so orange feels 
 
 | Token (`--color-*`) | Light | Dark | Role / contrast |
 |---|---|---|---|
-| `canvas` | `#FAFAF9` | `#0C0A09` | Page background |
-| `surface` | `#FFFFFF` | `#1C1917` | Cards, drawers, nav, map panel |
-| `surface-2` | `#F5F5F4` | `#292524` | Inset areas: inputs, segmented controls, table header, hover rows |
-| `border` | `#E7E5E4` | `#3A3532` | Hairlines, dividers, input outlines (decorative; not relied on for meaning) |
-| `border-strong` | `#D6D3D1` | `#57534E` | Input outline on focus-less state, unselected chip outline (3:1 vs surface for UI) |
-| `ink` | `#1C1917` | `#F5F5F4` | Primary text — 17.2:1 / 16.7:1 |
-| `ink-muted` | `#57534E` | `#A8A29E` | Secondary text — 7.6:1 / 6.9:1 |
-| `ink-subtle` | `#78716C` | `#8A837E` | Captions, timestamps (≥ 4.5:1 on surface only) |
-| `primary` | `#C2410C` | `#FB923C` | **CTA fill**, selected seat, active chip. Light: white text 5.2:1. Dark: `#1C1917` text 7.7:1 |
-| `primary-hover` | `#9A3412` | `#FDBA74` | CTA hover/pressed |
-| `on-primary` | `#FFFFFF` | `#1C1917` | Text/icons on `primary` |
+| `canvas` | `#FAFAFA` | `#09090B` | Page background |
+| `surface` | `#FFFFFF` | `#121215` | Cards, drawers, nav, map panel |
+| `surface-2` | `#F4F4F5` | `#1C1C21` | Inset areas: inputs, segmented controls, table header, hover rows |
+| `border` | `#E4E4E7` | `#27272A` | Hairlines, dividers, input outlines (decorative; not relied on for meaning) |
+| `border-strong` | `#D4D4D8` | `#3F3F46` | Input outline on focus-less state, unselected chip outline (3:1 vs surface for UI) |
+| `ink` | `#09090B` | `#FAFAFA` | Primary text — 19.5:1 / 19.1:1 |
+| `ink-muted` | `#52525B` | `#A1A1AA` | Secondary text — 7.4:1 / 7.6:1 |
+| `ink-subtle` | `#71717A` | `#8A8A93` | Captions, timestamps (≥ 4.5:1 on surface only) |
+| `primary` | `#C2410C` | `#F97316` | **CTA fill**, selected seat, active chip. Light: white text 5.2:1. Dark: bold `#09090B` text 7.1:1 (never white) |
+| `primary-hover` | `#9A3412` | `#EA580C` | CTA hover/pressed |
+| `on-primary` | `#FFFFFF` | `#09090B` | Text/icons on `primary` |
 | `primary-ink` | `#C2410C` | `#FB923C` | Links, active nav label, key numbers — 5.2:1 / 7.7:1 |
 | `primary-soft` | `#FFF7ED` | `#2A1A10` | Tinted backgrounds: active nav pill, selected row, info callout |
 | `primary-soft-ink` | `#9A3412` | `#FDBA74` | Text on `primary-soft` — 6.9:1 / 9+:1 |
@@ -72,7 +72,7 @@ Deliberately green → **yellow** → red so "busy" never reads as the orange CT
 | Moderate | ◐ half circle | `#FBBF24` | `#FEF3C7` / `#92400E` (6.4:1) | `#3A2A05` / `#FBBF24` | `ปานกลาง • 65%` |
 | High | ◆ diamond | `#EF4444` | `#FEE2E2` / `#991B1B` (6.8:1) | `#3B0D0D` / `#F87171` | `หนาแน่น • 90%` / `เต็ม` at 100% |
 
-- **Pin:** 28px glyph inside a 44px white (dark: `surface`) disc with `shadow-pin`; label chip below shows `name · label • %`. Selected pin: 3px `ink` ring + scale 1.1.
+- **Pin:** 44px round code badge (`LIB`, `LX`, `CB2`; `utils/buildingCode.js`) — `#09090B` fill, 2px `#FAFAFA` rim, bold white code; a 14px crowd-colour dot on the top-right edge while open; dimmed grey rim/text when closed. Selected: `#F97316` fill, `#09090B` text, scale 1.1. No text labels under pins (they overlapped); hover/focus/click opens a status card (map corner on ≥ 640px, under the map on phones; Esc closes; hoverable per WCAG 1.4.13). Selecting a pin highlights its list row and vice versa. Google map uses the built-in DARK colour scheme (a mapId ignores `styles`; for the exact monochrome palette attach a cloud style to the Map ID).
 - **Badge:** pill, 24px tall, 12px glyph + label + %, `font-medium text-sm`. No border.
 - **Meter (optional, list rows):** 4px track `surface-2`, fill = pin color, width = %. Always paired with the badge text.
 - Legend on every map; a list equivalent beside every map.
@@ -87,7 +87,7 @@ Tile = 44×44 min (40 on desktop pointer), radius 10, seat ID printed (`A07`; fu
 | Selected | `primary` fill, `on-primary` ID | ✓ check | all |
 | Unavailable / reserved | `surface-2` fill, `ink-subtle` ID, diagonal hatch | lock | students |
 | Reserved – pending check-in | `#FEF3C7` / dark `#3A2A05`, `#92400E` | clock | staff |
-| Occupied / on break | `#E7E5E4` / dark `#3A3532` | filled dot / pause bars | staff |
+| Occupied / on break | `#E4E4E7` / dark `#27272A` | filled dot / pause bars | staff |
 | Overdue / hogging alert | `#DC2626` fill, white glyph (4.8:1) | ⚠ triangle | staff |
 
 Seat-map legend always visible above the grid. Attribute filters (ปลั๊กไฟ / ริมหน้าต่าง / โต๊ะเดี่ยว / โต๊ะกลุ่ม) dim non-matching seats to 40% opacity rather than hiding them.
@@ -132,7 +132,7 @@ Letter-spacing: `-0.01em` on h1/display (Latin only effect); none on Thai body. 
 | `shadow-card` | `0 1px 2px rgb(28 25 23 / .04), 0 4px 16px rgb(28 25 23 / .06)` | Default card |
 | `shadow-raised` | `0 2px 4px rgb(28 25 23 / .04), 0 12px 28px rgb(28 25 23 / .10)` | Card hover, sticky header on scroll, popovers |
 | `shadow-overlay` | `0 24px 64px rgb(28 25 23 / .22)` | Drawer, sheet, dialog |
-| `shadow-pin` | `0 2px 6px rgb(28 25 23 / .25)` | Map pins |
+| `shadow-pin` | `0 2px 6px rgb(9 9 11 / .25)` | Map pins |
 
 Dark mode: shadows drop to near-invisible; depth comes from `surface` → `surface-2` steps plus a 1px `border` on cards.
 
@@ -185,14 +185,14 @@ h-11, radius `control`, `bg-surface border-border-strong`, focus `ring-2 ring-ri
 Pill, h-9 (desktop) / h-11 (touch), `bg-surface border-border text-ink-muted`; selected = `bg-primary-soft text-primary-soft-ink` with a 40%-opacity `primary` border and a ✓. Segmented control = `surface-2` track with `surface` + `shadow-xs` thumb.
 
 ### Cards
-`bg-surface rounded-card shadow-card` (dark: + `border border-border`). Clickable cards: whole card is the link/button, hover `shadow-raised`, focus ring on the card. Cards never nest — inner groupings use `surface-2` panels or dividers.
+`bg-surface rounded-card shadow-card` (dark: + `border border-border`). Clickable cards: whole card is the link/button, hover `shadow-raised` + `primary` border, focus ring on the card; the action line names the destination ("สำรวจพื้นที่ทั้งหมด →"), never a generic "ไปที่หน้านี้". Cards never nest — inner groupings use `surface-2` panels or dividers.
 
 ### Badges
 - `<CrowdBadge>` — §2.3.
 - `<StatusBadge>` (booking): pill, soft tint + dark text. ยืนยันแล้ว = success-soft, เช็กอินแล้ว = primary-soft, รอสมาชิก = warning-soft, ยกเลิก/หมดอายุ = `surface-2` + `ink-muted`, เสร็จสิ้น = `surface-2` + `ink`.
 
 ### Navigation (student)
-- **Desktop/tablet ≥ 768:** sticky top bar 64px, 95%-opaque `bg-surface` (no blur) + bottom hairline; gains `shadow-raised` once scrolled. Left: logo mark (orange rounded square, ink `#1C1917` "S" for ≥ 4.5:1 — the mark is decorative; wordmark beside it is the accessible name). Center: pill nav — active = `bg-primary-soft text-primary-soft-ink`. Right: credit score chip (`เครดิต 92`) + avatar menu (email, theme toggle, ออกจากระบบ).
+- **Desktop/tablet ≥ 768:** sticky top bar 64px, 90%-opaque `bg-canvas` with backdrop blur + bottom hairline; gains `shadow-raised` once scrolled. Left: logo mark (orange rounded square, ink `#1C1917` "S" for ≥ 4.5:1 — the mark is decorative; wordmark beside it is the accessible name). Center: pill nav — active = inverted pill `bg-ink text-canvas` (white pill, black text in dark). Right: credit score chip (`เครดิต 92`) + avatar menu (email, theme toggle, ออกจากระบบ).
 - **Phone < 768:** compact top bar (logo + avatar) and **bottom tab bar** 64px + safe-area: 3 tabs, icon (Lucide, 22px) + label; active = `primary-ink` icon/label + 3px KMUTT Orange bar on top.
 
 ### Admin shell
@@ -211,7 +211,7 @@ Left rail 240px (collapses to 72px icon rail at < 1280, drawer at < 768): Live F
 **Lucide** (`lucide-react`), 1.75 stroke, 20px default / 16px inline / 22px tab bar. No emoji as icons. Decorative icons `aria-hidden`.
 
 ### Closed and pilot states
-- **Closed (outside 08:00–20:00 Bangkok, server `SLOTS`):** never show live crowd figures. Hero reads "ตอนนี้ปิดอยู่ · เปิด 08:00 น." with a link to book ahead; pins become a neutral stone dot labelled "ปิดอยู่"; building rows and venue cards show a `ปิดอยู่` pill and capacity instead of % and meters; crowd legend and "nearest with room" are hidden.
+- **Closed (outside 08:00–20:00 Bangkok, server `SLOTS`):** never show live crowd figures. Hero reads "ตอนนี้ปิดอยู่ · เปิด 08:00 น." with a primary CTA "จองรอบ HH:MM น. ล่วงหน้า →" (open: "จองที่นั่งตอนนี้ →") and a secondary "ดูตารางเวลาอาคาร" that jumps to the building list; pins dim and drop the crowd dot; building rows and venue cards show a `ปิดอยู่` pill and capacity instead of % and meters; crowd legend and "nearest with room" are hidden.
 - **Pilot penalties:** while `POLICY.enforced` is false, every penalty figure in the UI carries `PILOT_NOTE` ("ช่วงทดลอง ยังไม่หักคะแนนจริง").
 
 ### Empty / loading / error states
@@ -247,7 +247,7 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 - **Live Floor Monitor:** counter strip (5 KPI tiles: ว่าง / จองรอเช็กอิน / ใช้งาน / พัก / แจ้งเตือน), large seat map with all 5 states, alert queue panel on the right (longest wait first; Secondary "ปล่อยที่นั่ง" → `<ConfirmDialog>` → 5 s undo toast). Seats past a policy limit render in the `alert` state on the map, matching the queue.
 - **Patrol (tablet):** only seats past a `POLICY` limit (check-in grace, Break Pass length); never anything still inside grace. Grouped by building · floor in a stable order with sticky group headers and counts; every row shows the full seat ID. Release needs a presence confirmation ("ยืนยันว่าคุณอยู่ที่ที่นั่ง … และไม่มีผู้ใช้งานอยู่จริง") that states the student's penalty, then 5 s undo. 56px Secondary action buttons.
 - **Policies:** form sections in cards with before/after summary and audit log table.
-- **Analytics:** zone × hour heatmap (values printed in cells; sequential KMUTT orange ramp `#FFF7ED`→`#7C2D12` (dark: `#292524`→`#FDBA74`), each step with its own AA text token `heat-N-ink`; `table-fixed` so every hour column is the same width), no-show and break-overrun rate cards. Banner "ข้อมูลตัวอย่าง" on all mock data.
+- **Analytics:** zone × hour heatmap (values printed in cells; sequential KMUTT orange ramp `#FFF7ED`→`#7C2D12` (dark: `#1C1C21`→`#FDBA74`), each step with its own AA text token `heat-N-ink`; `table-fixed` so every hour column is the same width), no-show and break-overrun rate cards. Banner "ข้อมูลตัวอย่าง" on all mock data.
 
 ---
 
@@ -260,7 +260,7 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 - `lang="th"`; English terms (Break Pass, Check-in, QR) left in English.
 - Drawers/dialogs trap focus, close on Esc, restore focus.
 - Forms: visible labels, inline errors tied with `aria-describedby`.
-- Respect `prefers-reduced-motion` and `prefers-color-scheme`; manual theme toggle stored in `localStorage` (`data-theme`).
+- Respect `prefers-reduced-motion`. **Dark is the default theme** (Obsidian black / crisp white / KMUTT orange, 60-30-10); light stays available from the avatar menu and the choice is stored in `localStorage` (`data-theme`).
 - Images: `loading="lazy"`, explicit size, illustrated fallback labelled `ภาพประกอบ`.
 
 ---
@@ -274,14 +274,14 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 
 @theme {
   --color-brand: #F37021;
-  --color-canvas: #FAFAF9;
+  --color-canvas: #FAFAFA;
   --color-surface: #FFFFFF;
-  --color-surface-2: #F5F5F4;
-  --color-border: #E7E5E4;
-  --color-border-strong: #D6D3D1;
-  --color-ink: #1C1917;
-  --color-ink-muted: #57534E;
-  --color-ink-subtle: #78716C;
+  --color-surface-2: #F4F4F5;
+  --color-border: #E4E4E7;
+  --color-border-strong: #D4D4D8;
+  --color-ink: #09090B;
+  --color-ink-muted: #52525B;
+  --color-ink-subtle: #71717A;
   --color-primary: #C2410C;
   --color-primary-hover: #9A3412;
   --color-on-primary: #FFFFFF;
@@ -306,7 +306,7 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
 
   --color-seat-alert: #DC2626;
 
-  /* Analytics heatmap (dark overrides: #292524 / #431407 / #9A3412 / #EA580C / #FDBA74) */
+  /* Analytics heatmap (dark overrides: #1C1C21 / #431407 / #9A3412 / #EA580C / #FDBA74) */
   --color-heat-0: #FFF7ED;  --color-heat-0-ink: #7C2D12;
   --color-heat-1: #FED7AA;  --color-heat-1-ink: #7C2D12;
   --color-heat-2: #FB923C;  --color-heat-2-ink: #431407;
@@ -324,7 +324,7 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
   --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 4px 16px rgb(28 25 23 / 0.06);
   --shadow-raised: 0 2px 4px rgb(28 25 23 / 0.04), 0 12px 28px rgb(28 25 23 / 0.10);
   --shadow-overlay: 0 24px 64px rgb(28 25 23 / 0.22);
-  --shadow-pin: 0 2px 6px rgb(28 25 23 / 0.25);
+  --shadow-pin: 0 2px 6px rgb(9 9 11 / 0.25);
 
   --container-content: 1240px;
   --spacing-tap: 44px;
@@ -332,22 +332,22 @@ Desktop 1280–1440 first; check every page at **1440 / 768 / 375**. No overlaps
   --spacing-tabbar: 64px;
 }
 
-/* Dark: OS preference unless the user forced light; or forced dark. */
+/* Dark: the default unless the user picked light (index.html resolves data-theme before paint). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { /* same block as [data-theme="dark"] */ }
 }
 [data-theme="dark"] {
-  --color-canvas: #0C0A09;
-  --color-surface: #1C1917;
-  --color-surface-2: #292524;
-  --color-border: #3A3532;
-  --color-border-strong: #57534E;
-  --color-ink: #F5F5F4;
-  --color-ink-muted: #A8A29E;
-  --color-ink-subtle: #8A837E;
-  --color-primary: #FB923C;
-  --color-primary-hover: #FDBA74;
-  --color-on-primary: #1C1917;
+  --color-canvas: #09090B;
+  --color-surface: #121215;
+  --color-surface-2: #1C1C21;
+  --color-border: #27272A;
+  --color-border-strong: #3F3F46;
+  --color-ink: #FAFAFA;
+  --color-ink-muted: #A1A1AA;
+  --color-ink-subtle: #8A8A93;
+  --color-primary: #F97316;
+  --color-primary-hover: #EA580C;
+  --color-on-primary: #09090B;
   --color-primary-ink: #FB923C;
   --color-primary-soft: #2A1A10;
   --color-primary-soft-ink: #FDBA74;

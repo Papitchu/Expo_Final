@@ -1,4 +1,6 @@
 /* Seatsense design tokens — see .impeccable/design-full.md §9. */
+/* Lowest-priority layer for the dev monitor's duplicate utilities (styles/devmonitor.css). */
+@layer devmonitor;
 @import "tailwindcss";
 /* The dev monitor is development-only (main.jsx); its classes live in styles/devmonitor.css so
    production CSS never carries them. */
@@ -9,14 +11,14 @@
 
 @theme {
   --color-brand: #F37021;
-  --color-canvas: #FAFAF9;
+  --color-canvas: #FAFAFA;
   --color-surface: #FFFFFF;
-  --color-surface-2: #F5F5F4;
-  --color-border: #E7E5E4;
-  --color-border-strong: #D6D3D1;
-  --color-ink: #1C1917;
-  --color-ink-muted: #57534E;
-  --color-ink-subtle: #78716C;
+  --color-surface-2: #F4F4F5;
+  --color-border: #E4E4E7;
+  --color-border-strong: #D4D4D8;
+  --color-ink: #09090B;
+  --color-ink-muted: #52525B;
+  --color-ink-subtle: #71717A;
   --color-primary: #C2410C;
   --color-primary-hover: #9A3412;
   --color-on-primary: #FFFFFF;
@@ -30,7 +32,7 @@
   --color-warning-soft: #FEF3C7;
   --color-danger: #B91C1C;
   --color-danger-soft: #FEE2E2;
-  --color-scrim: rgb(12 10 9 / 0.5);
+  --color-scrim: rgb(9 9 11 / 0.5);
 
   --color-crowd-low: #22C55E;
   --color-crowd-low-soft: #DCFCE7;
@@ -44,7 +46,7 @@
 
   --color-seat-reserved: #FEF3C7;
   --color-seat-reserved-ink: #92400E;
-  --color-seat-occupied: #E7E5E4;
+  --color-seat-occupied: #E4E4E7;
   --color-seat-alert: #DC2626;
 
   /* Analytics heatmap: sequential KMUTT orange; each step carries its own AA text colour. */
@@ -75,11 +77,11 @@
   --radius-control: 10px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 1px 2px rgb(28 25 23 / 0.05);
-  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 4px 16px rgb(28 25 23 / 0.06);
-  --shadow-raised: 0 2px 4px rgb(28 25 23 / 0.04), 0 12px 28px rgb(28 25 23 / 0.1);
-  --shadow-overlay: 0 24px 64px rgb(28 25 23 / 0.22);
-  --shadow-pin: 0 2px 6px rgb(28 25 23 / 0.25);
+  --shadow-xs: 0 1px 2px rgb(9 9 11 / 0.05);
+  --shadow-card: 0 1px 2px rgb(9 9 11 / 0.04), 0 4px 16px rgb(9 9 11 / 0.06);
+  --shadow-raised: 0 2px 4px rgb(9 9 11 / 0.04), 0 12px 28px rgb(9 9 11 / 0.1);
+  --shadow-overlay: 0 24px 64px rgb(9 9 11 / 0.22);
+  --shadow-pin: 0 2px 6px rgb(9 9 11 / 0.25);
 
   --container-content: 1240px;
   --spacing-tap: 44px;
@@ -92,19 +94,19 @@
 
 @layer theme {
   [data-theme="dark"] {
-    --color-canvas: #0C0A09;
-    --color-surface: #1C1917;
-    --color-surface-2: #292524;
-    --color-border: #3A3532;
-    --color-border-strong: #57534E;
-    --color-ink: #F5F5F4;
-    --color-ink-muted: #A8A29E;
-    --color-ink-subtle: #8A837E;
-    --color-primary: #FB923C;
-    --color-primary-hover: #FDBA74;
-    --color-on-primary: #1C1917;
+    --color-canvas: #09090B;
+    --color-surface: #121215;
+    --color-surface-2: #1C1C21;
+    --color-border: #27272A;
+    --color-border-strong: #3F3F46;
+    --color-ink: #FAFAFA;
+    --color-ink-muted: #A1A1AA;
+    --color-ink-subtle: #8A8A93;
+    --color-primary: #F97316;
+    --color-primary-hover: #EA580C;
+    --color-on-primary: #09090B;
     --color-primary-ink: #FB923C;
-    --color-primary-soft: #2A1A10;
+    --color-primary-soft: #22140A;
     --color-primary-soft-ink: #FDBA74;
     --color-ring: #FB923C;
     --color-success: #4ADE80;
@@ -122,17 +124,17 @@
     --color-crowd-high-ink: #F87171;
     --color-seat-reserved: #3A2A05;
     --color-seat-reserved-ink: #FBBF24;
-    --color-seat-occupied: #3A3532;
-    --color-heat-0: #292524;
-    --color-heat-0-ink: #D6D3D1;
+    --color-seat-occupied: #27272A;
+    --color-heat-0: #1C1C21;
+    --color-heat-0-ink: #D4D4D8;
     --color-heat-1: #431407;
     --color-heat-1-ink: #FED7AA;
     --color-heat-2: #9A3412;
     --color-heat-2-ink: #FFEDD5;
     --color-heat-3: #EA580C;
-    --color-heat-3-ink: #1C1917;
+    --color-heat-3-ink: #09090B;
     --color-heat-4: #FDBA74;
-    --color-heat-4-ink: #1C1917;
+    --color-heat-4-ink: #09090B;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.4);
     --shadow-overlay: 0 24px 64px rgb(0 0 0 / 0.6);
@@ -192,7 +194,7 @@
     display: none;
   }
   .hatch {
-    background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(120 113 108 / 0.18) 5px 6px);
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(113 113 122 / 0.18) 5px 6px);
   }
 }
 

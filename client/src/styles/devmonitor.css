@@ -1,5 +1,6 @@
 /* Utilities for the development-only DevMonitor. Imported by DevMonitor.jsx, which main.jsx loads
-   only when import.meta.env.DEV, so none of this reaches a production build. */
+   only when import.meta.env.DEV, so none of this reaches a production build. Its utilities sit in the
+   `devmonitor` layer, declared first in app.css, so they never override the app's own (e.g. md:block). */
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "tailwindcss/utilities.css" layer(devmonitor) source(none);
 @source "../components/DevMonitor.jsx";

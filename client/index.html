@@ -11,14 +11,14 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap"
     />
-    <meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0C0A09" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)" />
     <script>
-      // Resolve the theme before first paint: saved choice, else the OS preference.
+      // Resolve the theme before first paint: saved choice, else dark (the product default).
       (function () {
         var saved = null
         try { saved = localStorage.getItem('seatsense-theme') } catch (e) {}
-        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+        var dark = saved ? saved === 'dark' : true
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
       })()
     </script>

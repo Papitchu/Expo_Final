@@ -1,7 +1,7 @@
 // Crowd shapes (.impeccable/design-full.md §2.3): circle = low, half circle = moderate, diamond = high.
 // Fills are the same in both themes; a white keyline keeps them legible on any map tile.
 const FILL = { low: '#22C55E', moderate: '#FBBF24', high: '#EF4444' }
-const EDGE = '#1C1917'
+const EDGE = '#09090B'
 
 const SHAPES = {
   low: `<circle cx="8" cy="8" r="6.25" fill="${FILL.low}" stroke="${EDGE}" stroke-width="1.5"/>`,

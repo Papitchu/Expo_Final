@@ -17,9 +17,9 @@ const LIVE_REFRESH_MS = 20_000
 const fetchLive = async () => ({ spaces: await listSpaces(), at: Date.now() })
 
 const LINKS = [
-  { to: '/book', icon: Armchair, title: 'ดูพื้นที่ทั้งหมดพร้อมรูป', description: 'ค้นหา กรองตามสิ่งอำนวยความสะดวก แล้วเลือกที่นั่งที่ใช่' },
-  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที ใช้ Break Pass และดูคะแนนเครดิต' },
-  { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: '3 คนขึ้นไป ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม' },
+  { to: '/book', icon: Armchair, title: 'ดูพื้นที่ทั้งหมดพร้อมรูป', description: 'ค้นหา กรองตามสิ่งอำนวยความสะดวก แล้วเลือกที่นั่งที่ใช่', cta: 'สำรวจพื้นที่ทั้งหมด' },
+  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที ใช้ Break Pass และดูคะแนนเครดิต', cta: 'ดูการจองและ QR' },
+  { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: '3 คนขึ้นไป ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม', cta: 'สร้างห้องประชุมกลุ่ม' },
 ]
 
 export default function HomePage() {
@@ -46,7 +46,9 @@ export default function HomePage() {
   }, [grouped, origin, now])
 
   const open = !spaces || buildings.some((b) => b.live.state !== 'closed')
-  const nextOpen = open ? '' : campusNextOpenLabel(buildings.map((b) => nextOpening(b.hours, now)), now)
+  const openings = open ? [] : buildings.map((b) => nextOpening(b.hours, now))
+  const nextOpen = open ? '' : campusNextOpenLabel(openings, now)
+  const nextFrom = openings.filter(Boolean).sort((a, b) => `${a.date}${a.from}`.localeCompare(`${b.date}${b.from}`))[0]?.from ?? ''
   const nearest = origin ? buildings.find((b) => b.live.state !== 'closed' && b.density < 1) : null
   const spaceClosed = useMemo(() => {
     const byBuilding = new Map(buildings.map((b) => [b.name, b.live.state === 'closed']))
@@ -67,6 +69,7 @@ export default function HomePage() {
         updatedAt={data?.at ?? null}
         closed={!open}
         nextOpen={nextOpen}
+        nextFrom={nextFrom}
       />
 
       {spaces && <VenuePreviewStrip spaces={spaces} closed={!open} isClosed={spaceClosed} />}

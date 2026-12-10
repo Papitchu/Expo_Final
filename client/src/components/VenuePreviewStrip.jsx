@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { spaceFacilities } from '../utils/amenities.js'
 import { categoryLabel } from '../utils/format.js'
 import CrowdBadge from './CrowdBadge.jsx'
 import { buttonClass } from './buttonClass.js'
@@ -39,31 +40,40 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
           {top.map((s, i) => {
             const free = Math.max(0, s.capacity - s.activeCount)
             const shut = isClosed(s)
+            const tags = spaceFacilities(s).slice(0, 3)
             return (
-              <li key={s.id} className="flex items-center gap-4 p-3 md:p-4">
-                <VenueThumb space={s} showTag={false} className="h-16 w-20 shrink-0 rounded-control md:h-[72px] md:w-28" />
+              <li key={s.id} className="flex items-center gap-3 p-3 sm:gap-4 md:p-4">
+                <VenueThumb space={s} showTag={false} className="h-16 w-20 shrink-0 rounded-control md:h-[76px] md:w-28" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{s.name}</p>
+                  <p className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-semibold text-ink">{s.name}</span>
+                    {i === 0 && (
+                      <span className="shrink-0 rounded-pill border border-primary/60 px-2 py-px text-xs font-semibold text-primary-ink">แนะนำ</span>
+                    )}
+                  </p>
                   <p className="truncate text-sm text-ink-muted">
                     {categoryLabel(s.category)} · {s.building} {s.floor}
                   </p>
-                  {!shut && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
-                      <CrowdBadge density={s.density} />
-                    </div>
+                  <p className="mt-0.5 text-sm text-ink tabular">
+                    {shut ? `${s.capacity} ที่นั่ง` : <>ว่าง <strong className="font-semibold">{free}</strong> จาก {s.capacity} ที่นั่ง</>}
+                  </p>
+                  {tags.length > 0 && (
+                    <ul className="mt-2 hidden flex-wrap gap-1.5 sm:flex" aria-label="สิ่งอำนวยความสะดวก">
+                      {tags.map(({ value, label, Icon }) => (
+                        <li key={value} className="inline-flex h-6 items-center gap-1 rounded-pill border border-border px-2 text-xs text-ink-muted">
+                          <Icon className="size-3.5" aria-hidden="true" />
+                          {label}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
-                <div className="hidden shrink-0 text-right md:block">
-                  {shut ? (
-                    <p className="text-sm text-ink-muted tabular">{s.capacity} ที่นั่ง</p>
-                  ) : (
-                    <>
-                      <CrowdBadge density={s.density} />
-                      <p className="mt-1 text-sm text-ink-muted tabular">ว่าง {free} ที่</p>
-                    </>
-                  )}
-                </div>
-                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={`จอง ${s.name}`} className={buttonClass(i === 0 ? 'primary' : 'secondary', 'shrink-0 px-5')}>
+                {!shut && (
+                  <div className="hidden shrink-0 md:block">
+                    <CrowdBadge density={s.density} />
+                  </div>
+                )}
+                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={`จอง ${s.name}`} className={buttonClass('primary', 'shrink-0 px-5 font-bold')}>
                   จอง
                 </Link>
               </li>

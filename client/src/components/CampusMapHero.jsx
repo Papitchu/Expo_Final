@@ -1,12 +1,12 @@
-import { LocateFixed, MapPin, Moon, Navigation } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Clock, LocateFixed, MapPin, Moon, Navigation, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useGoogleMaps } from '../hooks/useGoogleMaps.js'
-import { crowdGlyphMarkup } from '../utils/crowdGlyph.js'
+import { buildingCode } from '../utils/buildingCode.js'
 import { crowdLevel } from '../utils/density.js'
 import { formatDistance } from '../utils/distance.js'
 import { CAMPUS_CENTER, toPlan } from '../utils/geo.js'
-import CrowdBadge, { CrowdGlyph, CrowdLegend, CrowdMeter } from './CrowdBadge.jsx'
+import CrowdBadge, { CrowdLegend, CrowdMeter } from './CrowdBadge.jsx'
 import { OpenStatusBadge } from './HoursBadge.jsx'
 import SchematicPlan from './SchematicPlan.jsx'
 import { Skeleton } from './ui.jsx'
@@ -29,9 +29,6 @@ const pinText = (b) => {
 }
 const pinLabel = (b) => `${b.name}: ${pinText(b)}${isClosed(b) && b.live?.detail ? ` · ${b.live.detail}` : ''}`
 
-/** Neutral stand-in for the crowd glyph while spaces are closed: no colour, no %. */
-const CLOSED_DOT = '<span style="display:block;width:14px;height:14px;border-radius:999px;background:#A8A29E"></span>'
-
 function ClosedBadge({ live }) {
   if (live?.day?.status === 'maintenance') return <OpenStatusBadge live={live} compact className="h-7 shrink-0" />
   return (
@@ -43,25 +40,35 @@ function ClosedBadge({ live }) {
 
 /* ---------------- Google Maps ---------------- */
 
+const DOT = { low: 'bg-crowd-low', moderate: 'bg-crowd-moderate', high: 'bg-crowd-high' }
+
+/** Code badge: black with a white rim, orange when selected, dimmed when the building is closed. */
+function pinClass(closed, selected) {
+  const tone = selected
+    ? 'scale-110 border-[#09090B] bg-[#F97316] text-[#09090B]'
+    : closed
+      ? 'border-[#52525B] bg-[#09090B] text-[#A1A1AA]'
+      : 'border-[#FAFAFA] bg-[#09090B] text-[#FAFAFA] group-hover:border-[#FB923C]'
+  return `relative grid h-11 min-w-11 place-items-center rounded-full border-2 px-2 text-[13px] leading-none font-bold tracking-wide shadow-pin transition-[transform,border-color] ${tone}`
+}
+const dotClass = (level) => `absolute -top-0.5 -right-0.5 size-3.5 rounded-full border-2 border-[#09090B] ${DOT[level]}`
+
 function pinMarkup(b, selected) {
   const closed = isClosed(b)
-  const { level } = crowdLevel(b.density)
-  const ring = selected ? 'outline outline-[3px] outline-[#1C1917] scale-110' : ''
-  return `
-    <span class="grid size-11 place-items-center rounded-full bg-white shadow-pin ${ring}">${closed ? CLOSED_DOT : crowdGlyphMarkup(level, 26)}</span>
-    <span class="mt-1 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#1C1917] shadow-pin">
-      ${b.name} · ${pinText(b)}
-    </span>`
+  const dot = closed ? '' : `<span class="${dotClass(crowdLevel(b.density).level)}"></span>`
+  return `<span class="${pinClass(closed, selected)}">${buildingCode(b.name)}${dot}</span>`
 }
 
-function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail }) {
+function GoogleCampusMap({ maps, buildings, selected, onSelect, onPeek, onFail }) {
   const boxRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new globalThis.Map())
   const [ready, setReady] = useState(false)
   const onSelectRef = useRef(onSelect)
+  const onPeekRef = useRef(onPeek)
   useEffect(() => {
     onSelectRef.current = onSelect
+    onPeekRef.current = onPeek
   })
 
   useEffect(() => {
@@ -73,6 +80,9 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail }) {
         if (!alive || !boxRef.current) return
         mapRef.current = new GMap(boxRef.current, {
           center: CAMPUS_CENTER, zoom: 17, mapId: MAP_ID, gestureHandling: 'cooperative',
+          // Advanced markers need a mapId, and a mapId ignores a `styles` array: the dark look comes
+          // from the built-in scheme, or from a cloud style attached to VITE_GOOGLE_MAPS_MAP_ID.
+          colorScheme: document.documentElement.dataset.theme === 'light' ? 'LIGHT' : 'DARK',
           streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false,
         })
         setReady(true)
@@ -103,8 +113,12 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail }) {
       if (!marker) {
         const el = document.createElement('button')
         el.type = 'button'
-        el.className = 'flex flex-col items-center bg-transparent p-0 cursor-pointer'
+        el.className = 'group grid place-items-center bg-transparent p-0 cursor-pointer'
         el.addEventListener('click', () => onSelectRef.current(b.name))
+        el.addEventListener('mouseenter', () => onPeekRef.current(b.name))
+        el.addEventListener('focus', () => onPeekRef.current(b.name))
+        el.addEventListener('mouseleave', () => onPeekRef.current(null))
+        el.addEventListener('blur', () => onPeekRef.current(null))
         marker = new maps.marker.AdvancedMarkerElement({ map, content: el, title: b.name })
         markers.set(b.name, marker)
       }
@@ -150,47 +164,85 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail }) {
 
 /* ---------------- SVG schematic fallback ---------------- */
 
-function SchematicCampusMap({ buildings, selected, onSelect }) {
+function SchematicCampusMap({ buildings, selected, onSelect, onPeek }) {
   return (
     <SchematicPlan points={buildings}>
       {(frame) =>
         buildings.map((b) => {
           const { x, y } = toPlan(b, frame)
-          const { level } = crowdLevel(b.density)
           const closed = isClosed(b)
           const isSel = selected === b.name
-          const side = x / frame.width
           return (
             <button
               key={b.name}
               type="button"
               onClick={() => onSelect(b.name)}
+              onMouseEnter={() => onPeek(b.name)}
+              onMouseLeave={() => onPeek(null)}
+              onFocus={() => onPeek(b.name)}
+              onBlur={() => onPeek(null)}
               aria-pressed={isSel}
               aria-label={pinLabel(b)}
               data-lat={b.lat}
               data-lng={b.lng}
               style={{ left: x, top: y }}
-              className={`group absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full ${isSel ? 'z-10' : 'z-0'}`}
+              className={`group absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ${isSel ? 'z-10' : 'z-0'}`}
             >
-              <span
-                className={`grid size-11 place-items-center rounded-full bg-white shadow-pin transition-transform dark:bg-surface ${
-                  isSel ? 'scale-110 outline-[3px] outline-ink outline' : 'group-hover:scale-105'
-                }`}
-              >
-                {closed ? <span className="size-3.5 rounded-full bg-ink-subtle" /> : <CrowdGlyph level={level} size={26} />}
-              </span>
-              <span
-                className={`absolute top-full mt-1.5 whitespace-nowrap rounded-pill bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink shadow-pin ${
-                  side < 0.35 ? 'left-0' : side > 0.65 ? 'right-0' : 'left-1/2 -translate-x-1/2'
-                } ${isSel ? 'block' : 'hidden md:block'}`}
-              >
-                {b.name} · {pinText(b)}
+              <span className={pinClass(closed, isSel)}>
+                {buildingCode(b.name)}
+                {!closed && <span className={dotClass(crowdLevel(b.density).level)} />}
               </span>
             </button>
           )
         })
       }
     </SchematicPlan>
+  )
+}
+
+/* ---------------- Pin status card ---------------- */
+
+function PinCard({ building: b, pinned, onClose, onHold, className = '' }) {
+  const shut = isClosed(b)
+  return (
+    <div
+      onMouseEnter={() => onHold(true)}
+      onMouseLeave={() => onHold(false)}
+      className={`rounded-card border border-border-strong bg-surface p-4 motion-safe:animate-[fade-in_150ms_ease-out] ${className}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-full border-2 border-primary bg-canvas px-1.5 text-xs font-bold text-primary-ink">
+          {buildingCode(b.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-ink">{b.name}</p>
+          <p className="text-sm text-ink-muted tabular">
+            {b.spaces.length} พื้นที่ · {shut ? `${b.capacity} ที่นั่ง` : `${b.activeCount}/${b.capacity} คน`}
+          </p>
+        </div>
+        {pinned && (
+          <button type="button" onClick={onClose} aria-label="ปิดรายละเอียดอาคาร" className="-m-2 grid size-10 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        {shut ? <ClosedBadge live={b.live} /> : <CrowdBadge density={b.density} />}
+        {b.live?.detail && (
+          <span className={`inline-flex items-center gap-1 ${b.live.state === 'closing_soon' ? 'font-medium text-warning' : 'text-ink-muted'}`}>
+            <Clock className="size-3.5" aria-hidden="true" />
+            {b.live.detail}
+            {shut && b.live.reason ? ` · ${b.live.reason}` : ''}
+          </span>
+        )}
+      </div>
+      <Link
+        to={`/book?q=${encodeURIComponent(b.name)}`}
+        className="mt-3 inline-flex min-h-tap items-center gap-1.5 font-semibold text-primary-ink no-underline underline-offset-4 hover:underline"
+      >
+        ดูพื้นที่ในอาคารนี้ <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
+    </div>
   )
 }
 
@@ -253,73 +305,147 @@ function NearestNote({ geo, nearest, buildingNames, manualBuilding, onManualBuil
 }
 
 /**
- * Campus density map + building list, synced both ways.
+ * Home hero: live status + booking CTAs, then the campus map and building list, synced both ways.
  * Google Maps when VITE_GOOGLE_MAPS_API_KEY is set and loads; otherwise an SVG schematic with the same pins.
  */
-export default function CampusMapHero({ buildings, loading, geo, nearest, manualBuilding, onManualBuilding, updatedAt, closed = false, nextOpen = '' }) {
+export default function CampusMapHero({ buildings, loading, geo, nearest, manualBuilding, onManualBuilding, updatedAt, closed = false, nextOpen = '', nextFrom = '' }) {
   const [selected, setSelected] = useState(null)
+  const [peek, setPeek] = useState(null)
   const [googleFailed, setGoogleFailed] = useState(false)
   const gmaps = useGoogleMaps()
   const rowRefs = useRef(new globalThis.Map())
+  const listTitleRef = useRef(null)
+  const peekTimer = useRef(0)
   const useGoogle = gmaps.status === 'ready' && !googleFailed
 
   const select = (name) => setSelected((cur) => (cur === name ? null : name))
   const selectOnly = (name) => setSelected(name)
 
+  // Hover/focus preview. Leaving waits a beat so the pointer can move onto the card (WCAG 1.4.13).
+  const onPeek = useCallback((name) => {
+    clearTimeout(peekTimer.current)
+    if (name) setPeek(name)
+    else peekTimer.current = setTimeout(() => setPeek(null), 180)
+  }, [])
+  const holdPeek = useCallback((hold) => (hold ? clearTimeout(peekTimer.current) : onPeek(null)), [onPeek])
+  useEffect(() => () => clearTimeout(peekTimer.current), [])
+
+  const cardName = peek ?? selected
+  const cardBuilding = cardName ? buildings.find((b) => b.name === cardName) : null
+
   useEffect(() => {
-    if (selected) rowRefs.current.get(selected)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (!cardName) return
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      setPeek(null)
+      setSelected(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [cardName])
+
+  // Bring the picked row into view inside the list only, so picking a pin never scrolls the page away from the map.
+  useEffect(() => {
+    const row = selected && rowRefs.current.get(selected)
+    const list = row?.parentElement
+    if (!list || list.scrollHeight <= list.clientHeight) return
+    const top = row.offsetTop
+    if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTo({ top: top - 8, behavior: 'smooth' })
+    }
   }, [selected])
+
+  const toDirectory = () => {
+    const el = listTitleRef.current
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.focus({ preventScroll: true })
+  }
 
   const time = updatedAt
     ? new Date(updatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
     : null
   const totals = buildings.filter((b) => !isClosed(b)).reduce((acc, b) => ({ free: acc.free + Math.max(0, b.capacity - b.activeCount), cap: acc.cap + b.capacity }), { free: 0, cap: 0 })
+  const ctaLabel = closed ? (nextFrom ? `จองรอบ ${nextFrom} น. ล่วงหน้า` : 'จองรอบถัดไปล่วงหน้า') : 'จองที่นั่งตอนนี้'
 
   return (
-    <section aria-labelledby="map-title" className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div className="min-w-0">
-          <p className="mb-2 inline-flex items-center gap-2 text-sm font-medium text-ink-muted">
-            <span className="relative flex size-2.5" aria-hidden="true">
-              <span className={`size-2.5 rounded-full ${closed ? 'bg-ink-subtle' : 'bg-crowd-low'}`} />
-            </span>
+    <section aria-labelledby="map-title" className="space-y-6 md:space-y-8">
+      <div className="grid gap-6 md:grid-cols-12 md:items-end md:gap-8">
+        <div className="min-w-0 md:col-span-7">
+          <p className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-ink-muted">
+            <span className={`size-2.5 shrink-0 rounded-full ${closed ? 'bg-ink-subtle' : 'bg-crowd-low'}`} aria-hidden="true" />
             {closed ? 'ทุกอาคารปิดอยู่ตามเวลาเปิด–ปิดของแต่ละอาคาร' : `สดจากระบบจอง · อัปเดตทุก 20 วินาที${time ? ` · ล่าสุด ${time} น.` : ''}`}
           </p>
-          <h1 id="map-title" className="text-[30px] leading-10 font-bold tracking-[-0.01em] md:text-display">
+          <h1 id="map-title" className="text-[30px] leading-10 font-bold tracking-[-0.015em] text-ink md:text-display">
             {closed ? `ตอนนี้ปิดอยู่${nextOpen ? ` · ${nextOpen}` : ''}` : 'ตอนนี้ที่ไหนยังว่าง?'}
           </h1>
           {closed ? (
-            <p className="mt-1 text-ink-muted">
-              จองรอบถัดไปไว้ล่วงหน้าได้เลย{' '}
-              <Link to="/book" className="font-semibold text-primary-ink underline-offset-4 hover:underline">ไปหน้าจองที่นั่ง</Link>
-            </p>
+            <p className="mt-2 max-w-[60ch] text-ink-muted">จองรอบถัดไปไว้ล่วงหน้าได้เลย ที่นั่งจะรอคุณตอนอาคารเปิด</p>
           ) : totals.cap > 0 && (
-            <p className="mt-1 text-ink-muted">
+            <p className="mt-2 text-ink-muted">
               ว่างอยู่ <strong className="tabular font-semibold text-ink">{totals.free}</strong> จาก{' '}
               <span className="tabular">{totals.cap}</span> ที่ ใน {buildings.length} อาคาร
             </p>
           )}
         </div>
-        {!closed && <CrowdLegend />}
+        <div className="flex flex-col gap-3 sm:flex-row md:col-span-5 md:flex-col xl:flex-row xl:justify-end">
+          <Link
+            to="/book"
+            className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 whitespace-nowrap text-base font-bold text-on-primary no-underline shadow-xs transition-[background-color,transform] hover:bg-primary-hover active:scale-[0.98]"
+          >
+            {ctaLabel}
+            <ArrowRight className="size-5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={toDirectory}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-6 whitespace-nowrap text-base font-semibold text-ink transition-colors hover:bg-surface-2"
+          >
+            <Clock className="size-5 text-ink-muted" aria-hidden="true" />
+            ดูตารางเวลาอาคาร
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-6 xl:grid-cols-12">
-        <div className="card aspect-[4/3] overflow-hidden md:aspect-[16/10] xl:col-span-8 xl:aspect-auto xl:min-h-[520px]">
+        <div className="card relative aspect-[4/3] overflow-hidden md:aspect-[16/10] xl:col-span-8 xl:aspect-auto xl:min-h-[520px]">
           {buildings.length === 0 ? (
             <div className="grid size-full place-items-center bg-surface-2 text-sm text-ink-muted">
               {loading ? 'กำลังโหลดแผนที่…' : 'ยังไม่มีข้อมูลพื้นที่'}
             </div>
           ) : useGoogle ? (
-            <GoogleCampusMap maps={gmaps.maps} buildings={buildings} selected={selected} onSelect={select} onFail={() => setGoogleFailed(true)} />
+            <GoogleCampusMap maps={gmaps.maps} buildings={buildings} selected={selected} onSelect={select} onPeek={onPeek} onFail={() => setGoogleFailed(true)} />
           ) : (
-            <SchematicCampusMap buildings={buildings} selected={selected} onSelect={select} />
+            <SchematicCampusMap buildings={buildings} selected={selected} onSelect={select} onPeek={onPeek} />
+          )}
+          {!closed && buildings.length > 0 && (
+            <CrowdLegend className="absolute top-3 right-3 z-10 rounded-pill border border-border bg-canvas/90 px-3 py-1.5 backdrop-blur-md max-sm:hidden" />
+          )}
+          {cardBuilding && (
+            <PinCard
+              building={cardBuilding}
+              pinned={selected === cardBuilding.name}
+              onClose={() => setSelected(null)}
+              onHold={holdPeek}
+              className="absolute bottom-4 left-4 z-20 w-80 shadow-overlay max-sm:hidden"
+            />
           )}
         </div>
+        {/* Phones: the map is too short to cover, so the same card sits under it. */}
+        {cardBuilding && (
+          <PinCard
+            building={cardBuilding}
+            pinned={selected === cardBuilding.name}
+            onClose={() => setSelected(null)}
+            onHold={holdPeek}
+            className="-mt-2 sm:hidden"
+          />
+        )}
 
         <div className="card flex min-h-0 flex-col xl:col-span-4">
           <div className="space-y-3 border-b border-border p-5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-h3 font-semibold">อาคารทั้งหมด</h2>
+              <h2 id="buildings" ref={listTitleRef} tabIndex={-1} className="scroll-mt-24 text-h3 font-semibold">อาคารทั้งหมด</h2>
               <span className="text-sm text-ink-subtle">{origin(geo, manualBuilding) ? 'เรียงตามระยะทาง' : 'เรียงตามที่ว่าง'}</span>
             </div>
             {!closed && <NearestNote
@@ -331,7 +457,7 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
               onSelect={selectOnly}
             />}
           </div>
-          <ul className="flex-1 overflow-y-auto p-2 xl:max-h-[392px]" aria-label="รายการอาคารและความหนาแน่น">
+          <ul className="relative flex-1 space-y-1 overflow-y-auto p-2 xl:max-h-[440px]" aria-label="รายการอาคาร เวลาเปิด–ปิด และความหนาแน่น">
             {loading && buildings.length === 0 &&
               [0, 1, 2, 3].map((i) => (
                 <li key={i} className="p-3"><Skeleton className="h-12" /></li>
@@ -345,11 +471,19 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
                     type="button"
                     onClick={() => select(b.name)}
                     aria-pressed={isSel}
-                    className={`flex min-h-tap w-full flex-col gap-2 rounded-control px-3 py-3 text-left transition-colors ${
-                      isSel ? 'bg-primary-soft ring-1 ring-primary/40 ring-inset' : 'hover:bg-surface-2'
+                    className={`flex min-h-tap w-full flex-col gap-2 rounded-control border px-3 py-3 text-left transition-colors ${
+                      isSel ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-2'
                     }`}
                   >
                     <span className="flex w-full items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`grid h-9 w-11 shrink-0 place-items-center rounded-full border text-[11px] font-bold tracking-wide ${
+                          isSel ? 'border-primary bg-primary text-on-primary' : shut ? 'border-border-strong text-ink-subtle' : 'border-ink/60 text-ink'
+                        }`}
+                      >
+                        {buildingCode(b.name)}
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{b.name}</span>
                         <span className="block text-sm text-ink-muted tabular">
@@ -371,18 +505,9 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
               )
             })}
           </ul>
-          {selected && (
-            <div className="border-t border-border p-3">
-              <Link
-                to={`/book?q=${encodeURIComponent(selected)}`}
-                className="flex min-h-tap items-center justify-center rounded-control text-[15px] font-semibold text-primary-ink no-underline hover:bg-primary-soft"
-              >
-                ดูพื้นที่ใน {selected} →
-              </Link>
-            </div>
-          )}
         </div>
       </div>
+      {!closed && buildings.length > 0 && <CrowdLegend className="-mt-2 sm:hidden" />}
       {gmaps.status === 'error' && <p className="text-sm text-ink-muted">โหลด Google Maps ไม่สำเร็จ จึงแสดงแผนผังจำลองแทน</p>}
     </section>
   )

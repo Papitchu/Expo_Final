@@ -135,12 +135,18 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
-            const ok = await run(() => adminApi.deleteBuilding(building.id), 'ลบอาคารแล้ว')
+            const ok = await run(
+              () => adminApi.deleteBuilding(building.id),
+              (r) => `ลบ${building.name}แล้ว${r?.archivedSpaces ? ` · เก็บ ${r.archivedSpaces} พื้นที่ที่มีประวัติการจองไว้ในระบบ` : ''}`,
+            )
             setConfirming(false)
             if (ok) onDeleted()
           }}
         >
-          ลบได้เมื่ออาคารไม่มีพื้นที่ใช้งานอยู่แล้วเท่านั้น รูปอาคารจะถูกลบด้วย
+          {building.spaceCount > 0
+            ? `พื้นที่ ${building.spaceCount} แห่งในอาคารนี้จะถูกลบไปด้วย (พื้นที่ที่มีประวัติการจองจะถูกเก็บไว้แทน) รวมทั้งเวลาเปิด–ปิดและรูปอาคาร`
+            : 'เวลาเปิด–ปิดและรูปอาคารจะถูกลบไปด้วย'}
+          {' '}ลบไม่ได้ถ้ายังมีการจองตั้งแต่วันนี้เป็นต้นไป ย้อนกลับไม่ได้
         </ConfirmDialog>
       )}
       {isNew ? (

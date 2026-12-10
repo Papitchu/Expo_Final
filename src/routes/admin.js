@@ -191,17 +191,51 @@ adminRouter.patch('/buildings/:id', adminOnly, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/**
+ * Bookings that still matter: today or later and not finished. Past `confirmed` rows that were
+ * never closed out (no-shows) must not block deleting a space forever.
+ */
+const LIVE_BOOKINGS = `status IN ('pending_group', 'confirmed', 'checked_in') AND booking_date >= $2`;
+
+/** Deletes a space, or archives it when past bookings still point at it. */
+async function removeSpace(client, space) {
+  const history = await client.query('SELECT 1 FROM bookings WHERE space_id = $1 LIMIT 1', [space.id]);
+  if (history.rowCount) {
+    await client.query('UPDATE spaces SET archived_at = now() WHERE id = $1', [space.id]);
+    return { archived: true };
+  }
+  const images = await client.query('SELECT image_id FROM zones WHERE space_id = $1', [space.id]);
+  await client.query('DELETE FROM spaces WHERE id = $1', [space.id]); // zones and seats cascade
+  for (const id of [space.image_id, ...images.rows.map((r) => r.image_id)]) await deleteImage(client, id);
+  return { archived: false };
+}
+
+/**
+ * Deletes a building with its reading areas in one step. Refused (409) while any area has a
+ * booking from today on; areas with booking history are archived instead of deleted.
+ */
 adminRouter.delete('/buildings/:id', adminOnly, wrap(async (req, res) => {
-  await transaction(async (client) => {
+  const result = await transaction(async (client) => {
     const current = await requireBuilding(client, req.params.id);
-    const { rowCount } = await client.query('SELECT 1 FROM spaces WHERE building_id = $1 AND archived_at IS NULL', [current.id]);
-    if (rowCount) throw new HttpError(409, 'ลบหรือย้ายพื้นที่ในอาคารนี้ก่อน แล้วจึงลบอาคาร');
+    const { rows: [live] } = await client.query(
+      `SELECT count(*)::int AS n FROM bookings
+       WHERE space_id IN (SELECT id FROM spaces WHERE building_id = $1) AND ${LIVE_BOOKINGS}`,
+      [current.id, todayBangkok()],
+    );
+    if (live.n) throw new HttpError(409, `ยังมีการจองที่ใช้งานอยู่ ${live.n} รายการในอาคารนี้ ยกเลิกหรือรอให้จบก่อนจึงลบได้`);
+    const { rows: spaces } = await client.query(
+      'SELECT id, image_id FROM spaces WHERE building_id = $1 AND archived_at IS NULL FOR UPDATE',
+      [current.id],
+    );
+    let archived = 0;
+    for (const space of spaces) if ((await removeSpace(client, space)).archived) archived += 1;
     // Archived spaces keep their booking history; detach them so the building can go.
     await client.query('UPDATE spaces SET building_id = NULL WHERE building_id = $1', [current.id]);
-    await client.query('DELETE FROM buildings WHERE id = $1', [current.id]);
+    await client.query('DELETE FROM buildings WHERE id = $1', [current.id]); // hours cascade
     await deleteImage(client, current.image_id);
+    return { removedSpaces: spaces.length, archivedSpaces: archived };
   });
-  res.json({ ok: true });
+  res.json({ ok: true, ...result });
 }));
 
 // ---------- opening hours (admin) ----------
@@ -486,21 +520,9 @@ adminRouter.patch('/spaces/:id', adminOnly, wrap(async (req, res) => {
 adminRouter.delete('/spaces/:id', adminOnly, wrap(async (req, res) => {
   const result = await transaction(async (client) => {
     const current = await requireSpace(client, req.params.id);
-    const upcoming = await client.query(
-      `SELECT 1 FROM bookings WHERE space_id = $1 AND status IN ('pending_group', 'confirmed', 'checked_in') LIMIT 1`,
-      [current.id],
-    );
-    if (upcoming.rowCount) throw new HttpError(409, 'ยังมีการจองที่ใช้งานอยู่ ยกเลิกหรือรอให้จบก่อนจึงลบได้');
-    const history = await client.query('SELECT 1 FROM bookings WHERE space_id = $1 LIMIT 1', [current.id]);
-    const images = await client.query('SELECT image_id FROM zones WHERE space_id = $1', [current.id]);
-    if (history.rowCount) {
-      // Past bookings still point here: hide the space instead of deleting it.
-      await client.query('UPDATE spaces SET archived_at = now() WHERE id = $1', [current.id]);
-      return { archived: true };
-    }
-    await client.query('DELETE FROM spaces WHERE id = $1', [current.id]); // zones and seats cascade
-    for (const id of [current.image_id, ...images.rows.map((r) => r.image_id)]) await deleteImage(client, id);
-    return { archived: false };
+    const live = await client.query(`SELECT 1 FROM bookings WHERE space_id = $1 AND ${LIVE_BOOKINGS} LIMIT 1`, [current.id, todayBangkok()]);
+    if (live.rowCount) throw new HttpError(409, 'ยังมีการจองที่ใช้งานอยู่ ยกเลิกหรือรอให้จบก่อนจึงลบได้');
+    return removeSpace(client, current);
   });
   res.json({ ok: true, ...result });
 }));

@@ -1,5 +1,5 @@
 import { Crosshair, MapPin } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Component, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useGoogleMaps } from '../../hooks/useGoogleMaps.js'
 import { CAMPUS_CENTER, fromPlan, parseLatLng, roundCoord, toPlan } from '../../utils/geo.js'
 import { devEvent } from '../../utils/devMonitor.js'
@@ -75,38 +75,80 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
     })()
     return () => {
       alive = false
-      if (markerRef.current) markerRef.current.map = null
+      try {
+        if (markerRef.current) markerRef.current.map = null
+      } catch {
+        // The map is going away anyway.
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maps])
 
   // Inputs → pin: move the marker whenever the coordinates change, and keep it in view.
+  // Google calls run inside effects: a throw there would unmount the whole app, so any failure
+  // (quota reached, demo key, a Maps bug) switches to the schematic plan instead.
   useEffect(() => {
     const map = mapRef.current
     const marker = markerRef.current
     if (!ready || !map || !marker) return
-    if (!shown) {
-      marker.map = null
-      return
+    try {
+      if (!shown) {
+        marker.map = null
+        return
+      }
+      marker.content = pinElement(!point)
+      marker.position = shown
+      marker.map = map
+      if (!map.getBounds()?.contains(shown)) map.panTo(shown)
+    } catch {
+      onFail()
     }
-    marker.content = pinElement(!point)
-    marker.position = shown
-    marker.map = map
-    if (!map.getBounds()?.contains(shown)) map.panTo(shown)
   }, [ready, shown?.lat, shown?.lng, Boolean(point)]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return undefined
-    const markers = references.map(
-      (r) => new maps.marker.AdvancedMarkerElement({ map, position: { lat: r.lat, lng: r.lng }, content: refElement(r.name), zIndex: 0 }),
-    )
-    return () => {
-      for (const m of markers) m.map = null
+    let markers = []
+    try {
+      markers = references.map(
+        (r) => new maps.marker.AdvancedMarkerElement({ map, position: { lat: r.lat, lng: r.lng }, content: refElement(r.name), zIndex: 0 }),
+      )
+    } catch {
+      onFail()
     }
-  }, [ready, maps, references])
+    return () => {
+      for (const m of markers) {
+        try {
+          m.map = null
+        } catch {
+          // The map is going away anyway.
+        }
+      }
+    }
+  }, [ready, maps, references]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={boxRef} className="size-full" role="application" aria-label="แผนที่สำหรับปักหมุด คลิกหรือลากหมุดเพื่อเปลี่ยนพิกัด" />
+}
+
+/**
+ * Last line of defence around the Google map: anything it throws while rendering or in an
+ * effect (including code we don't control) shows the fallback instead of blanking the page.
+ */
+class MapErrorBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error) {
+    devEvent('map', `Google map crashed, using the plan: ${error?.message ?? error}`, { error: String(error) })
+    this.props.onError?.()
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
 }
 
 /* ---------------- Schematic picker ---------------- */
@@ -221,6 +263,8 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
     setText((t) => ({ ...t, [key]: value }))
   }
 
+  const plan = <PlanPicker point={mapPoint} ghost={blank ? ghost : null} references={references} onPick={pick} />
+
   return (
     <fieldset className="space-y-2">
       <legend className="flex items-center gap-1.5 text-sm font-medium">
@@ -247,9 +291,11 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
 
       <div className="relative aspect-[4/3] overflow-hidden rounded-control border border-border sm:aspect-[16/10]">
         {useGoogle ? (
-          <GooglePicker maps={gmaps.maps} point={mapPoint} ghost={blank ? ghost : null} references={references} onPick={pick} onFail={() => setGoogleFailed(true)} />
+          <MapErrorBoundary onError={() => setGoogleFailed(true)} fallback={plan}>
+            <GooglePicker maps={gmaps.maps} point={mapPoint} ghost={blank ? ghost : null} references={references} onPick={pick} onFail={() => setGoogleFailed(true)} />
+          </MapErrorBoundary>
         ) : (
-          <PlanPicker point={mapPoint} ghost={blank ? ghost : null} references={references} onPick={pick} />
+          plan
         )}
       </div>
 

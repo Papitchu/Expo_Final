@@ -163,8 +163,11 @@ export const ALERT_PENALTY = {
 export function sampleHeatmap(spaces) {
   const rand = rng(42)
   const hours = Array.from({ length: 12 }, (_, i) => 8 + i)
+  // Keyed by space id: two buildings can each have an area with the same name.
   const rows = spaces.map((s) => ({
+    id: s.id,
     zone: s.name,
+    building: s.building,
     values: hours.map((h) => {
       const peak = Math.exp(-((h - 13.5) ** 2) / 10) // busiest early afternoon
       return Math.min(100, Math.round(20 + peak * 70 + rand() * 18 - 6))

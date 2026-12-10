@@ -148,14 +148,14 @@ export function FloorMonitorPage() {
         description="สถานะที่นั่งรายพื้นที่และคิวแจ้งเตือน"
         actions={
           spaces.length > 0 && (
-            <label className="flex items-center gap-2 text-sm text-ink-muted">
-              พื้นที่
+            <label className="flex w-full min-w-0 items-center gap-2 text-sm text-ink-muted sm:w-auto">
+              <span className="shrink-0">พื้นที่</span>
               <select
                 value={space?.id ?? ''}
                 onChange={(e) => setSpaceId(e.target.value)}
-                className="min-h-tap rounded-control border border-border-strong bg-surface px-3 font-medium text-ink"
+                className="min-h-tap w-full min-w-0 truncate rounded-control border border-border-strong bg-surface px-3 font-medium text-ink sm:w-auto sm:max-w-xs"
               >
-                {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.floor}</option>)}
+                {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.building} {s.floor}</option>)}
               </select>
             </label>
           )
@@ -445,8 +445,11 @@ export function AnalyticsPage() {
             </thead>
             <tbody>
               {heat.rows.map((row) => (
-                <tr key={row.zone}>
-                  <th scope="row" className="truncate pr-2 text-left font-medium">{row.zone}</th>
+                <tr key={row.id}>
+                  <th scope="row" className="truncate pr-2 text-left font-medium" title={`${row.zone} · ${row.building}`}>
+                    {row.zone}
+                    <span className="block truncate text-xs font-normal text-ink-subtle">{row.building}</span>
+                  </th>
                   {row.values.map((v, i) => (
                     <td key={i} className={`h-10 rounded-[6px] text-center font-semibold tabular ${heatClass(v)}`}>{v}</td>
                   ))}

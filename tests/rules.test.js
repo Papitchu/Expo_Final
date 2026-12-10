@@ -118,3 +118,11 @@ test('image uploads: real type from the file bytes', () => {
   assert.equal(sniffImageType(Buffer.from('GIF89a......')), null);
   assert.equal(sniffImageType('not a buffer'), null);
 });
+
+test('role lists tolerate quotes, spaces and other separators pasted into the dashboard', () => {
+  const env = { ADMIN_EMAILS: '"Boss@mail.kmutt.ac.th" ; desk2@mail.kmutt.ac.th', STAFF_EMAILS: "'desk@mail.kmutt.ac.th'\nother@mail.kmutt.ac.th" };
+  assert.equal(configuredRole('boss@mail.kmutt.ac.th', env), 'admin');
+  assert.equal(configuredRole('desk2@mail.kmutt.ac.th', env), 'admin');
+  assert.equal(configuredRole('desk@mail.kmutt.ac.th', env), 'staff');
+  assert.equal(configuredRole('other@mail.kmutt.ac.th', env), 'staff');
+});

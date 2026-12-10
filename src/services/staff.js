@@ -18,6 +18,19 @@ export async function grantedRole(db, email, env = process.env) {
 }
 
 /**
+ * Brings users.role in line with ADMIN_EMAILS / STAFF_EMAILS (authoritative) and the staff
+ * list kept in /admin/staff (promotes a student only, never demotes an admin). Runs on every
+ * sign-in, on /api/auth/me and in requireRole, so an env change applies without a new account.
+ */
+export async function syncRole(db, user, env = process.env) {
+  const fromSettings = configuredRole(user.email, env);
+  const role = fromSettings ?? (user.role === 'student' ? await grantedRole(db, user.email, env) : null);
+  if (!role || role === user.role) return user;
+  const { rows } = await db.query('UPDATE users SET role = $2 WHERE id = $1 RETURNING *', [user.id, role]);
+  return rows[0] ?? user;
+}
+
+/**
  * Everyone with Staff or Admin access and where it comes from:
  *   portal   — added in /admin/staff (removable there)
  *   settings — STAFF_EMAILS / ADMIN_EMAILS (change those in .env or on Vercel)

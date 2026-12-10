@@ -98,3 +98,26 @@ test('describeRules: preset rule keys read as Thai sentences', () => {
   assert.match(lines[0], /อย่างน้อย 5 คน/);
   assert.deepEqual(lines.slice(1), ['ห้องกลุ่มต้องมีอย่างน้อย 5 คน', 'ห้ามนำอาหารและเครื่องดื่มเข้า', 'ปิดไฟเมื่อออก']);
 });
+
+test('syncRole promotes an existing account from ADMIN_EMAILS on any later request', async () => {
+  const { syncRole } = await import('../src/services/staff.js');
+  const updates = [];
+  const db = {
+    async query(sql, params) {
+      if (sql.startsWith('UPDATE users')) {
+        updates.push(params);
+        return { rows: [{ id: params[0], email: 'boss@mail.kmutt.ac.th', role: params[1] }] };
+      }
+      return { rowCount: 0, rows: [] }; // not in staff_emails
+    },
+  };
+  const env = { ADMIN_EMAILS: 'boss@mail.kmutt.ac.th' };
+  const user = await syncRole(db, { id: 7, email: 'boss@mail.kmutt.ac.th', role: 'student' }, env);
+  assert.equal(user.role, 'admin');
+  assert.deepEqual(updates, [[7, 'admin']]);
+  const same = await syncRole(db, user, env);
+  assert.equal(updates.length, 1, 'no write when the role already matches');
+  assert.equal(same.role, 'admin');
+  const student = await syncRole(db, { id: 8, email: 'kid@mail.kmutt.ac.th', role: 'student' }, env);
+  assert.equal(student.role, 'student');
+});

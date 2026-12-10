@@ -72,7 +72,12 @@ export function isKmuttEmail(email) {
  * the email is in neither (then the role stored in the database is kept).
  */
 export function configuredRole(email, env = process.env) {
-  const list = (value) => String(value || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  // Tolerates what people paste into the Vercel dashboard: quotes, spaces, `;` or newlines.
+  const list = (value) =>
+    String(value || '')
+      .split(/[,;\s]+/)
+      .map((e) => e.replace(/^["']+|["']+$/g, '').trim().toLowerCase())
+      .filter(Boolean);
   const normalized = String(email || '').trim().toLowerCase();
   if (list(env.ADMIN_EMAILS).includes(normalized)) return 'admin';
   if (list(env.STAFF_EMAILS).includes(normalized)) return 'staff';

@@ -97,14 +97,14 @@ Baseline critique (Nielsen, 2 independent reviews): **26/40**. Snapshot saved in
 | Heuristic | Problem found | What changed | Where |
 |---|---|---|---|
 | 1 Visibility of status | At night every building read "ว่าง 0%" | Closed-hours state on `/`, `/book` and the drawer | `utils/time.js`, `CampusMapHero.jsx`, `VenuePhotoCard.jsx` |
-| 2 Match real world | Admin copy leaked "PRODUCT.md", "(users.role)" | Plain Thai copy | `AdminPages.jsx` |
+| 2 Match real world | Admin copy leaked "PRODUCT.md", "(users.role)" | Plain Thai copy | `StaffWorkspacePages.jsx` |
 | 4 Consistency | Two seats both shown as "S08"; 4–21 filled orange buttons per list | Full seat IDs everywhere; one filled primary per list | `services/demo.js`, `VenuePreviewStrip.jsx`, `BookPage.jsx` |
-| 5 Error prevention | Staff could release seats still inside grace; one tap cost a student −15 | Alerts only past `POLICY` limits; presence-check dialog with the penalty, then undo | `AdminPages.jsx`, `ConfirmDialog.jsx` |
+| 5 Error prevention | Staff could release seats still inside grace; one tap cost a student −15 | Alerts only past `POLICY` limits; presence-check dialog with the penalty, then undo | `StaffWorkspacePages.jsx`, `ConfirmDialog.jsx` |
 | 5 Error prevention | Cancel didn't warn about the late-cancel penalty | Cancel dialog states the −3 rule | `BookingDetailPage.jsx` |
 | 6 Recognition over recall | Seat ID truncated in the footer at the moment of confirming | Summary on its own line + full seat ID in Plex Mono | `BookingDrawer.jsx` |
 | 6 / a11y | Disabled confirm gave no reason; slot and zone buttons had no names | Visible reason + `aria-describedby`; `aria-label` per slot and zone | `BookingDrawer.jsx` |
-| 7 Efficiency | Flat cross-building list of alerts | Grouped by building · floor, stable order, sticky headers | `AdminPages.jsx` |
-| 8 Minimalism | Off-palette indigo heatmap with an uneven column | Orange sequential ramp, equal-width columns | `app.css`, `AdminPages.jsx` |
+| 7 Efficiency | Flat cross-building list of alerts | Grouped by building · floor, stable order, sticky headers | `StaffWorkspacePages.jsx` |
+| 8 Minimalism | Off-palette indigo heatmap with an uneven column | Orange sequential ramp, equal-width columns | `app.css`, `StaffWorkspacePages.jsx` |
 | 10 Help | Penalties presented as live during the pilot | Pilot note on every penalty | `services/demo.js → PILOT_NOTE` |
 | Contrast | Logo "S" 2.9:1; tab count 4.4:1 | Ink "S" on orange; muted count text | `Brand.jsx`, `ui.jsx` |
 | Typography | Plus Jakarta Sans flagged as an overused default | IBM Plex Sans + Sans Thai + Mono (one superfamily) | `index.html`, `app.css` |

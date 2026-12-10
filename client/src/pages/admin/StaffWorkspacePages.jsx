@@ -3,14 +3,14 @@
 // real space list. Releasing a seat here changes only this browser's sample state.
 import { AlertTriangle, BellRing, CheckCheck, Clock, Coffee, Info, Save, ShieldAlert, User } from 'lucide-react'
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
-import { SeatLegend, SeatTile } from '../components/SeatMap.jsx'
-import ConfirmDialog from '../components/ConfirmDialog.jsx'
-import UndoToast from '../components/UndoToast.jsx'
-import { Badge, Button, Callout, Card, DemoTag, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../components/ui.jsx'
-import { usePolling } from '../hooks/usePolling.js'
-import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, PILOT_NOTE, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../services/demo.js'
-import { listSpaces } from '../services/spaces.js'
-import { seatAttributes } from '../utils/seats.js'
+import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
+import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import UndoToast from '../../components/UndoToast.jsx'
+import { Badge, Button, Callout, Card, DemoTag, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
+import { usePolling } from '../../hooks/usePolling.js'
+import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, PILOT_NOTE, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/demo.js'
+import { listSpaces } from '../../services/spaces.js'
+import { seatAttributes } from '../../utils/seats.js'
 
 /* ---------------- Shared sample state: seats released by staff ---------------- */
 

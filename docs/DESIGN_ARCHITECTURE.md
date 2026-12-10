@@ -62,10 +62,10 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 | `/my-bookings` | `client/src/pages/MyBookingsPage.jsx` | `AppLayout.jsx` |
 | `/bookings/:id` | `client/src/pages/BookingDetailPage.jsx` | `AppLayout.jsx` |
 | `/join/:token` (meeting-room invite) | `client/src/pages/JoinGroupPage.jsx` | `AppLayout.jsx` |
-| `/admin` (Live Floor Monitor) | `client/src/pages/AdminPages.jsx` → `FloorMonitorPage` | `components/AdminLayout.jsx` |
-| `/admin/patrol` | `AdminPages.jsx` → `PatrolPage` | `AdminLayout.jsx` |
-| `/admin/policies` | `AdminPages.jsx` → `PoliciesPage` | `AdminLayout.jsx` |
-| `/admin/analytics` | `AdminPages.jsx` → `AnalyticsPage` | `AdminLayout.jsx` |
+| `/admin` (Live Floor Monitor) | `client/src/pages/admin/StaffWorkspacePages.jsx` → `FloorMonitorPage` | `components/AdminLayout.jsx` |
+| `/admin/patrol` | `StaffWorkspacePages.jsx` → `PatrolPage` | `AdminLayout.jsx` |
+| `/admin/policies` | `StaffWorkspacePages.jsx` → `PoliciesPage` | `AdminLayout.jsx` |
+| `/admin/analytics` | `StaffWorkspacePages.jsx` → `AnalyticsPage` | `AdminLayout.jsx` |
 | `/login`, `/onboarding` | `pages/LoginPage.jsx`, `pages/OnboardingPage.jsx` | none (full-screen) |
 | `/spaces/:id`, `/spaces/:id/book` | redirect to `/book?space=:id` (`SpaceRedirect` in `App.jsx`) | — |
 
@@ -111,12 +111,12 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 | Status pills | `components/StatusBadge.jsx` | |
 
 ### Admin controls (`/admin`)
-All four screens are in **`pages/AdminPages.jsx`**. Their data is labelled sample data from **`services/demo.js`**.
+All four screens are in **`pages/admin/StaffWorkspacePages.jsx`**. Their data is labelled sample data from **`services/demo.js`**.
 | Piece | Where |
 |---|---|
 | Policy constants (grace 15 min, Break Pass 45 min, penalties, thresholds, `enforced: false`) | `services/demo.js` → `POLICY`, `PILOT_NOTE` |
 | Sample floor and alert queue | `demo.js` → `sampleFloor()`, `alertsFrom()`, `ALERT_TEXT`, `ALERT_PENALTY` |
-| Release flow (confirm → 5 s undo) | `AdminPages.jsx` → `useRelease()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx` |
+| Release flow (confirm → 5 s undo) | `StaffWorkspacePages.jsx` → `useRelease()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx` |
 | Live Floor Monitor | `FloorMonitorPage` (counter strip, `SeatTile` grid, alert queue `AlertItem`) |
 | Patrol | `PatrolPage` (grouped by building · floor, sticky headers) |
 | Policies form + audit log | `PoliciesPage` (`FIELDS` array, `SAMPLE_AUDIT`) |

@@ -13,7 +13,7 @@ function safeNext(value) {
 }
 
 const POINTS = [
-  { icon: Map, title: 'ดูความหนาแน่นแบบเรีบลไทม์', body: 'เตรียมพร้อมก่อนออกเดินทาง' },
+  { icon: Map, title: 'ดูความหนาแน่นแบบเรียลไทม์', body: 'เตรียมพร้อมก่อนออกเดินทาง' },
   { icon: CalendarCheck, title: 'เลือกที่นั่งตามที่ต้องการ', body: 'ปลั๊กไฟ WIFI หรือห้องประชุม' },
   { icon: QrCode, title: 'เช็กอินด้วย QR CODE', body: 'ชวนเพื่อนจองห้องประชุมได้ในไม่กี่วินาที' },
 ]
@@ -91,7 +91,7 @@ export default function LoginPage() {
         <div className="relative space-y-8">
           <div className="space-y-3">
             <p className="text-sm font-semibold text-[#FDBA74]">พื้นที่อ่านหนังสือ KMUTT บางมด</p>
-            <h1 className="max-w-md text-[44px] leading-[56px] font-bold tracking-[-0.01em]">หาที่นั่งที่ใช่ ในเวลาไม่ถึง 30 วินาที</h1>
+            <h1 className="max-w-md text-[44px] leading-[56px] font-bold tracking-[-0.01em]">หาที่นั่งที่ใช่ แล้วกดจองเลย</h1>
           </div>
           <ul className="max-w-md space-y-4">
             {POINTS.map((p) => (
@@ -118,7 +118,7 @@ export default function LoginPage() {
           </div>
           <div className="space-y-2">
             <h1 className="text-h1 font-bold tracking-[-0.01em]">เข้าสู่ระบบ</h1>
-            <p className="text-ink-muted">ใช้อีเมลมหาวิทยาลัยเพื่อดูความหนาแน่นและจองที่นั่ง</p>
+            <p className="text-ink-muted">ใช้อีเมลมหาวิทยาลัยเพื่อดูความหนาแน่นผู้ใช้งานและจองที่นั่ง</p>
           </div>
 
           <form onSubmit={submitLogin} className="space-y-5" noValidate>

@@ -409,7 +409,7 @@ def components_sheet():
     toast = f'<div class="toast">{icon("check",20)}<span class="flex1 sm strong">ปล่อยที่นั่ง LIB-F2-A12 แล้ว</span><span class="undo">เลิกทำ <span class="op">(4)</span></span></div>'
     skeleton = '<div class="card venue"><div class="sk" style="height:180px;border-radius:0"></div><div class="venue-body"><div class="sk" style="height:22px;width:66%"></div><div class="sk" style="height:14px;width:50%"></div><div class="sk" style="height:44px"></div></div></div>'
     sec = lambda t, c, cls='row wrap gap24 end-items': f'<section class="cs"><h3 class="cs-t">{t}</h3><div class="{cls}">{c}</div></section>'
-    return f'''<main class="page sheet"><div><h1 class="h1">Components & states</h1><p class="muted">ทุกชิ้นตรงกับไฟล์ใน client/src/components — ดู DESIGN_ARCHITECTURE.md</p></div>
+    return f'''<main class="page sheet"><div><h1 class="h1">Components & states</h1><p class="muted">ทุกชิ้นตรงกับไฟล์ใน client/src/components — ดู docs/DESIGN_ARCHITECTURE.md</p></div>
       {sec("Buttons · buttonClass.js", buttons)}{sec("Crowd indicators · CrowdBadge.jsx (ว่าง &lt;50% · ปานกลาง 50–79% · หนาแน่น ≥80% · ปิดอยู่)", crowd)}{sec("Legend", legend())}
       {sec("Seat states · SeatMap.jsx", seats)}{sec("Chips & segmented · ui.jsx", chips)}{sec("Booking status · StatusBadge.jsx", statuses)}
       {sec("Stepper · Stepper.jsx (step 1 / 2 / 3)", steppers, "stack16 w420")}{sec("Empty states · ui.jsx EmptyState", empty, "grid g3")}
@@ -579,7 +579,7 @@ def board():
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>{CSS}</style></head>
 <body><h1 class="board-title">Seatsense (seat.kmutt) — UX/UI screens</h1>
-<p class="board-sub">Static, high-fidelity mirror of the React app in client/src (light theme, sample data, 2026-12-06). Every frame is a &lt;section data-name&gt; sized to its device width — import with the html.to.design plugin (Import → Code/File). Tokens: figma-handoff/figma-tokens.json. Guide: figma-handoff/UX_UI_PRESENTATION_GUIDE.md.</p>
+<p class="board-sub">Static, high-fidelity mirror of the React app in client/src (light theme, sample data, 2026-12-06). Every frame is a &lt;section data-name&gt; sized to its device width — import with the html.to.design plugin (Import → Code/File). Tokens: docs/figma-handoff/figma-tokens.json. Guide: docs/figma-handoff/UX_UI_PRESENTATION_GUIDE.md.</p>
 {body}</body></html>'''
 
 open(OUT, 'w', encoding='utf-8').write(board())

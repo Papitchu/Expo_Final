@@ -6,9 +6,9 @@ Use this file to present the design, import it into Figma, and carry Figma edits
 |---|---|
 | `figma-tokens.json` | Design tokens for the **Tokens Studio** plugin: sets `core` / `light` / `dark`, two themes |
 | `figma-screens-artboard.html` | 18 high-fidelity frames (desktop 1440, mobile 390), plus a components & states sheet, for **html.to.design** |
-| `generate_artboard.py` | Regenerates the artboard: `python3 figma-handoff/generate_artboard.py figma-handoff/figma-screens-artboard.html` |
+| `generate_artboard.py` | Regenerates the artboard: `python3 docs/figma-handoff/generate_artboard.py docs/figma-handoff/figma-screens-artboard.html` |
 | `../DESIGN_ARCHITECTURE.md` | Where every visual piece lives in `client/src` |
-| `../DESIGN.md` / `../PRODUCT.md` | Design rules and product decisions |
+| `../../DESIGN.md` / `../../PRODUCT.md` | Design rules and product decisions |
 
 > The artboard mirrors the app as of 2026-12-06, in the light theme with sample data. The React code in `client/src` is the source of truth; the artboard is a snapshot of it.
 
@@ -161,15 +161,15 @@ Deliberately left for later: a calmer Active Pass (no countdown ring hours befor
 
 ### 7.1 Tokens (Tokens Studio for Figma)
 1. In Figma: **Plugins → Tokens Studio for Figma** (install it from Community if needed).
-2. **Settings → Add new sync → Local document**, then **Tools → Load from file** and pick `figma-handoff/figma-tokens.json`. (You can also paste the file into the JSON tab.)
+2. **Settings → Add new sync → Local document**, then **Tools → Load from file** and pick `docs/figma-handoff/figma-tokens.json`. (You can also paste the file into the JSON tab.)
 3. Three token sets appear: `core` (primitives, type, spacing, radii, occupancy thresholds, policy numbers), `light` and `dark`. The **Themes** menu lists **Light** and **Dark**.
 4. Choose the **Light** theme → **Styles & Variables → Create styles** (colour, text and effect styles) or **Export to Figma → Variables**. Repeat with **Dark** to get the dark mode.
 5. Install the fonts locally first: **IBM Plex Sans**, **IBM Plex Sans Thai** and **IBM Plex Mono** (all free on Google Fonts). Otherwise text styles fall back to a substitute.
 
 ### 7.2 Screens (html.to.design)
-1. Open the artboard in a browser to check it: open `figma-handoff/figma-screens-artboard.html` directly. It needs internet access for Google Fonts.
+1. Open the artboard in a browser to check it: open `docs/figma-handoff/figma-screens-artboard.html` directly. It needs internet access for Google Fonts.
 2. In Figma: **Plugins → html.to.design**. Two ways to import:
-   - **From a URL:** the plugin fetches from the internet, so the page must be public. Deploy it, e.g. drop `figma-handoff/` on Vercel or Netlify, or open it from GitHub Pages. Then paste the URL. Use a **viewport width ≥ 3300 px** so the desktop and mobile frames in each row sit side by side, or import at 1440 for one column.
+   - **From a URL:** the plugin fetches from the internet, so the page must be public. Deploy it, e.g. drop `docs/figma-handoff/` on Vercel or Netlify, or open it from GitHub Pages. Then paste the URL. Use a **viewport width ≥ 3300 px** so the desktop and mobile frames in each row sit side by side, or import at 1440 for one column.
    - **From the browser:** use the **html.to.design browser extension** on the locally opened file to capture the page, then import the capture in the plugin.
 3. Each screen is a `<section data-name="Desktop / Landing — open">` sized to its device width (1440 or 390). After import, select each section and **Frame selection** (⌥⌘G) if the plugin did not create frames, then rename it from the label above it.
 4. Link imported colours to the token styles. html.to.design imports raw hex values. Use **Selection colors** to swap them for the Tokens Studio styles: `#C2410C` → `color.primary`, `#F37021` → `brand.kmutt-orange`, stone hexes → the matching `color.*` neutrals.

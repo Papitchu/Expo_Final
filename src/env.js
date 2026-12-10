@@ -11,7 +11,7 @@ export function requireEnv(name) {
   if (!process.env[name]) {
     throw new Error(
       `${name} is not set. Copy .env.example to .env in the project root and fill it in ` +
-      '(on Vercel: Project Settings → Environment Variables). See SETUP.md.',
+      '(on Vercel: Project Settings → Environment Variables). See docs/SETUP.md.',
     );
   }
   return process.env[name];

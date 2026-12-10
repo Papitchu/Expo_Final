@@ -1,8 +1,8 @@
 # Seatsense — where the web design lives in React
 
 A map from every visual piece of the app to the file that draws it. Read this when you want to change how something looks.
-- [DESIGN.md](DESIGN.md) says what the design should be.
-- [PRODUCT.md](PRODUCT.md) says why.
+- [DESIGN.md](../DESIGN.md) says what the design should be.
+- [PRODUCT.md](../PRODUCT.md) says why.
 - This file says where the code is.
 
 Stack: React 19 + Vite 8 + React Router 7 + Tailwind CSS v4 (CSS-first config, no `tailwind.config.js`), lucide-react icons, qrcode.react. All frontend code is in `client/`. Vite runs from `client/` and builds into the root `public/`.
@@ -45,7 +45,7 @@ The code is the source of truth: **`client/src/utils/density.js` → `crowdLevel
 | moderate | `50 – 79%` | ปานกลาง | half-filled circle |
 | high | `≥ 80%` | หนาแน่น (100% = เต็ม) | diamond |
 
-> To move the thresholds (e.g. to 40% / 75%), change the two numbers in `crowdLevel()` and the legend text in `CrowdBadge.jsx` → `CrowdLegend`. Then update DESIGN.md §2.3 and `figma-handoff/figma-tokens.json` → `occupancy`. Nothing else hard-codes them.
+> To move the thresholds (e.g. to 40% / 75%), change the two numbers in `crowdLevel()` and the legend text in `CrowdBadge.jsx` → `CrowdLegend`. Then update DESIGN.md §2.3 and `docs/figma-handoff/figma-tokens.json` → `occupancy`. Nothing else hard-codes them.
 
 Glyph shapes are drawn as SVG strings in `client/src/utils/crowdGlyph.js`, so the same markup works in React and inside Google Maps markers.
 

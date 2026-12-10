@@ -2,7 +2,7 @@
 
 เว็บสำหรับค้นหาและจองที่นั่งในห้องสมุด พื้นที่ Co-working และห้องประชุมภายในมหาวิทยาลัย
 หน้าเว็บเขียนด้วย **React + Vite** ฝั่งเซิร์ฟเวอร์ใช้ **Node.js + Express** และเก็บข้อมูลใน **PostgreSQL**
-ขั้นตอนติดตั้งแบบละเอียดและการนำขึ้น Vercel อยู่ใน [SETUP.md](SETUP.md)
+ขั้นตอนติดตั้งแบบละเอียดและการนำขึ้น Vercel อยู่ใน [docs/SETUP.md](docs/SETUP.md)
 
 ## เริ่มใช้งานแบบเร็ว
 
@@ -41,23 +41,27 @@ npm test                      # ทดสอบกฎการจอง (ไม�
 
 ```text
 client/                 หน้าเว็บ React (Vite) — build ออกไปที่ public/ ของโฟลเดอร์หลัก
-  src/pages/            หน้าต่าง ๆ: Login, Onboarding, Home, SpaceDetail, Booking, MyBookings, BookingDetail, JoinGroup
-  src/components/       BuildingBlock, SpaceCard, DensityBadge, CategoryFilter, NearestAlert, SlotPicker, QRInvite, ...
-  src/context/          AuthContext (สถานะล็อกอิน)
-  src/services/         เรียก API (auth, spaces, bookings)
-  src/hooks/ utils/     usePolling, useGeolocation, density, distance, format
-  src/styles/           CSS แยกตามส่วน
+  src/pages/            หน้าผู้ใช้: Login, Onboarding, Home, Book, MyBookings, BookingDetail, JoinGroup
+  src/pages/admin/      หน้า staff/admin: ManageSpaces, ManageStaff, ScanCheckin, StaffWorkspacePages
+  src/components/       ส่วนประกอบ UI (ui.jsx, SeatMap, BookingDrawer, QRInvite, ...) + admin/
+  src/context/          AuthContext (สถานะล็อกอิน) และ store การจอง
+  src/services/         เรียก API (auth, spaces, bookings, admin) + ข้อมูลตัวอย่าง (demo.js)
+  src/hooks/ src/utils/ usePolling, useGeolocation, useTheme, density, distance, format, ...
+  src/styles/app.css    design tokens และ CSS ส่วนกลาง (Tailwind v4)
+shared/                 ค่าตั้งต้นสิ่งอำนวยความสะดวก/กฎ ที่ใช้ร่วมกันระหว่างหน้าเว็บกับ API
 src/                    เซิร์ฟเวอร์ Express (ไม่ถูกเสิร์ฟให้เบราว์เซอร์)
   index.js              แอป Express + เซิร์ฟเวอร์ในเครื่อง (npm start)
-  routes/               auth.js, spaces.js, bookings.js
-  services/             rules.js (กฎการจอง), data.js (คำสั่ง SQL)
+  routes/               auth.js, spaces.js, bookings.js, admin.js, images.js
+  services/             rules.js (กฎการจอง), data.js (คำสั่ง SQL), images.js, staff.js
   env.js                โหลด .env และตรวจค่าที่จำเป็น
-  db.js session.js dates.js http.js
+  db.js migrate.js session.js dates.js http.js
 scripts/                schema.sql, seed-data.js, setup-db.js, local-db.js
-tests/                  rules.test.js (npm test)
+tests/                  unit tests (npm test)
+docs/                   SETUP.md, DESIGN_ARCHITECTURE.md, figma-handoff/
 public/                 ผลลัพธ์จาก npm run build (ไม่ commit)
 api/index.js            จุดเริ่มบน Vercel: ส่ง /api/* ไปที่แอป Express
 vercel.json             ส่ง /api/* ไปที่ api/index.js และเส้นทางอื่นเปิดแอป React
+DESIGN.md PRODUCT.md    ระบบดีไซน์และการตัดสินใจด้านผลิตภัณฑ์ (อยู่ที่ root เพราะเครื่องมือดีไซน์อ่านจากที่นี่)
 ```
 
 ## API
@@ -86,7 +90,7 @@ vercel.json             ส่ง /api/* ไปที่ api/index.js และ�
 | POST | `/api/admin/spaces/:id/zones`, `/api/admin/spaces/:id/seats` | เพิ่มโซน / ที่นั่ง (admin) |
 | PUT / DELETE | `/api/admin/{buildings\|spaces\|zones}/:id/image` | อัปโหลด เปลี่ยน ลบรูป (admin, body = ไฟล์รูป) |
 
-วิธีตั้งค่าสิทธิ์ admin การเก็บรูป และขั้นตอนเพิ่มรูปอ้างอิง: ดู [SETUP.md](SETUP.md#admin-portal-reference-photos-and-qr-check-in)
+วิธีตั้งค่าสิทธิ์ admin การเก็บรูป และขั้นตอนเพิ่มรูปอ้างอิง: ดู [docs/SETUP.md](docs/SETUP.md#admin-portal-reference-photos-and-qr-check-in)
 
 ## ถ้าต้องการออกแบบ UX/UI และพัฒนาต่อเอง
 

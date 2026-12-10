@@ -1,7 +1,7 @@
 import { ArrowRight, Clock, LocateFixed, MapPin, Moon, Navigation, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useGoogleMaps } from '../hooks/useGoogleMaps.js'
+import { useGoogleMaps, watchMapRenders } from '../hooks/useGoogleMaps.js'
 import { buildingCode } from '../utils/buildingCode.js'
 import { crowdLevel } from '../utils/density.js'
 import { formatDistance } from '../utils/distance.js'
@@ -73,6 +73,7 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onPeek, onFail }
 
   useEffect(() => {
     let alive = true
+    let stopWatch = () => {}
     ;(async () => {
       try {
         const { Map: GMap } = await maps.importLibrary('maps')
@@ -85,13 +86,16 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onPeek, onFail }
           colorScheme: document.documentElement.dataset.theme === 'light' ? 'LIGHT' : 'DARK',
           streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false,
         })
+        stopWatch = watchMapRenders(maps, mapRef.current, () => alive && onFail())
         setReady(true)
-      } catch {
+      } catch (err) {
+        console.warn('Google map failed; using the plan:', err)
         onFail()
       }
     })()
     return () => {
       alive = false
+      stopWatch()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maps])

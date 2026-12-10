@@ -1,6 +1,6 @@
 import { Crosshair, MapPin } from 'lucide-react'
 import { Component, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useGoogleMaps } from '../../hooks/useGoogleMaps.js'
+import { useGoogleMaps, watchMapRenders } from '../../hooks/useGoogleMaps.js'
 import { CAMPUS_CENTER, fromPlan, parseLatLng, roundCoord, toPlan } from '../../utils/geo.js'
 import { devEvent } from '../../utils/devMonitor.js'
 import SchematicPlan from '../SchematicPlan.jsx'
@@ -47,6 +47,7 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
 
   useEffect(() => {
     let alive = true
+    let stopWatch = () => {}
     ;(async () => {
       try {
         const { Map: GMap } = await maps.importLibrary('maps')
@@ -68,13 +69,16 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
         })
         mapRef.current = map
         markerRef.current = marker
+        stopWatch = watchMapRenders(maps, map, () => alive && onFail())
         setReady(true)
-      } catch {
+      } catch (err) {
+        console.warn('Google map failed (init); using the plan:', err)
         onFail()
       }
     })()
     return () => {
       alive = false
+      stopWatch()
       try {
         if (markerRef.current) markerRef.current.map = null
       } catch {
@@ -100,7 +104,8 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
       marker.position = shown
       marker.map = map
       if (!map.getBounds()?.contains(shown)) map.panTo(shown)
-    } catch {
+    } catch (err) {
+      console.warn('Google map failed (pin); using the plan:', err)
       onFail()
     }
   }, [ready, shown?.lat, shown?.lng, Boolean(point)]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,7 +118,8 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
       markers = references.map(
         (r) => new maps.marker.AdvancedMarkerElement({ map, position: { lat: r.lat, lng: r.lng }, content: refElement(r.name), zIndex: 0 }),
       )
-    } catch {
+    } catch (err) {
+      console.warn('Google map failed (references); using the plan:', err)
       onFail()
     }
     return () => {
@@ -142,6 +148,7 @@ class MapErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
+    console.warn('Google map crashed; using the plan:', error)
     devEvent('map', `Google map crashed, using the plan: ${error?.message ?? error}`, { error: String(error) })
     this.props.onError?.()
   }

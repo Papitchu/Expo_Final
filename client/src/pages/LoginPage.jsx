@@ -13,9 +13,9 @@ function safeNext(value) {
 }
 
 const POINTS = [
-  { icon: Map, title: 'ดูความหนาแน่นสด', body: 'รู้ว่าอาคารไหนยังว่างก่อนออกเดิน' },
-  { icon: CalendarCheck, title: 'เลือกที่นั่งตามที่ต้องการ', body: 'ปลั๊กไฟ ริมหน้าต่าง หรือโต๊ะกลุ่ม' },
-  { icon: QrCode, title: 'เช็กอินด้วย QR', body: 'ชวนเพื่อนจองห้องประชุมได้ในไม่กี่วินาที' },
+  { icon: Map, title: 'ดูความหนาแน่นแบบเรีบลไทม์', body: 'เตรียมพร้อมก่อนออกเดินทาง' },
+  { icon: CalendarCheck, title: 'เลือกที่นั่งตามที่ต้องการ', body: 'ปลั๊กไฟ WIFI หรือห้องประชุม' },
+  { icon: QrCode, title: 'เช็กอินด้วย QR CODE', body: 'ชวนเพื่อนจองห้องประชุมได้ในไม่กี่วินาที' },
 ]
 
 function PreviewCard() {

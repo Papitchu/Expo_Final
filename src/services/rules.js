@@ -1,6 +1,7 @@
 // Booking rules per space category. Pure functions: callers load the data.
 import { HttpError } from '../http.js';
 import { resolveRule, ruleVars } from '../../shared/spaceOptions.js';
+import { hoursOn, overrideLabel, rangeLabel, slotsFor } from '../../shared/hours.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
 
 /** Human-readable rule summary shown on the space detail page. */
@@ -22,6 +23,17 @@ export function validateDateAndSlot(date, slot, now = new Date()) {
     throw new HttpError(400, `จองล่วงหน้าได้ไม่เกิน ${BOOKING_WINDOW_DAYS} วัน`);
   }
   if (slotEnd(date, slot) <= now) throw new HttpError(400, 'ช่วงเวลานี้ผ่านไปแล้ว');
+}
+
+/** The slot must fall inside the building's opening hours on that date (shared/hours.js). */
+export function validateOpeningHours(space, date, slot) {
+  const day = hoursOn(space.hours, date);
+  if (slotsFor(day).includes(slot)) return;
+  if (!day.open) {
+    const why = day.note ? ` (${day.note})` : day.status === 'maintenance' ? ` (${overrideLabel('maintenance')})` : '';
+    throw new HttpError(409, `${space.building} ปิดในวันที่เลือก${why}`);
+  }
+  throw new HttpError(409, `นอกเวลาเปิดของ${space.building} (${rangeLabel(day)} น.)`);
 }
 
 /**

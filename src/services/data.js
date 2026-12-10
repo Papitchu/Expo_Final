@@ -1,5 +1,6 @@
 // SQL for spaces and bookings. Every function takes `db`: the pool or a transaction client.
-import { SLOTS, currentSlot, slotEnd, todayBangkok } from '../dates.js';
+import { addDays, currentSlot, slotEnd, todayBangkok } from '../dates.js';
+import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/hours.js';
 import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
 
@@ -20,6 +21,55 @@ export async function sweepStatuses(db) {
      WHERE status IN ('confirmed', 'checked_in')
        AND ((booking_date + slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok') < now()`,
   );
+}
+
+// ---------- opening hours ----------
+
+/**
+ * Opening hours per building: Map buildingId → { weekly, overrides, maintenance } (the shape
+ * shared/hours.js reads). Date exceptions are limited to `from`…`to` (inclusive).
+ */
+export async function loadSchedules(db, { buildingId = null, from, to } = {}) {
+  const today = todayBangkok();
+  const range = [from ?? addDays(today, -1), to ?? addDays(today, 62)];
+  const one = buildingId ? 'AND building_id = $1' : '';
+  const ids = buildingId ? [buildingId] : [];
+  const buildings = await db.query(`SELECT id, maintenance_note FROM buildings WHERE TRUE ${buildingId ? 'AND id = $1' : ''}`, ids);
+  const weekly = await db.query(
+    `SELECT building_id, weekday, mode, open_time AS open, close_time AS close FROM building_hours WHERE TRUE ${one}`, ids,
+  );
+  const overrides = await db.query(
+    `SELECT building_id, to_char(on_date, 'YYYY-MM-DD') AS date, status, open_time AS open, close_time AS close, note
+     FROM building_hour_overrides
+     WHERE on_date BETWEEN $${ids.length + 1}::date AND $${ids.length + 2}::date ${one}
+     ORDER BY on_date`,
+    [...ids, ...range],
+  );
+  const map = new Map();
+  for (const b of buildings.rows) {
+    map.set(b.id, {
+      weekly: normalizeWeek(weekly.rows.filter((r) => r.building_id === b.id)),
+      overrides: overrides.rows.filter((r) => r.building_id === b.id).map(({ building_id, ...o }) => o),
+      maintenance: b.maintenance_note || null,
+    });
+  }
+  return map;
+}
+
+/**
+ * Active bookings in a building that `schedule` would leave outside opening hours, between
+ * `from` and `to`. Used to warn an admin (and optionally cancel them) before hours change.
+ */
+export async function affectedBookings(db, buildingId, schedule, { from, to }) {
+  const { rows } = await db.query(
+    `SELECT b.id, to_char(b.booking_date, 'YYYY-MM-DD') AS date, b.slot, b.status, sp.name AS "spaceName",
+            (SELECT COUNT(*)::int FROM booking_participants p WHERE p.booking_id = b.id) AS people
+     FROM bookings b JOIN spaces sp ON sp.id = b.space_id
+     WHERE sp.building_id = $1 AND b.booking_date BETWEEN $2::date AND $3::date AND b.status = ANY($4::text[])
+     ORDER BY b.booking_date, b.slot`,
+    [buildingId, from, to, BLOCKING],
+  );
+  return rows.filter((r) => !slotsFor(hoursOn(schedule, r.date)).includes(r.slot));
 }
 
 // ---------- spaces ----------
@@ -53,7 +103,7 @@ const SPACE_SQL = `
   ) active ON active.space_id = sp.id
   WHERE sp.archived_at IS NULL`;
 
-function toSpace(row) {
+function toSpace(row, schedules) {
   const space = {
     id: row.id,
     name: row.name,
@@ -79,6 +129,8 @@ function toSpace(row) {
     amenities: row.amenities,
     rules: row.rules,
     activeCount: row.active_count,
+    // The building's opening hours (shared/hours.js decides what they mean on a date).
+    hours: schedules.get(row.building_id) ?? defaultSchedule(),
   };
   // Live density: people in active bookings for the current slot / capacity.
   space.density = Math.min(space.activeCount / space.capacity, 1);
@@ -92,14 +144,17 @@ function liveParams(now = new Date()) {
 
 export async function listSpaces(db) {
   const { rows } = await db.query(`${SPACE_SQL} ORDER BY sp.id`, liveParams());
-  return rows.map(toSpace);
+  const schedules = await loadSchedules(db);
+  return rows.map((row) => toSpace(row, schedules));
 }
 
 /** One space; pass `{ lock: true }` inside a transaction to serialize bookings for it. */
 export async function findSpace(db, id, { lock = false } = {}) {
   if (lock) await db.query('SELECT 1 FROM spaces WHERE id = $1 FOR UPDATE', [id]);
   const { rows } = await db.query(`${SPACE_SQL} AND sp.id = $3`, [...liveParams(), id]);
-  return rows[0] ? toSpace(rows[0]) : null;
+  if (!rows[0]) return null;
+  const schedules = rows[0].building_id ? await loadSchedules(db, { buildingId: rows[0].building_id }) : new Map();
+  return toSpace(rows[0], schedules);
 }
 
 /** Active bookings in one space/slot: [{ id, seatLabel }]. */
@@ -113,15 +168,19 @@ export async function takenInSlot(db, spaceId, date, slot) {
   return rows;
 }
 
-/** Per-slot availability for a space on a date. */
+/**
+ * The building's hours on a date and per-slot availability inside them:
+ * { day, slots }. A closed day has no slots; `day.note` says why (holiday, maintenance…).
+ */
 export async function slotAvailability(db, space, date, now = new Date()) {
+  const day = hoursOn(space.hours, date);
   const { rows } = await db.query(
     `SELECT b.slot, st.label AS "seatLabel"
      FROM bookings b LEFT JOIN seats st ON st.id = b.seat_id
      WHERE b.space_id = $1 AND b.booking_date = $2::date AND b.status = ANY($3::text[])`,
     [space.id, date, BLOCKING],
   );
-  return SLOTS.map((slot) => {
+  const slots = slotsFor(day).map((slot) => {
     const taken = rows.filter((r) => r.slot === slot);
     const past = slotEnd(date, slot) <= now;
     if (space.category === 'library') {
@@ -131,6 +190,7 @@ export async function slotAvailability(db, space, date, now = new Date()) {
     if (space.category === 'coworking') return { slot, past, remaining: space.capacity - taken.length };
     return { slot, past, remaining: taken.length ? 0 : 1 };
   });
+  return { day, slots };
 }
 
 // ---------- bookings ----------

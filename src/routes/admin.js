@@ -5,9 +5,10 @@
 import { randomBytes } from 'node:crypto';
 import express, { Router } from 'express';
 import { query, transaction } from '../db.js';
-import { CHECKIN_EARLY_MINUTES, slotEnd, slotStart } from '../dates.js';
+import { CHECKIN_EARLY_MINUTES, addDays, isValidDate, slotEnd, slotStart, todayBangkok } from '../dates.js';
+import { WEEKDAYS, validateDay, validateOverride } from '../../shared/hours.js';
 import { HttpError, wrap } from '../http.js';
-import { findBookingByCheckinCode } from '../services/data.js';
+import { affectedBookings, findBookingByCheckinCode, loadSchedules } from '../services/data.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, deleteImage, imageUrl, saveImage } from '../services/images.js';
 import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
 import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
@@ -130,6 +131,7 @@ adminRouter.delete('/staff/:email', adminOnly, wrap(async (req, res) => {
 // ---------- catalog (admin) ----------
 
 adminRouter.get('/catalog', adminOnly, wrap(async (req, res) => {
+  const schedules = await loadSchedules(db, calendarRange());
   const [buildings, spaces, zones, seats] = await Promise.all([
     query(`SELECT b.*, (SELECT COUNT(*)::int FROM spaces s WHERE s.building_id = b.id AND s.archived_at IS NULL) AS space_count
            FROM buildings b ORDER BY b.name`),
@@ -140,7 +142,7 @@ adminRouter.get('/catalog', adminOnly, wrap(async (req, res) => {
   res.json({
     buildings: buildings.rows.map((b) => ({
       id: b.id, name: b.name, description: b.description, lat: b.lat, lng: b.lng,
-      imageUrl: imageUrl(b.image_id), spaceCount: b.space_count,
+      imageUrl: imageUrl(b.image_id), spaceCount: b.space_count, hours: schedules.get(b.id),
     })),
     spaces: spaces.rows.map((s) => ({
       id: s.id, name: s.name, category: s.category, buildingId: s.building_id, building: s.building,
@@ -200,6 +202,190 @@ adminRouter.delete('/buildings/:id', adminOnly, wrap(async (req, res) => {
     await deleteImage(client, current.image_id);
   });
   res.json({ ok: true });
+}));
+
+// ---------- opening hours (admin) ----------
+// Weekly schedule, date exceptions and the maintenance switch. Every change first works out
+// which active bookings it would leave outside opening hours: the admin must acknowledge
+// them (409 until `acknowledgeConflicts: true`) and may cancel them in the same request.
+
+/** Date exceptions the admin calendar shows: last month to a year ahead. */
+function calendarRange() {
+  const today = todayBangkok();
+  return { from: addDays(today, -31), to: addDays(today, 366) };
+}
+
+/** Bookings only exist up to the booking window, but look a little further to be safe. */
+function bookingRange() {
+  const today = todayBangkok();
+  return { from: today, to: addDays(today, 31) };
+}
+
+function weeklyInput(value) {
+  if (!Array.isArray(value) || value.length !== 7) throw new HttpError(400, 'ต้องระบุเวลาครบทั้ง 7 วัน');
+  return WEEKDAYS.map(({ key, label }) => {
+    const d = value.find((x) => Number(x?.weekday) === key) ?? {};
+    const day = d.mode === 'open'
+      ? { weekday: key, mode: 'open', open: d.open, close: d.close }
+      : { weekday: key, mode: d.mode, open: null, close: null };
+    const error = validateDay(day);
+    if (error) throw new HttpError(400, `วัน${label}: ${error}`);
+    return day;
+  });
+}
+
+function dateParam(value) {
+  if (!isValidDate(value)) throw new HttpError(400, 'วันที่ไม่ถูกต้อง');
+  if (value < todayBangkok()) throw new HttpError(400, 'แก้ไขวันที่ผ่านมาแล้วไม่ได้');
+  return value;
+}
+
+function overrideInput(body, date) {
+  const closed = body?.status === 'closed';
+  const o = {
+    date,
+    status: body?.status,
+    open: closed ? null : body?.open,
+    close: closed ? null : body?.close,
+    note: text(body?.note, 'เหตุผล', { max: 120, required: false }),
+  };
+  const error = validateOverride(o);
+  if (error) throw new HttpError(400, error);
+  return o;
+}
+
+/** The building's schedule after `change` ({ weekly } | { override } | { removeDate } | { maintenance }). */
+function applyChange(current, change) {
+  const next = { ...current, overrides: [...current.overrides] };
+  if (change.weekly) next.weekly = change.weekly;
+  if (change.override) next.overrides = [...next.overrides.filter((o) => o.date !== change.override.date), change.override];
+  if (change.removeDate) next.overrides = next.overrides.filter((o) => o.date !== change.removeDate);
+  if (has(change, 'maintenance')) next.maintenance = change.maintenance;
+  return next;
+}
+
+async function scheduleOf(client, buildingId) {
+  await client.query('SELECT 1 FROM buildings WHERE id = $1 FOR UPDATE', [buildingId]);
+  const schedule = (await loadSchedules(client, { buildingId, ...bookingRange() })).get(buildingId);
+  if (!schedule) throw new HttpError(404, 'ไม่พบอาคาร');
+  return schedule;
+}
+
+/** Stops (409) until the admin has seen the stranded bookings; optionally cancels them. */
+async function guardBookings(client, buildingId, next, body) {
+  const affected = await affectedBookings(client, buildingId, next, bookingRange());
+  if (affected.length && body?.acknowledgeConflicts !== true) {
+    throw new HttpError(409, `มีการจอง ${affected.length} รายการที่จะอยู่นอกเวลาเปิด ตรวจสอบรายการแล้วยืนยันอีกครั้ง`);
+  }
+  if (affected.length && body?.cancelAffected === true) {
+    await client.query(
+      `UPDATE bookings SET status = 'cancelled', invite_token = NULL, updated_at = now() WHERE id = ANY($1::text[])`,
+      [affected.map((a) => a.id)],
+    );
+  }
+  return { affected: affected.length, cancelled: body?.cancelAffected === true ? affected.length : 0 };
+}
+
+/** Preview: which active bookings a change would strand, without saving anything. */
+adminRouter.post('/buildings/:id/hours/impact', adminOnly, wrap(async (req, res) => {
+  const b = req.body ?? {};
+  const change = {};
+  if (has(b, 'weekly')) change.weekly = weeklyInput(b.weekly);
+  if (has(b, 'override')) change.override = overrideInput(b.override, dateParam(b.override?.date));
+  if (has(b, 'removeDate')) change.removeDate = dateParam(b.removeDate);
+  if (has(b, 'maintenance')) change.maintenance = b.maintenance ? text(b.maintenance, 'เหตุผล', { max: 120 }) : null;
+  const affected = await transaction(async (client) => {
+    const current = await scheduleOf(client, req.params.id);
+    return affectedBookings(client, req.params.id, applyChange(current, change), bookingRange());
+  });
+  res.json({ affected: affected.slice(0, 50), total: affected.length });
+}));
+
+/** Active bookings per date (for the calendar's "has bookings" marks). */
+adminRouter.get('/buildings/:id/booking-load', adminOnly, wrap(async (req, res) => {
+  const { from, to } = calendarRange();
+  const { rows } = await query(
+    `SELECT to_char(b.booking_date, 'YYYY-MM-DD') AS date, COUNT(*)::int AS bookings
+     FROM bookings b JOIN spaces sp ON sp.id = b.space_id
+     WHERE sp.building_id = $1 AND b.booking_date BETWEEN $2::date AND $3::date
+       AND b.status IN ('pending_group', 'confirmed', 'checked_in')
+     GROUP BY b.booking_date ORDER BY b.booking_date`,
+    [req.params.id, from, to],
+  );
+  res.json({ load: rows });
+}));
+
+adminRouter.put('/buildings/:id/hours', adminOnly, wrap(async (req, res) => {
+  const weekly = weeklyInput(req.body?.weekly);
+  const result = await transaction(async (client) => {
+    const current = await scheduleOf(client, req.params.id);
+    const outcome = await guardBookings(client, req.params.id, applyChange(current, { weekly }), req.body);
+    await client.query('DELETE FROM building_hours WHERE building_id = $1', [req.params.id]);
+    for (const d of weekly) {
+      await client.query(
+        'INSERT INTO building_hours (building_id, weekday, mode, open_time, close_time) VALUES ($1, $2, $3, $4, $5)',
+        [req.params.id, d.weekday, d.mode, d.open, d.close],
+      );
+    }
+    return outcome;
+  });
+  res.json({ ok: true, ...result });
+}));
+
+adminRouter.put('/buildings/:id/overrides/:date', adminOnly, wrap(async (req, res) => {
+  const override = overrideInput(req.body, dateParam(req.params.date));
+  const result = await transaction(async (client) => {
+    const current = await scheduleOf(client, req.params.id);
+    const outcome = await guardBookings(client, req.params.id, applyChange(current, { override }), req.body);
+    await client.query(
+      `INSERT INTO building_hour_overrides (building_id, on_date, status, open_time, close_time, note, updated_by)
+       VALUES ($1, $2::date, $3, $4, $5, $6, $7)
+       ON CONFLICT (building_id, on_date) DO UPDATE SET status = $3, open_time = $4, close_time = $5, note = $6,
+         updated_by = $7, updated_at = now()`,
+      [req.params.id, override.date, override.status, override.open, override.close, override.note, req.user.id],
+    );
+    return outcome;
+  });
+  res.json({ ok: true, ...result });
+}));
+
+adminRouter.delete('/buildings/:id/overrides/:date', adminOnly, wrap(async (req, res) => {
+  const date = dateParam(req.params.date);
+  const result = await transaction(async (client) => {
+    const current = await scheduleOf(client, req.params.id);
+    const outcome = await guardBookings(client, req.params.id, applyChange(current, { removeDate: date }), req.body);
+    await client.query('DELETE FROM building_hour_overrides WHERE building_id = $1 AND on_date = $2::date', [req.params.id, date]);
+    return outcome;
+  });
+  res.json({ ok: true, ...result });
+}));
+
+/** Bulk emergency switch: { ids, on, note }. Closed buildings take no bookings until switched back. */
+adminRouter.post('/buildings/maintenance', adminOnly, wrap(async (req, res) => {
+  const b = req.body ?? {};
+  const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))] : [];
+  if (!ids.length || ids.length > 100) throw new HttpError(400, 'เลือกอาคารอย่างน้อย 1 แห่ง');
+  const note = b.on ? text(b.note, 'เหตุผลที่ปิด', { max: 120 }) : null;
+  const result = await transaction(async (client) => {
+    // Check every building first, so nothing is saved unless all of them pass.
+    const totals = { affected: 0, cancelled: 0 };
+    for (const id of ids) {
+      const current = await scheduleOf(client, id);
+      const stranded = await affectedBookings(client, id, applyChange(current, { maintenance: note }), bookingRange());
+      totals.affected += stranded.length;
+    }
+    if (totals.affected && b.acknowledgeConflicts !== true) {
+      throw new HttpError(409, `มีการจอง ${totals.affected} รายการในอาคารที่เลือก ตรวจสอบแล้วยืนยันอีกครั้ง`);
+    }
+    for (const id of ids) {
+      const current = await scheduleOf(client, id);
+      const outcome = await guardBookings(client, id, applyChange(current, { maintenance: note }), b);
+      totals.cancelled += outcome.cancelled;
+      await client.query('UPDATE buildings SET maintenance_note = $2 WHERE id = $1', [id, note]);
+    }
+    return totals;
+  });
+  res.json({ ok: true, ...result });
 }));
 
 // ---------- reading areas (spaces) ----------

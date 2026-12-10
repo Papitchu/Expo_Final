@@ -167,3 +167,39 @@ UPDATE spaces SET rules = ARRAY(
   ) WITH ORDINALITY AS t(v, i) GROUP BY v ORDER BY MIN(i)
 )
 WHERE rules && ARRAY['งดใช้เสียง', 'งดใช้เสียงโดยเด็ดขาด', 'ห้ามนำอาหารเข้าพื้นที่', 'พูดคุยได้ด้วยเสียงเบา'];
+
+-- ---------------------------------------------------------------------------------------
+-- Building opening hours (added 2026-12-10). Additive and idempotent. Rules live in
+-- shared/hours.js, used by both the API and the web app.
+-- ---------------------------------------------------------------------------------------
+
+-- Weekly schedule, one row per ISO weekday (1 = Monday … 7 = Sunday). A building with no row
+-- for a day is open 08:00–20:00 that day (the hours every building had before this table).
+-- Times are whole hours 'HH:00'; close_time may be '24:00' (midnight at the end of the day).
+CREATE TABLE IF NOT EXISTS building_hours (
+  building_id TEXT NOT NULL REFERENCES buildings(id) ON DELETE CASCADE,
+  weekday SMALLINT NOT NULL CHECK (weekday BETWEEN 1 AND 7),
+  mode TEXT NOT NULL CHECK (mode IN ('open', '24h', 'closed')),
+  open_time TEXT CHECK (open_time ~ '^([01][0-9]|2[0-3]):00$'),
+  close_time TEXT CHECK (close_time ~ '^([01][0-9]|2[0-4]):00$'),
+  CHECK (mode <> 'open' OR (open_time IS NOT NULL AND close_time IS NOT NULL AND close_time > open_time)),
+  PRIMARY KEY (building_id, weekday)
+);
+
+-- Date exceptions: public holidays and maintenance (closed), special hours (open), and
+-- exam-week late or 24-hour opening (extended). They win over the weekly schedule.
+CREATE TABLE IF NOT EXISTS building_hour_overrides (
+  building_id TEXT NOT NULL REFERENCES buildings(id) ON DELETE CASCADE,
+  on_date DATE NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'closed', 'extended')),
+  open_time TEXT CHECK (open_time ~ '^([01][0-9]|2[0-3]):00$'),
+  close_time TEXT CHECK (close_time ~ '^([01][0-9]|2[0-4]):00$'),
+  note TEXT CHECK (char_length(note) <= 120),
+  CHECK (status = 'closed' OR (open_time IS NOT NULL AND close_time IS NOT NULL AND close_time > open_time)),
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (building_id, on_date)
+);
+
+-- Emergency switch: while set, the building takes no bookings on any date (the note says why).
+ALTER TABLE buildings ADD COLUMN IF NOT EXISTS maintenance_note TEXT;

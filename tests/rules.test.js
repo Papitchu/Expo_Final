@@ -59,7 +59,8 @@ test('date/slot: 7-day window, real slots, not in the past', () => {
   assert.doesNotThrow(() => validateDateAndSlot(addDays(today, 7), '08:00', now));
   rejects(() => validateDateAndSlot(today, '09:00', now), 400); // already over
   rejects(() => validateDateAndSlot(addDays(today, 8), '08:00', now), 400);
-  rejects(() => validateDateAndSlot(today, '20:00', now), 400); // not a slot
+  rejects(() => validateDateAndSlot(today, '24:00', now), 400); // not a slot
+  rejects(() => validateDateAndSlot(today, '10:30', now), 400); // slots start on the hour
   rejects(() => validateDateAndSlot('2026-02-30', '10:00', now), 400);
 });
 

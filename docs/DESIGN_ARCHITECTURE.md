@@ -1,7 +1,7 @@
 # Seatsense — where the web design lives in React
 
 A map from every visual piece of the app to the file that draws it. Read this when you want to change how something looks.
-- [DESIGN.md](../DESIGN.md) says what the design should be.
+- [DESIGN.md](../DESIGN.md) (map) and [the full design guide](../.impeccable/design-full.md) say what the design should be.
 - [PRODUCT.md](../PRODUCT.md) says why.
 - This file says where the code is.
 

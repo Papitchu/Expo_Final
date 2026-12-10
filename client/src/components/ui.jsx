@@ -1,4 +1,4 @@
-// Shared UI primitives (DESIGN.md §6). Tokens only — no raw hex.
+// Shared UI primitives (.impeccable/design-full.md §6). Tokens only — no raw hex.
 import { AlertCircle, Info, Loader2, RotateCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { buttonClass } from './buttonClass.js'

@@ -1,7 +1,7 @@
 import { AlertTriangle, Check, Clock, Lock, Pause, Plug, User } from 'lucide-react'
 import { seatAttributes, fullSeatId } from '../utils/seats.js'
 
-// Seat states (DESIGN.md §2.4): shape/icon + printed ID, never color alone.
+// Seat states (.impeccable/design-full.md §2.4): shape/icon + printed ID, never color alone.
 const STATE = {
   available: { cls: 'border-[1.5px] border-crowd-low bg-surface text-ink hover:bg-crowd-low-soft', icon: null, text: 'ว่าง' },
   selected: { cls: 'border-[1.5px] border-primary bg-primary text-on-primary shadow-raised', icon: Check, text: 'ที่เลือก' },

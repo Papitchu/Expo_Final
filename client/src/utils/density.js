@@ -1,7 +1,7 @@
 import { buildingPosition } from './geo.js'
 
 /**
- * Crowd level for an occupancy ratio (0–1). Thresholds 50% / 80% (DESIGN.md §3).
+ * Crowd level for an occupancy ratio (0–1). Thresholds 50% / 80% (.impeccable/design-full.md §3).
  * Every UI shows shape + label + percentage, never colour alone.
  */
 export function crowdLevel(density) {

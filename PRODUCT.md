@@ -101,7 +101,7 @@ Thresholds: ≥ 70 normal; 40–69 limited to 1 booking per day; < 40 booking su
 
 ### Visual system (revised 2026-12-06)
 
-The earlier "Clownfish" editorial system (cream canvas, 1px black borders) is retired. **`DESIGN.md` is the source of truth** for color, type, elevation, components and page blueprints. In short:
+The earlier "Clownfish" editorial system (cream canvas, 1px black borders) is retired. **The design guide is the source of truth** (`DESIGN.md` is its map; full text in `.impeccable/design-full.md`) for color, type, elevation, components and page blueprints. In short:
 
 - Modern campus SaaS look: warm-stone light/dark surfaces, soft shadows, 16px rounded cards, Plus Jakarta Sans + IBM Plex Sans Thai.
 - **KMUTT Orange** `#F37021` for the brand mark and accents only; CTA fill `#C2410C` with white text (5.2:1), dark mode `#FB923C` with near-black text.

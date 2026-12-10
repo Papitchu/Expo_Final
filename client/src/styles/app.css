@@ -1,4 +1,4 @@
-/* Seatsense design tokens — see DESIGN.md §9. */
+/* Seatsense design tokens — see .impeccable/design-full.md §9. */
 @import "tailwindcss";
 /* The dev monitor is development-only (main.jsx); its classes live in styles/devmonitor.css so
    production CSS never carries them. */

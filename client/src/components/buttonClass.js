@@ -1,4 +1,4 @@
-// Button styling shared by <Button>, <LinkButton> and plain links/buttons (DESIGN.md §6).
+// Button styling shared by <Button>, <LinkButton> and plain links/buttons (.impeccable/design-full.md §6).
 const BTN_BASE =
   'inline-flex min-h-tap items-center justify-center gap-2 rounded-control px-5 text-[15px] font-semibold no-underline transition-[background-color,color,box-shadow,transform] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
 

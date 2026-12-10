@@ -12,6 +12,14 @@ export default function QRInvite({ booking }) {
   const url = `${window.location.origin}/join/${booking.inviteToken}`
   const needed = booking.space?.minGroupSize ?? 3
   const have = booking.participants.length
+  const deadline = new Date(booking.inviteExpiresAt)
+  const sameDay = deadline.toDateString() === new Date(now).toDateString()
+  const deadlineLabel = deadline.toLocaleString('th-TH', {
+    ...(sameDay ? {} : { weekday: 'short', day: 'numeric', month: 'short' }),
+    hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
+  })
+  // Far-off deadlines read as a time; the live countdown only matters in the last hour.
+  const urgent = left < 60 * 60_000
 
   async function copyLink() {
     try {
@@ -31,7 +39,7 @@ export default function QRInvite({ booking }) {
       <div className="min-w-0 space-y-4">
         <div>
           <h2 id="invite-title" className="text-h3 font-semibold text-ink">ชวนเพื่อนสแกนเพื่อเข้าร่วม</h2>
-          <p className="text-sm text-ink-muted">ต้องมีอย่างน้อย {needed} คน หากไม่ครบภายในเวลา ห้องจะถูกปล่อยคืน</p>
+          <p className="text-sm text-ink-muted">ต้องมีอย่างน้อย {needed} คน ภายใน 15 นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืน</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <div className="rounded-control bg-surface px-4 py-2">
@@ -39,8 +47,12 @@ export default function QRInvite({ booking }) {
             <p className="text-xl font-bold tabular">{have}/{needed}</p>
           </div>
           <div className="rounded-control bg-surface px-4 py-2">
-            <p className="flex items-center gap-1 text-xs text-ink-muted"><Timer className="size-3.5" aria-hidden="true" /> หมดอายุใน</p>
-            <p className={`text-xl font-bold tabular ${left < 3 * 60_000 ? 'text-danger' : ''}`}>{formatClock(left)}</p>
+            <p className="flex items-center gap-1 text-xs text-ink-muted">
+              <Timer className="size-3.5" aria-hidden="true" /> {urgent ? 'ปิดรับสมาชิกใน' : 'รับสมาชิกได้ถึง'}
+            </p>
+            <p className={`text-xl font-bold tabular ${left < 3 * 60_000 ? 'text-danger' : ''}`}>
+              {urgent ? formatClock(left) : `${deadlineLabel} น.`}
+            </p>
           </div>
         </div>
         <div className="flex gap-2">

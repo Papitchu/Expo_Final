@@ -160,7 +160,7 @@ export default function ActivePassCard({ booking, onChanged }) {
           <div className="flex flex-wrap gap-2">
             {!staffCheckin && (phase.key === 'checkin' || phase.key === 'late' || phase.key === 'waiting') && (
               <Button icon={LogIn} busy={busy} disabled={phase.key === 'waiting'} onClick={checkIn}>
-                {phase.key === 'waiting' ? 'ยังไม่เปิดเช็กอิน' : 'เช็กอิน'}
+                {phase.key === 'waiting' ? `เปิดเช็กอิน ${new Date(phase.target).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })} น.` : 'เช็กอิน'}
               </Button>
             )}
             {phase.key === 'inuse' && (

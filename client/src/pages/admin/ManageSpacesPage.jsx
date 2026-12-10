@@ -1,6 +1,6 @@
 import { Building2, CalendarClock, ChevronRight, DoorOpen, ListChecks, Plus, Save, Trash2, Wrench } from 'lucide-react'
 import { liveStatus } from '../../../../shared/hours.js'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CoordinatePicker from '../../components/admin/CoordinatePicker.jsx'
 import ImageUploader from '../../components/admin/ImageUploader.jsx'
 import OperatingHours from '../../components/admin/OperatingHours.jsx'
@@ -556,7 +556,9 @@ function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(null) // { on, message }
-  const [cancelAffected, setCancelAffected] = useState(true)
+  // Cancelling students' bookings is opt-in: the admin ticks it knowingly in the conflict dialog.
+  const [cancelAffected, setCancelAffected] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
   const names = buildings.filter((b) => ids.includes(b.id)).map((b) => b.name)
 
   async function apply(on, opts = {}) {
@@ -568,8 +570,10 @@ function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
       await refresh()
       setFlash(`${on ? 'ปิดปรับปรุง' : 'เปิดให้บริการ'} ${ids.length} อาคารแล้ว${r.cancelled ? ` · ยกเลิกการจอง ${r.cancelled} รายการ` : ''}`)
       setConflict(null)
+      setConfirmClose(false)
       onDone()
     } catch (err) {
+      setConfirmClose(false)
       if (err.status === 409 && !opts.acknowledgeConflicts) setConflict({ on, message: err.message })
       else setError(err.message)
     } finally {
@@ -586,11 +590,34 @@ function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
       <div className="flex flex-wrap items-end gap-2">
         <label className="block min-w-[240px] flex-1 space-y-1.5">
           <span className="text-sm font-medium">เหตุผลที่ปิด (นักศึกษาเห็นข้อความนี้)</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="เช่น ไฟฟ้าขัดข้อง · ปิดซ่อมระบบปรับอากาศ" className={input} />
+          <input value={note} onChange={(e) => { setNote(e.target.value); setError('') }} maxLength={120} placeholder="เช่น ไฟฟ้าขัดข้อง · ปิดซ่อมระบบปรับอากาศ" className={input} />
         </label>
-        <Button variant="danger" icon={Wrench} busy={busy} onClick={() => apply(true)}>ปิดปรับปรุงทันที</Button>
-        <Button variant="secondary" icon={DoorOpen} disabled={busy} onClick={() => apply(false)}>เปิดให้บริการอีกครั้ง</Button>
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+        <Button variant="secondary" icon={DoorOpen} disabled={busy} onClick={() => apply(false)}>เปิดให้บริการอีกครั้ง</Button>
+        <Button
+          variant="danger"
+          icon={Wrench}
+          disabled={busy}
+          onClick={() => {
+            setError(note.trim() ? '' : 'ใส่เหตุผลที่ปิด นักศึกษาจะเห็นข้อความนี้')
+            setConfirmClose(Boolean(note.trim()))
+          }}
+        >
+          ปิดปรับปรุง…
+        </Button>
+      </div>
+      {confirmClose && !conflict && (
+        <ConfirmDialog
+          title={`ปิดปรับปรุง ${ids.length} อาคาร?`}
+          confirmLabel="ปิดปรับปรุง"
+          busy={busy}
+          onClose={() => setConfirmClose(false)}
+          onConfirm={() => apply(true)}
+        >
+          <p>{names.join(', ')} จะไม่รับจองใหม่จนกว่าจะเปิดอีกครั้ง นักศึกษาจะเห็นเหตุผล: “{note.trim()}”</p>
+        </ConfirmDialog>
+      )}
       {error && <ErrorState message={error} />}
       {conflict && (
         <ConfirmDialog
@@ -602,7 +629,7 @@ function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
         >
           <p>{conflict.message}</p>
           <label className="flex min-h-tap items-center gap-2 font-medium text-ink">
-            <input type="checkbox" checked={cancelAffected} onChange={(e) => setCancelAffected(e.target.checked)} className="size-4 accent-primary" />
+            <input type="checkbox" checked={cancelAffected} onChange={(e) => setCancelAffected(e.target.checked)} className="size-5 accent-primary" />
             ยกเลิกการจองที่ได้รับผลกระทบทันที (ไม่หักคะแนนผู้จอง)
           </label>
         </ConfirmDialog>
@@ -622,6 +649,13 @@ export default function ManageSpacesPage() {
   const [bulk, setBulk] = useState(false)
   const [picked, setPicked] = useState([])
   const now = useNow(60_000)
+  const editorRef = useRef(null)
+
+  // Phones stack the editor under the whole building tree: jump to it when an item is picked.
+  useEffect(() => {
+    if (!selected || !window.matchMedia('(max-width: 767px)').matches) return
+    editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [selected])
 
   const refresh = useCallback(
     () =>
@@ -740,7 +774,7 @@ export default function ManageSpacesPage() {
             </ul>
           </nav>
 
-          <div className="card min-w-0 p-5 md:p-6">
+          <div ref={editorRef} className="card min-w-0 scroll-mt-24 p-5 md:p-6">
             {(current.type === 'building' && building) || current.type === 'new-building' ? (
               <BuildingEditor
                 key={building?.id ?? 'new'}

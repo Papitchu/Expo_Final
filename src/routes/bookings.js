@@ -20,6 +20,9 @@ bookingsRouter.use(requireLogin);
 
 const db = { query };
 const INVITE_TTL_MS = Number(process.env.INVITE_TTL_MINUTES || 15) * 60 * 1000;
+// A group has until INVITE_TTL after its session starts to gather the minimum, so a room booked
+// in advance is not released minutes later; a room booked mid-session still gets the full TTL.
+const inviteDeadline = (date, slot) => new Date(Math.max(Date.now(), slotStart(date, slot).getTime()) + INVITE_TTL_MS);
 const newBookingId = () => `BK-${randomBytes(4).toString('hex').toUpperCase()}`;
 // The value inside the booking's check-in QR. Unguessable, unlike the booking id.
 const newCheckinCode = () => randomBytes(12).toString('base64url');
@@ -98,7 +101,7 @@ bookingsRouter.post('/', wrap(async (req, res) => {
         id, userId, space.id, seatRowId, date, slot,
         isMeeting ? 'pending_group' : 'confirmed',
         isMeeting ? randomBytes(12).toString('base64url') : null,
-        isMeeting ? new Date(Date.now() + INVITE_TTL_MS) : null,
+        isMeeting ? inviteDeadline(date, slot) : null,
         newCheckinCode(),
       ],
     );

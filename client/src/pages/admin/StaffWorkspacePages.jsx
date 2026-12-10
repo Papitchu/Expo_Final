@@ -144,7 +144,7 @@ export function FloorMonitorPage() {
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
       <PageHeader
-        title="Live Floor Monitor"
+        title="ภาพรวมพื้นที่สด"
         description="สถานะที่นั่งรายพื้นที่และคิวแจ้งเตือน"
         actions={
           spaces.length > 0 && (
@@ -249,7 +249,7 @@ export function PatrolPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        title="Patrol"
+        title="ตรวจพื้นที่"
         description={`เฉพาะที่นั่งที่เกินเวลาตามนโยบายแล้ว (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
         actions={<Badge tone={total ? 'danger' : 'success'}>{total} รายการ</Badge>}
       />
@@ -309,7 +309,7 @@ export function PoliciesPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="Policies" description="ตั้งค่ากติกาการจองและบทลงโทษ ค่าเริ่มต้นเป็นข้อเสนอ ยังรอ KMUTT อนุมัติ" />
+      <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ ค่าเริ่มต้นเป็นข้อเสนอ ยังรอ KMUTT อนุมัติ" />
       <DemoBanner />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card as="form" className="space-y-6 p-5 md:p-6" onSubmit={(e) => { e.preventDefault(); setSaved(draft) }}>
@@ -402,7 +402,7 @@ export function AnalyticsPage() {
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
       <PageHeader
-        title="Analytics"
+        title="สถิติการใช้งาน"
         description="ความหนาแน่นรายโซนรายชั่วโมง และอัตราการใช้งานผิดเงื่อนไข"
         actions={<Segmented label="ช่วงเวลา" value={range} onChange={setRange} options={[{ id: 'week', label: '7 วัน' }, { id: 'month', label: '30 วัน' }]} />}
       />

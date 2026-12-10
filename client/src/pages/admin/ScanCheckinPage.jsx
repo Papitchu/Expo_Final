@@ -1,6 +1,6 @@
 import { Scanner, setZXingModuleOverrides } from '@yudiel/react-qr-scanner'
-import { CameraOff, CheckCircle2, Minus, Plus, ScanLine, Users, XCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CameraOff, CheckCircle2, Clock, Minus, Plus, RotateCcw, ScanLine, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import zxingWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import StatusBadge from '../../components/StatusBadge.jsx'
@@ -18,6 +18,24 @@ setZXingModuleOverrides({
 
 const timeOf = (iso) =>
   new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+
+/** Camera errors in Thai, by the browser's error name, always ending with the typed-code fallback. */
+function cameraMessage(err) {
+  if (!window.isSecureContext) return 'กล้องใช้ได้เฉพาะบน https หรือ localhost'
+  const byName = {
+    NotAllowedError: 'ยังไม่ได้อนุญาตให้ใช้กล้อง · เปิดสิทธิ์กล้องในการตั้งค่าเบราว์เซอร์แล้วลองใหม่',
+    NotFoundError: 'ไม่พบกล้องบนอุปกรณ์นี้',
+    NotReadableError: 'กล้องถูกใช้งานโดยแอปอื่นอยู่',
+    OverconstrainedError: 'ไม่พบกล้องหลังบนอุปกรณ์นี้',
+  }
+  return byName[err?.name] ?? 'เปิดกล้องไม่ได้'
+}
+
+/** Why a confirmed booking can't be checked in right now, with the actual time. */
+function windowMessage(win, now = Date.now()) {
+  if (now < new Date(win.opensAt).getTime()) return `ยังไม่ถึงเวลาเช็กอิน · เปิดให้เช็กอิน ${timeOf(win.opensAt)}\u00a0น.`
+  return `หมดเวลาเช็กอินแล้ว · ปิดไปเมื่อ ${timeOf(win.endsAt)}\u00a0น.`
+}
 
 function Headcount({ value, onChange, min, max }) {
   const btn = 'grid size-12 place-items-center rounded-control border border-border-strong bg-surface text-ink hover:bg-surface-2 disabled:opacity-40'
@@ -60,8 +78,10 @@ export default function ScanCheckinPage() {
   const [headcount, setHeadcount] = useState(1)
   const [error, setError] = useState('')
   const [cameraError, setCameraError] = useState('')
+  const [cameraKey, setCameraKey] = useState(0)
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
+  const resultRef = useRef(null)
   const loading = Boolean(code) && lookedUp !== code
   const busy = loading || saving
 
@@ -90,6 +110,12 @@ export default function ScanCheckinPage() {
       live = false
     }
   }, [code])
+
+  // Phones stack the result under the scanner: bring it into view as soon as a lookup finishes.
+  useEffect(() => {
+    if (!lookedUp || !window.matchMedia('(max-width: 1023px)').matches) return
+    resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [lookedUp])
 
   function open(value) {
     if (!value) return
@@ -141,24 +167,33 @@ export default function ScanCheckinPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <Card className="space-y-4 p-4">
-          <div className="relative overflow-hidden rounded-control bg-[#1C1917]">
+          {/* On phones the camera steps aside while a result is shown, so the result needs no scrolling. */}
+          <div className={`relative overflow-hidden rounded-control bg-[#09090B] ${result ? 'max-lg:hidden' : ''}`}>
             {cameraError ? (
-              <div className="grid aspect-square place-items-center p-6 text-center text-sm text-[#F5F5F4]">
-                <span className="flex flex-col items-center gap-2">
+              <div className="grid aspect-[4/3] place-items-center p-6 text-center text-sm text-[#FAFAFA]">
+                <span className="flex flex-col items-center gap-3">
                   <CameraOff className="size-8" aria-hidden="true" />
-                  {cameraError}
+                  <span>{cameraError}</span>
+                  <span className="text-[#A1A1AA]">พิมพ์รหัส BK- ใต้ QR ในบัตรผ่านด้านล่างแทนได้</span>
+                  {window.isSecureContext && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraError('')
+                        setCameraKey((k) => k + 1)
+                      }}
+                      className="inline-flex min-h-tap items-center gap-2 rounded-control border border-[#3F3F46] px-4 font-semibold text-[#FAFAFA] hover:bg-[#1C1C21]"
+                    >
+                      <RotateCcw className="size-4" aria-hidden="true" /> ลองเปิดกล้องอีกครั้ง
+                    </button>
+                  )}
                 </span>
               </div>
             ) : (
               <Scanner
+                key={cameraKey}
                 onScan={onScan}
-                onError={(err) =>
-                  setCameraError(
-                    window.isSecureContext
-                      ? `เปิดกล้องไม่ได้: ${err?.message || 'ไม่ได้รับอนุญาต'} · พิมพ์รหัสด้านล่างแทนได้`
-                      : 'กล้องใช้ได้เฉพาะบน https หรือ localhost · พิมพ์รหัสด้านล่างแทนได้',
-                  )
-                }
+                onError={(err) => setCameraError(cameraMessage(err))}
                 formats={['qr_code']}
                 paused={!scanning}
                 sound={false}
@@ -174,15 +209,15 @@ export default function ScanCheckinPage() {
               e.preventDefault()
               const value = codeFromScan(new FormData(e.currentTarget).get('code'))
               if (value) open(value)
-              else setError('รหัสเช็กอินไม่ถูกต้อง')
+              else setError('รหัสไม่ถูกต้อง · พิมพ์รหัส BK- ที่อยู่ใต้ QR ในบัตรผ่าน')
             }}
           >
             <input
               name="code"
               key={code}
               defaultValue={code}
-              placeholder="หรือพิมพ์/วางรหัสเช็กอิน"
-              aria-label="รหัสเช็กอิน"
+              placeholder="หรือพิมพ์รหัสใต้ QR เช่น BK-2D553DE4"
+              aria-label="รหัสการจองหรือรหัสเช็กอิน"
               autoComplete="off"
               className="min-h-tap min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 font-mono text-sm"
             />
@@ -190,7 +225,7 @@ export default function ScanCheckinPage() {
           </form>
         </Card>
 
-        <div className="space-y-4" aria-live="polite">
+        <div ref={resultRef} className="scroll-mt-24 space-y-4" aria-live="polite">
           {error && <ErrorState message={error} />}
           {!booking && !error && (
             <Callout tone="neutral" icon={ScanLine} title="พร้อมสแกน">
@@ -227,10 +262,12 @@ export default function ScanCheckinPage() {
               />
 
               {booking.status === 'confirmed' && !result.window.open && (
-                <Callout tone="warning" icon={XCircle}>ยังไม่ถึงเวลาเช็กอิน หรือหมดช่วงเวลาแล้ว</Callout>
+                <Callout tone="danger" icon={Clock} title="ยังเช็กอินไม่ได้">{windowMessage(result.window)}</Callout>
               )}
               {booking.status === 'pending_group' && (
-                <Callout tone="warning" icon={Users}>กลุ่มนี้ยังรวบรวมสมาชิกไม่ครบ จึงยังเช็กอินไม่ได้</Callout>
+                <Callout tone="danger" icon={Users} title="ยังเช็กอินไม่ได้">
+                  สมาชิกเข้าร่วมแล้ว {booking.expectedMembers}/{limits.min} คน · ให้เพื่อนสแกน QR เชิญในบัตรผ่านให้ครบก่อน
+                </Callout>
               )}
 
               {booking.status === 'confirmed' && !done && (

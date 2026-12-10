@@ -1,4 +1,4 @@
-import { Gauge, Map, Search, SearchX, X } from 'lucide-react'
+import { Gauge, Map, Search, SearchX, User, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import BookingDrawer from '../components/BookingDrawer.jsx'
@@ -23,6 +23,12 @@ const TYPES = [
   { id: 'meeting', label: 'ห้องประชุมกลุ่ม' },
 ]
 
+// Who's going decides the space type more clearly than the category names do.
+const PARTIES = [
+  { id: 'solo', icon: User, title: 'ไปคนเดียว', hint: 'ห้องสมุด · Co-working' },
+  { id: 'group', icon: Users, title: 'ไปเป็นกลุ่ม 3 คนขึ้นไป', hint: 'ห้องประชุมกลุ่ม · ชวนเพื่อนด้วย QR' },
+]
+
 function matchesQuery(space, query) {
   if (!query) return true
   const text = [space.name, space.building, space.floor, facilitySearchText(space)].join(' ').toLocaleLowerCase()
@@ -38,6 +44,7 @@ export default function BookPage() {
   const now = useNow(60_000)
 
   const type = params.get('type') ?? ''
+  const party = type === 'meeting' ? 'group' : params.get('party') === 'solo' || type ? 'solo' : ''
   const query = params.get('q') ?? ''
   const openId = params.get('space')
   const [amenities, setAmenities] = useState([])
@@ -60,15 +67,30 @@ export default function BookPage() {
     const rows = (spaces ?? [])
       .map((s) => ({ ...s, distance: origin ? haversine(origin, s) : null }))
       .filter((s) => !type || s.category === type)
+      .filter((s) => party !== 'solo' || s.category !== 'meeting')
       .filter((s) => matchesQuery(s, query.trim()))
       .filter((s) => amenities.every((a) => matchesAmenity(s, a)))
     return rows.sort((a, b) =>
       sort === 'near' && origin ? a.distance - b.distance : a.density - b.density || b.capacity - a.capacity,
     )
-  }, [spaces, geo.status, geo.coords, type, query, amenities, sort])
+  }, [spaces, geo.status, geo.coords, type, party, query, amenities, sort])
 
   const openSpace = openId ? spaces?.find((s) => s.id === openId) : null
-  const filtersOn = Boolean(type || query || amenities.length)
+  const filtersOn = Boolean(type || party || query || amenities.length)
+
+  function choosePartySize(id) {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('type')
+        next.delete('party')
+        if (id === 'group') next.set('type', 'meeting')
+        if (id === 'solo') next.set('party', 'solo')
+        return next
+      },
+      { replace: true },
+    )
+  }
 
   function toggleAmenity(id) {
     setAmenities((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
@@ -105,10 +127,44 @@ export default function BookPage() {
           )}
         </div>
 
+        <div role="radiogroup" aria-label="ไปกี่คน" className="grid gap-2 sm:grid-cols-2">
+          {PARTIES.map((p) => {
+            const active = party === p.id
+            const Icon = p.icon
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => choosePartySize(active ? '' : p.id)}
+                className={`flex min-h-16 items-center gap-3 rounded-card border px-4 py-3 text-left transition-colors ${
+                  active ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border bg-surface hover:border-border-strong'
+                }`}
+              >
+                <span className={`grid size-10 shrink-0 place-items-center rounded-full ${active ? 'bg-primary text-on-primary' : 'bg-surface-2 text-ink-muted'}`}>
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-ink">{p.title}</span>
+                  <span className="block text-sm text-ink-muted">{p.hint}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-            <Segmented label="ประเภทพื้นที่" options={TYPES} value={type} onChange={(v) => setParam('type', v)} />
-          </div>
+          {party === 'solo' && (
+            <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+              <Segmented
+                label="ประเภทพื้นที่"
+                options={TYPES.filter((t) => t.id !== 'meeting')}
+                value={type}
+                onChange={(v) => (v ? setParam('type', v) : choosePartySize('solo'))}
+              />
+            </div>
+          )}
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0 md:pb-0" role="group" aria-label="สิ่งอำนวยความสะดวก">
             {AMENITY_FILTERS.map((f) => (
               <Chip key={f.id} icon={f.icon} selected={amenities.includes(f.id)} onClick={() => toggleAmenity(f.id)}>

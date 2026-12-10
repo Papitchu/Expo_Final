@@ -1,7 +1,9 @@
-import { CalendarCheck, Map, Armchair } from 'lucide-react'
+import { CalendarCheck, Map, Armchair, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../context/auth.js'
 import { BookingsContext } from '../context/bookings.js'
+import { isStaff } from '../utils/roles.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { creditFor } from '../services/demo.js'
 import { myBookings } from '../services/bookings.js'
@@ -13,6 +15,8 @@ const NAV = [
   { to: '/book', label: 'จองที่นั่ง', icon: Armchair },
   { to: '/my-bookings', label: 'การจองของฉัน', icon: CalendarCheck },
 ]
+// Staff and admins get their workspace as a first-class tab instead of a menu item.
+const STAFF_ITEM = { to: '/admin', label: 'เจ้าหน้าที่', icon: ShieldCheck }
 
 function useScrolled() {
   const [scrolled, setScrolled] = useState(false)
@@ -39,6 +43,8 @@ function CreditChip({ score }) {
 }
 
 export default function AppLayout() {
+  const { user } = useAuth()
+  const nav = isStaff(user) ? [...NAV, STAFF_ITEM] : NAV
   const scrolled = useScrolled()
   const bookings = usePolling(myBookings, 30_000)
   const credit = useMemo(() => creditFor(bookings.data ?? []), [bookings.data])
@@ -63,7 +69,7 @@ export default function AppLayout() {
 
             <nav aria-label="เมนูหลัก" className="hidden md:block">
               <ul className="flex items-center gap-1">
-                {NAV.map((item) => (
+                {nav.map((item) => (
                   <li key={item.to}>
                     <NavLink
                       to={item.to}
@@ -104,8 +110,8 @@ export default function AppLayout() {
           aria-label="เมนูหลัก"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
         >
-          <ul className="grid h-tabbar grid-cols-3">
-            {NAV.map((item) => (
+          <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+            {nav.map((item) => (
               <li key={item.to} className="flex">
                 <NavLink
                   to={item.to}

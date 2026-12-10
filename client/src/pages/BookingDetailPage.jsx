@@ -14,6 +14,10 @@ import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../utils/
 import { fullSeatId } from '../utils/seats.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { PILOT_NOTE, POLICY } from '../services/demo.js'
+import { useNow } from '../hooks/useNow.js'
+import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
+
+const clock = (ms) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
 
 export default function BookingDetailPage() {
   const { id } = useParams()
@@ -25,6 +29,7 @@ export default function BookingDetailPage() {
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const now = useNow(30_000)
 
   // Poll fast only while waiting for group members to join.
   const wanted = booking?.status === 'pending_group' ? 5_000 : 30_000
@@ -58,6 +63,9 @@ export default function BookingDetailPage() {
   // Group bookings: staff scan the QR and verify the headcount instead of self check-in.
   const staffCheckin = booking.category === 'meeting'
   const canSelfCheckin = booking.status === 'confirmed' && !staffCheckin
+  // Same window as the pass on My Bookings and the server: opens CHECKIN_EARLY_MIN before the slot, closes at its end.
+  const opensAt = slotStartMs(booking.date, booking.slot) - CHECKIN_EARLY_MIN * MIN
+  const checkinOpen = now >= opensAt && now < slotEndMs(booking.date, booking.slot)
 
   async function run(action) {
     setBusy(true)
@@ -130,14 +138,22 @@ export default function BookingDetailPage() {
 
           {actionError && <ErrorState message={actionError} />}
 
-          {(canSelfCheckin || canCancel) && (
-            <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-              {canSelfCheckin && (
-                <Button icon={LogIn} busy={busy} onClick={() => run(checkInBooking)}>เช็กอิน</Button>
+          {canSelfCheckin && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
+              <Button icon={LogIn} busy={busy} disabled={!checkinOpen} onClick={() => run(checkInBooking)}>
+                {checkinOpen ? 'เช็กอิน' : now < opensAt ? `เปิดเช็กอิน ${clock(opensAt)} น.` : 'หมดเวลาเช็กอินแล้ว'}
+              </Button>
+              {!checkinOpen && now < opensAt && (
+                <span className="text-sm text-ink-muted">เช็กอินได้ตั้งแต่ {CHECKIN_EARLY_MIN} นาทีก่อนเริ่มรอบ</span>
               )}
-              {canCancel && (
-                <Button variant="danger-ghost" icon={XCircle} disabled={busy} onClick={() => setConfirming(true)}>ยกเลิกการจอง</Button>
-              )}
+            </div>
+          )}
+          {/* Destructive action sits apart from check-in, so a slip can't cancel the booking. */}
+          {canCancel && (
+            <div className="mt-8 flex justify-end border-t border-border pt-4">
+              <Button variant="danger-ghost" icon={XCircle} disabled={busy} onClick={() => setConfirming(true)} className="px-3 text-sm">
+                ยกเลิกการจอง
+              </Button>
             </div>
           )}
         </div>

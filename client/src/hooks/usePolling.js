@@ -18,6 +18,7 @@ export function usePolling(fetcher, intervalMs, key = '') {
     try {
       const data = await fetcherRef.current()
       if (run === runRef.current) setState({ data, error: null, loading: false })
+      return data
     } catch (error) {
       if (run === runRef.current) setState((prev) => ({ ...prev, error, loading: false }))
     }

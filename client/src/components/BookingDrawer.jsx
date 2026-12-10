@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, CalendarDays, CalendarX2, QrCode, ShieldCheck, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { createBooking } from '../services/bookings.js'
@@ -32,7 +32,11 @@ function dayParts(dateString) {
   }
 }
 
-function slotRemainingText(slot, category) {
+/** Statuses that hold a person's time slot (server: BLOCKING in services/data.js). */
+const HOLDING = ['pending_group', 'confirmed', 'checked_in']
+
+function slotRemainingText(slot, category, held) {
+  if (held) return 'คุณจองแล้ว'
   if (slot.past) return 'ผ่านไปแล้ว'
   if (slot.remaining <= 0) return 'เต็ม'
   return category === 'meeting' ? 'ว่าง' : `ว่าง ${slot.remaining}`
@@ -40,7 +44,7 @@ function slotRemainingText(slot, category) {
 
 /* ---------------- Step 1 ---------------- */
 
-function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, now }) {
+function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, now, held }) {
   const today = toDateString()
   const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
   const closedDay = day && !day.open
@@ -102,7 +106,8 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
         ) : (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {slots.map((s) => {
-              const disabled = s.past || s.remaining <= 0
+              const mine = held.get(s.slot)
+              const disabled = s.past || s.remaining <= 0 || Boolean(mine)
               const active = slot === s.slot
               return (
                 <button
@@ -110,22 +115,27 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
                   type="button"
                   disabled={disabled}
                   aria-pressed={active}
-                  aria-label={`${slotLabel(s.slot)} · ${slotRemainingText(s, space.category)}`}
+                  aria-label={`${slotLabel(s.slot)} · ${mine ? `คุณจองไว้แล้วที่ ${mine.space?.name ?? 'พื้นที่อื่น'}` : slotRemainingText(s, space.category)}`}
                   onClick={() => onSlot(s.slot)}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-control border px-1 transition-colors ${
                     active
                       ? 'border-primary bg-primary text-on-primary'
-                      : disabled
-                        ? 'hatch border-border bg-surface-2 text-ink-subtle'
+                      : mine
+                        ? 'border-dashed border-primary/60 bg-surface-2 text-ink-muted'
+                        : disabled
+                          ? 'hatch border-border bg-surface-2 text-ink-subtle'
                         : 'border-border bg-surface hover:border-crowd-low hover:bg-crowd-low-soft'
                   }`}
                 >
                   <span className="text-sm font-semibold tabular">{slotLabel(s.slot)}</span>
-                  <span className={`text-xs ${active ? '' : disabled ? '' : 'text-crowd-low-ink'}`}>{slotRemainingText(s, space.category)}</span>
+                  <span className={`text-xs ${active ? '' : mine ? 'font-semibold text-primary-ink' : disabled ? '' : 'text-crowd-low-ink'}`}>{slotRemainingText(s, space.category, mine)}</span>
                 </button>
               )
             })}
           </div>
+        )}
+        {held.size > 0 && (
+          <p className="mt-3 text-sm text-ink-muted">ช่องเส้นประคือเวลาที่คุณจองไว้แล้ว จองซ้อนเวลาเดียวกันไม่ได้</p>
         )}
         {dayFull && (
           <Callout tone="neutral" icon={CalendarDays} className="mt-4">
@@ -220,7 +230,7 @@ function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, on
     return (
       <div className="space-y-3">
         <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${space.minGroupSize ?? 3} คน`}>
-          หลังยืนยัน คุณจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายใน 15 นาที หากสมาชิกไม่ครบ ห้องจะถูกปล่อยคืนอัตโนมัติ
+          หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน 15 นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ
         </Callout>
         <p className="text-sm text-ink-muted">รองรับได้สูงสุด {space.capacity} คน</p>
       </div>
@@ -276,7 +286,14 @@ export default function BookingDrawer({ space, onClose }) {
   const [seat, setSeat] = useState('')
   const [attrFilter, setAttrFilter] = useState([])
   const [error, setError] = useState('')
+  const [clash, setClash] = useState(null) // the user's own booking that holds this slot, after a 409
   const [busy, setBusy] = useState(false)
+
+  // The user's own bookings on this date, by slot: those slots can't be booked again.
+  const held = useMemo(
+    () => new Map((myBookings.data ?? []).filter((b) => b.date === date && HOLDING.includes(b.status)).map((b) => [b.slot, b])),
+    [myBookings.data, date],
+  )
 
   const slots = usePolling(() => getAvailability(space.id, date), 15_000, `${space.id}|${date}`)
   const selectedSlot = slots.data?.slots.find((x) => x.slot === slot)
@@ -296,9 +313,18 @@ export default function BookingDrawer({ space, onClose }) {
     setAttrFilter((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   }
 
+  function pickAnotherTime() {
+    setClash(null)
+    setError('')
+    setSlot('')
+    setSeat('')
+    setStep(1)
+  }
+
   async function confirm() {
     setBusy(true)
     setError('')
+    setClash(null)
     try {
       const booking = await createBooking({ spaceId: space.id, date, slot, seatId: isLibrary ? seat : undefined })
       myBookings.refresh()
@@ -308,9 +334,15 @@ export default function BookingDrawer({ space, onClose }) {
         navigate('/my-bookings', { state: { flash: `จองสำเร็จ · ${booking.id}`, highlight: booking.id } })
       }
     } catch (err) {
-      setError(err.message)
       setBusy(false)
       slots.refresh()
+      if (err.status === 409) {
+        // The slot clashes with one of the user's own bookings (e.g. made in another tab): say which, offer a way out.
+        const list = (await myBookings.refresh()) ?? myBookings.data ?? []
+        const mine = list.find((b) => b.date === date && b.slot === slot && HOLDING.includes(b.status))
+        if (mine) return setClash(mine)
+      }
+      setError(err.message)
     }
   }
 
@@ -332,12 +364,16 @@ export default function BookingDrawer({ space, onClose }) {
       header={<Stepper steps={STEPS} current={step} onStep={setStep} />}
       footer={
         <div className="space-y-3">
-          {step === 3 && (
-            <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน">
-              เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show ({POLICY.points.noShow} คะแนน) และที่นั่งถูกปล่อยคืน ·
-              Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที · ยกเลิกก่อนเริ่ม 30 นาทีไม่เสียคะแนน
-              {!POLICY.enforced && <span className="mt-1 block text-xs font-medium">คะแนนข้างต้น: {PILOT_NOTE}</span>}
-            </Callout>
+          {clash && (
+            <div role="alert" className="space-y-3 rounded-control bg-danger-soft p-4 text-sm text-danger">
+              <p className="font-semibold">คุณจองเวลานี้ไว้แล้วที่ {clash.space?.name ?? 'พื้นที่อื่น'} ({slotLabel(clash.slot)})</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">เลือกเวลาอื่น</Button>
+                <Link to={`/bookings/${clash.id}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-primary-ink underline-offset-4 hover:underline">
+                  ดูการจองเดิม →
+                </Link>
+              </div>
+            </div>
           )}
           {error && <ErrorState message={error} />}
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm" aria-live="polite">
@@ -386,6 +422,7 @@ export default function BookingDrawer({ space, onClose }) {
             setSeat('')
           }}
           maxDate={maxDate}
+          held={held}
         />
       )}
       {step === 2 && (
@@ -420,6 +457,14 @@ export default function BookingDrawer({ space, onClose }) {
           attrFilter={attrFilter}
           onAttr={toggleAttr}
         />
+      )}
+      {/* Policy reminder scrolls with the step instead of pinning a tall card over the seat map on phones. */}
+      {step === 3 && (
+        <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน" className="mt-5">
+          เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show ({POLICY.points.noShow} คะแนน) และที่นั่งถูกปล่อยคืน ·
+          Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที · ยกเลิกก่อนเริ่ม 30 นาทีไม่เสียคะแนน
+          {!POLICY.enforced && <span className="mt-1 block text-xs font-medium">คะแนนข้างต้น: {PILOT_NOTE}</span>}
+        </Callout>
       )}
     </Drawer>
   )

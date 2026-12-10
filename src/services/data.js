@@ -271,9 +271,18 @@ export async function findBookingByInvite(db, token, { lock = false } = {}) {
 }
 
 /** Staff check-in lookup by the code in the booking's QR (any participant's view). */
-export async function findBookingByCheckinCode(db, code, { lock = false } = {}) {
-  if (lock) await db.query('SELECT 1 FROM bookings WHERE checkin_code = $1 FOR UPDATE', [code]);
-  const { rows } = await db.query(`${BOOKING_SQL} WHERE b.checkin_code = $1`, [code]);
+/**
+ * Staff lookup: the QR's secret check-in code, or the booking code printed under the QR
+ * (BK-2D553DE4, any case, with or without the BK- prefix) for when the camera can't scan.
+ * Staff routes only; the person still has to be standing there with the pass.
+ */
+const CODE_MATCH = `(b.checkin_code = $1 OR b.id = upper($1) OR b.id = 'BK-' || upper($1))`;
+
+export async function findBookingByCheckinCode(db, rawCode, { lock = false } = {}) {
+  const code = String(rawCode ?? '').trim();
+  if (!code) return null;
+  if (lock) await db.query(`SELECT 1 FROM bookings b WHERE ${CODE_MATCH} FOR UPDATE`, [code]);
+  const { rows } = await db.query(`${BOOKING_SQL} WHERE ${CODE_MATCH}`, [code]);
   return rows[0] ? toBooking(rows[0]) : null;
 }
 

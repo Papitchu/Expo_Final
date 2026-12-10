@@ -94,7 +94,7 @@ export function headcountLimits(booking) {
 
 /** Staff-verified check-in: status, time window and the number of people present. */
 export function validateStaffCheckin(booking, headcount, { opensAt, endsAt, now = new Date() }) {
-  if (!booking) throw new HttpError(404, 'ไม่พบรายการจองจาก QR นี้');
+  if (!booking) throw new HttpError(404, 'ไม่พบรายการจองจากรหัสนี้ · ตรวจรหัส BK- ใต้ QR ในบัตรผ่านอีกครั้ง');
   if (booking.status === 'checked_in') throw new HttpError(409, 'รายการนี้เช็กอินแล้ว');
   if (booking.status !== 'confirmed') throw new HttpError(409, 'เช็กอินได้เฉพาะรายการที่ยืนยันแล้ว');
   if (now < opensAt || now >= endsAt) throw new HttpError(409, 'ยังไม่ถึงเวลาเช็กอิน หรือหมดช่วงเวลาแล้ว');

@@ -91,7 +91,7 @@ function checkinView(booking, now = new Date()) {
 
 adminRouter.get('/checkin/:code', staffOnly, wrap(async (req, res) => {
   const booking = await findBookingByCheckinCode(db, req.params.code);
-  if (!booking) return res.status(404).json({ error: 'ไม่พบรายการจองจาก QR นี้' });
+  if (!booking) return res.status(404).json({ error: 'ไม่พบรายการจองจากรหัสนี้ · ตรวจรหัส BK- ใต้ QR ในบัตรผ่านอีกครั้ง' });
   res.json(checkinView(booking));
 }));
 

@@ -69,7 +69,6 @@ export default function UserMenu({ showAdminLink = true }) {
               <Link role="menuitem" to="/admin" className={item} onClick={() => setOpen(false)}>
                 <LayoutDashboard className="size-5 text-ink-muted" aria-hidden="true" />
                 <span className="flex-1">พื้นที่เจ้าหน้าที่</span>
-                <span className="text-xs text-ink-subtle">สาธิต</span>
               </Link>
             )}
           </div>

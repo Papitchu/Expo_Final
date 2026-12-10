@@ -1,5 +1,6 @@
-import { BarChart3, Building2, ChevronLeft, Footprints, MonitorDot, ScanLine, SlidersHorizontal, UserCog } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { BarChart3, Building2, ChevronLeft, Footprints, MonitorDot, MoreHorizontal, ScanLine, SlidersHorizontal, UserCog } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
 import { useNow } from '../hooks/useNow.js'
 import Brand, { BrandMark } from './Brand.jsx'
@@ -7,14 +8,73 @@ import { isAdmin } from '../utils/roles.js'
 import UserMenu from './UserMenu.jsx'
 
 const NAV = [
-  { to: '/admin', label: 'Live Floor Monitor', short: 'Monitor', icon: MonitorDot, end: true },
+  { to: '/admin', label: 'ภาพรวมพื้นที่สด', short: 'ภาพรวม', icon: MonitorDot, end: true },
   { to: '/admin/scan', label: 'สแกนเช็กอิน', short: 'สแกน', icon: ScanLine },
-  { to: '/admin/patrol', label: 'Patrol', short: 'Patrol', icon: Footprints },
+  { to: '/admin/patrol', label: 'ตรวจพื้นที่', short: 'ตรวจพื้นที่', icon: Footprints },
   { to: '/admin/spaces', label: 'จัดการพื้นที่', short: 'พื้นที่', icon: Building2, adminOnly: true },
-  { to: '/admin/staff', label: 'สิทธิ์เจ้าหน้าที่', short: 'Staff', icon: UserCog, adminOnly: true },
-  { to: '/admin/policies', label: 'Policies', short: 'Policies', icon: SlidersHorizontal, adminOnly: true },
-  { to: '/admin/analytics', label: 'Analytics', short: 'Analytics', icon: BarChart3 },
+  { to: '/admin/staff', label: 'สิทธิ์เจ้าหน้าที่', short: 'สิทธิ์', icon: UserCog, adminOnly: true },
+  { to: '/admin/policies', label: 'นโยบายการจอง', short: 'นโยบาย', icon: SlidersHorizontal, adminOnly: true },
+  { to: '/admin/analytics', label: 'สถิติการใช้งาน', short: 'สถิติ', icon: BarChart3 },
 ]
+// Phone tab bar holds at most 5: the first 4 plus "More" when there are extra items.
+const MAX_TABS = 5
+
+const tabLink = ({ isActive }) =>
+  `flex flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline ${isActive ? 'text-primary-ink' : 'text-ink-muted'}`
+
+function MoreTab({ items }) {
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  const ref = useRef(null)
+  const active = items.some((n) => pathname.startsWith(n.to))
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    const onDown = (e) => !ref.current?.contains(e.target) && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [open])
+
+  return (
+    <li ref={ref} className="relative flex">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="admin-more-menu"
+        onClick={() => setOpen((v) => !v)}
+        className={tabLink({ isActive: active || open })}
+      >
+        <MoreHorizontal className="size-[22px]" aria-hidden="true" />
+        เพิ่มเติม
+      </button>
+      {open && (
+        <ul id="admin-more-menu" className="absolute right-2 bottom-[calc(100%+8px)] w-56 rounded-card border border-border bg-surface p-1 shadow-raised">
+          {items.map((n) => (
+            <li key={n.to}>
+              <NavLink
+                to={n.to}
+                onClick={() => setOpen(false)}
+                className={({ isActive }) =>
+                  `flex min-h-12 items-center gap-3 rounded-control px-3 text-[15px] font-medium no-underline ${
+                    isActive ? 'bg-primary-soft text-primary-soft-ink' : 'text-ink hover:bg-surface-2'
+                  }`
+                }
+              >
+                <n.icon className="size-5 shrink-0" aria-hidden="true" />
+                {n.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
 
 function Clock() {
   const now = useNow(15_000)
@@ -33,7 +93,11 @@ const railLink = ({ isActive }) =>
 /** Staff workspace shell: left rail on desktop, icon rail on tablet, bottom bar on phone. */
 export default function AdminLayout() {
   const { user } = useAuth()
-  const nav = NAV.filter((n) => !n.adminOnly || isAdmin(user))
+  const admin = isAdmin(user)
+  const nav = NAV.filter((n) => !n.adminOnly || admin)
+  const roleLabel = admin ? 'Admin' : 'Staff'
+  const tabs = nav.length > MAX_TABS ? nav.slice(0, MAX_TABS - 1) : nav
+  const extra = nav.length > MAX_TABS ? nav.slice(MAX_TABS - 1) : []
   return (
     <div className="flex min-h-dvh bg-canvas">
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2">
@@ -42,10 +106,10 @@ export default function AdminLayout() {
 
       <aside className="sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col border-r border-border bg-surface md:flex xl:w-60">
         <div className="flex h-topbar items-center px-4 xl:px-5">
-          <NavLink to="/admin" aria-label="seat.kmutt Staff" className="grid size-11 place-items-center rounded-control xl:hidden">
+          <NavLink to="/admin" aria-label={`seat.kmutt ${roleLabel}`} className="grid size-11 place-items-center rounded-control xl:hidden">
             <BrandMark />
           </NavLink>
-          <span className="hidden xl:block"><Brand to="/admin" suffix="Staff" /></span>
+          <span className="hidden xl:block"><Brand to="/admin" suffix={roleLabel} /></span>
         </div>
         <nav aria-label="เมนูเจ้าหน้าที่" className="flex-1 px-3 py-4">
           <ul className="space-y-1">
@@ -70,9 +134,10 @@ export default function AdminLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-border bg-surface/95">
           <div className="flex h-topbar items-center justify-between gap-3 px-4 md:px-6">
-            <span className="md:hidden"><Brand to="/admin" suffix="Staff" /></span>
+            <span className="md:hidden"><Brand to="/admin" suffix={roleLabel} /></span>
             <p className="hidden items-center gap-2 text-sm text-ink-muted md:flex">
-              <span className="size-2 rounded-full bg-crowd-low" aria-hidden="true" /> พื้นที่เจ้าหน้าที่
+              <span className="size-2 rounded-full bg-crowd-low" aria-hidden="true" />
+              {admin ? 'ผู้ดูแลระบบ · จัดการพื้นที่ สิทธิ์ และนโยบายได้' : 'เจ้าหน้าที่ · สแกนเช็กอินและดูแลพื้นที่'}
             </p>
             <div className="flex items-center gap-2">
               <Clock />
@@ -86,21 +151,16 @@ export default function AdminLayout() {
       </div>
 
       <nav aria-label="เมนูเจ้าหน้าที่" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-        <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-          {nav.map((n) => (
+        <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${tabs.length + (extra.length ? 1 : 0)}, minmax(0, 1fr))` }}>
+          {tabs.map((n) => (
             <li key={n.to} className="flex">
-              <NavLink
-                to={n.to}
-                end={n.end}
-                className={({ isActive }) =>
-                  `flex flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline ${isActive ? 'text-primary-ink' : 'text-ink-muted'}`
-                }
-              >
+              <NavLink to={n.to} end={n.end} className={tabLink}>
                 <n.icon className="size-[22px]" aria-hidden="true" />
                 {n.short}
               </NavLink>
             </li>
           ))}
+          {extra.length > 0 && <MoreTab items={extra} />}
         </ul>
       </nav>
     </div>

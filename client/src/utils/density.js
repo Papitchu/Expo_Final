@@ -24,6 +24,8 @@ export function groupByBuilding(spaces) {
   for (const s of spaces) {
     const g = groups.get(s.building) ?? {
       name: s.building, buildingId: s.buildingId ?? null, spaces: [], activeCount: 0, capacity: 0,
+      // Every space in a building shares the building's opening hours.
+      hours: s.hours ?? null,
       own: { lat: s.buildingLat, lng: s.buildingLng },
     }
     g.spaces.push(s)

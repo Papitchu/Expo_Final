@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CalendarDays, QrCode, ShieldCheck, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, CalendarX2, QrCode, ShieldCheck, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMyBookings } from '../context/bookings.js'
@@ -7,7 +7,9 @@ import { createBooking } from '../services/bookings.js'
 import { PILOT_NOTE, POLICY } from '../services/demo.js'
 import { getAvailability } from '../services/spaces.js'
 import { crowdLevel } from '../utils/density.js'
-import { isOpenAt } from '../utils/time.js'
+import { hoursOn, liveStatus, overrideLabel, rangeLabel, slotsFor } from '../../../shared/hours.js'
+import { BuildingHours } from './HoursBadge.jsx'
+import { useNow } from '../hooks/useNow.js'
 import { addDays, categoryLabel, formatDate, slotLabel, toDateString } from '../utils/format.js'
 import { ATTRIBUTES, fullSeatId, seatAttributes, zonesFor } from '../utils/seats.js'
 import CrowdBadge from './CrowdBadge.jsx'
@@ -38,10 +40,12 @@ function slotRemainingText(slot, category) {
 
 /* ---------------- Step 1 ---------------- */
 
-function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
+function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, now }) {
   const today = toDateString()
   const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
-  const dayFull = slots?.every((x) => x.past || x.remaining <= 0)
+  const closedDay = day && !day.open
+  const dayFull = !closedDay && slots?.every((x) => x.past || x.remaining <= 0)
+  const nextOpenDay = days.find((d) => d > date && hoursOn(space.hours, d).open)
 
   return (
     <div className="space-y-6">
@@ -51,20 +55,29 @@ function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
           {days.map((d) => {
             const p = dayParts(d)
             const active = d === date
+            const hours = hoursOn(space.hours, d)
+            const shut = !hours.open
+            const special = hours.source === 'override' && hours.open
             return (
               <button
                 key={d}
                 type="button"
                 aria-pressed={active}
-                aria-label={formatDate(d)}
+                aria-label={`${formatDate(d)} · ${shut ? `ปิด${hours.note ? ` (${hours.note})` : ''}` : rangeLabel(hours)}`}
                 onClick={() => onDate(d)}
                 className={`flex min-w-[60px] shrink-0 flex-col items-center rounded-control border px-2 py-2 transition-colors ${
-                  active ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface text-ink hover:border-border-strong'
+                  active
+                    ? 'border-primary bg-primary text-on-primary'
+                    : shut
+                      ? 'hatch border-border bg-surface-2 text-ink-subtle'
+                      : 'border-border bg-surface text-ink hover:border-border-strong'
                 }`}
               >
                 <span className={`text-xs ${active ? '' : 'text-ink-muted'}`}>{d === today ? 'วันนี้' : p.weekday}</span>
                 <span className="text-lg leading-7 font-bold tabular">{p.day}</span>
-                <span className={`text-xs ${active ? '' : 'text-ink-subtle'}`}>{p.month}</span>
+                <span className={`text-xs ${active ? '' : shut ? 'font-semibold' : special ? 'font-semibold text-primary-ink' : 'text-ink-subtle'}`}>
+                  {shut ? 'ปิด' : special ? overrideLabel(hours.status).replace('เวลา', '') : p.month}
+                </span>
               </button>
             )
           })}
@@ -72,8 +85,19 @@ function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
       </fieldset>
 
       <fieldset className="min-w-0">
-        <legend className="mb-3 text-sm font-semibold">ช่วงเวลา (1 ชั่วโมง)</legend>
-        {!slots ? (
+        <legend className="mb-3 text-sm font-semibold">
+          ช่วงเวลา (1 ชั่วโมง){day?.open && <span className="ml-1 font-normal text-ink-muted">· เปิด {rangeLabel(day)}{day.note ? ` · ${day.note}` : ''}</span>}
+        </legend>
+        {closedDay ? (
+          <Callout tone="neutral" icon={CalendarX2} title={`${space.building} ปิดในวันที่เลือก`}>
+            {day.note ? `${day.status === 'maintenance' ? 'ปิดปรับปรุง' : overrideLabel(day.status)}: ${day.note}` : 'ไม่มีรอบให้จองในวันที่เลือก'}
+            {nextOpenDay && (
+              <button type="button" onClick={() => onDate(nextOpenDay)} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
+                ไปวันที่เปิดถัดไป ({formatDate(nextOpenDay)})
+              </button>
+            )}
+          </Callout>
+        ) : !slots ? (
           <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -114,6 +138,9 @@ function DateTimeStep({ space, date, onDate, slots, slot, onSlot, maxDate }) {
           </Callout>
         )}
       </fieldset>
+      <div className="border-t border-border pt-5">
+        <BuildingHours schedule={space.hours} buildingName={space.building} now={now} />
+      </div>
       {(space.amenities?.length > 0 || space.rules?.length > 0) && (
         <div className="space-y-5 border-t border-border pt-5">
           <FacilityList space={space} />
@@ -235,8 +262,14 @@ export default function BookingDrawer({ space, onClose }) {
   const today = toDateString()
   const maxDate = addDays(today, BOOKING_WINDOW_DAYS)
 
+  const now = useNow(60_000)
   const [step, setStep] = useState(1)
-  const [date, setDate] = useState(today)
+  // Start on the first date the building is open and still has a slot ahead (today is often closed at night).
+  const [date, setDate] = useState(() => {
+    const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
+    const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
+    return days.find((d) => slotsFor(hoursOn(space.hours, d)).some((s) => d > today || Number(s.slice(0, 2)) >= hourNow)) ?? today
+  })
   const [slot, setSlot] = useState('')
   const zones = useMemo(() => zonesFor(space), [space])
   const [zone, setZone] = useState(zones.length === 1 ? zones[0].id : '')
@@ -246,7 +279,7 @@ export default function BookingDrawer({ space, onClose }) {
   const [busy, setBusy] = useState(false)
 
   const slots = usePolling(() => getAvailability(space.id, date), 15_000, `${space.id}|${date}`)
-  const selectedSlot = slots.data?.find((x) => x.slot === slot)
+  const selectedSlot = slots.data?.slots.find((x) => x.slot === slot)
   const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
   const isLibrary = space.category === 'library'
   const isMeeting = space.category === 'meeting'
@@ -287,13 +320,15 @@ export default function BookingDrawer({ space, onClose }) {
     step === 1 && !slot ? 'เลือกช่วงเวลาก่อน' : step === 2 && !zone ? 'เลือกโซนก่อน' : step === 3 && !ready ? 'เลือกที่นั่งบนผังก่อนยืนยัน' : ''
 
   const { label: crowdText } = crowdLevel(space.density)
+  const live = liveStatus(space.hours, now)
+  const nowText = live.state === 'closed' ? `ตอนนี้ปิดอยู่ · ${live.detail}` : `ตอนนี้${crowdText}${live.state === 'closing_soon' ? ` · ใกล้ปิด ${live.detail}` : ''}`
 
   return (
     <Drawer
       open
       onClose={onClose}
       title={space.name}
-      subtitle={`${categoryLabel(space.category)} · ${space.building} ${space.floor} · ${isOpenAt() ? `ตอนนี้${crowdText}` : 'ตอนนี้ปิดอยู่'}`}
+      subtitle={`${categoryLabel(space.category)} · ${space.building} ${space.floor} · ${nowText}`}
       header={<Stepper steps={STEPS} current={step} onStep={setStep} />}
       footer={
         <div className="space-y-3">
@@ -342,7 +377,9 @@ export default function BookingDrawer({ space, onClose }) {
           space={space}
           date={date}
           onDate={changeDate}
-          slots={slots.data}
+          slots={slots.data?.slots}
+          day={slots.data?.day}
+          now={now}
           slot={slot}
           onSlot={(v) => {
             setSlot(v)

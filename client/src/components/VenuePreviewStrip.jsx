@@ -7,10 +7,13 @@ import { EmptyState, SectionTitle } from './ui.jsx'
 import VenueThumb from './VenueThumb.jsx'
 import { Armchair } from 'lucide-react'
 
-/** The 3–4 venues with the most room right now. */
-export default function VenuePreviewStrip({ spaces, closed = false }) {
+/**
+ * The 3–4 venues with the most room right now, open buildings first. `closed` = every building
+ * is closed (the strip then offers the next round); `isClosed(space)` = that space's building is.
+ */
+export default function VenuePreviewStrip({ spaces, closed = false, isClosed = () => closed }) {
   const top = [...spaces]
-    .filter((s) => s.density < 1)
+    .filter((s) => closed || (!isClosed(s) && s.density < 1))
     .sort((a, b) => a.density - b.density || b.capacity - b.activeCount - (a.capacity - a.activeCount))
     .slice(0, 4)
 
@@ -35,6 +38,7 @@ export default function VenuePreviewStrip({ spaces, closed = false }) {
         <ul className="card divide-y divide-border">
           {top.map((s, i) => {
             const free = Math.max(0, s.capacity - s.activeCount)
+            const shut = isClosed(s)
             return (
               <li key={s.id} className="flex items-center gap-4 p-3 md:p-4">
                 <VenueThumb space={s} showTag={false} className="h-16 w-20 shrink-0 rounded-control md:h-[72px] md:w-28" />
@@ -43,14 +47,14 @@ export default function VenuePreviewStrip({ spaces, closed = false }) {
                   <p className="truncate text-sm text-ink-muted">
                     {categoryLabel(s.category)} · {s.building} {s.floor}
                   </p>
-                  {!closed && (
+                  {!shut && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
                       <CrowdBadge density={s.density} />
                     </div>
                   )}
                 </div>
                 <div className="hidden shrink-0 text-right md:block">
-                  {closed ? (
+                  {shut ? (
                     <p className="text-sm text-ink-muted tabular">{s.capacity} ที่นั่ง</p>
                   ) : (
                     <>

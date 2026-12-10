@@ -6,8 +6,8 @@ import { crowdGlyphMarkup } from '../utils/crowdGlyph.js'
 import { crowdLevel } from '../utils/density.js'
 import { formatDistance } from '../utils/distance.js'
 import { CAMPUS_CENTER, toPlan } from '../utils/geo.js'
-import { nextOpenLabel } from '../utils/time.js'
 import CrowdBadge, { CrowdGlyph, CrowdLegend, CrowdMeter } from './CrowdBadge.jsx'
+import { OpenStatusBadge } from './HoursBadge.jsx'
 import SchematicPlan from './SchematicPlan.jsx'
 import { Skeleton } from './ui.jsx'
 
@@ -18,16 +18,22 @@ const FALLBACK_MESSAGES = {
   unavailable: 'เบราว์เซอร์นี้ไม่รองรับตำแหน่ง',
 }
 
-const pinLabel = (b, closed) => {
-  if (closed) return `${b.name}: ปิดอยู่`
+/** A building is closed when its own opening hours say so (shared/hours.js via the API). */
+const isClosed = (b) => b.live?.state === 'closed'
+const soon = (b) => (b.live?.state === 'closing_soon' ? ' · ใกล้ปิด' : '')
+
+const pinText = (b) => {
+  if (isClosed(b)) return b.live?.label ?? 'ปิดอยู่'
   const { label, pct } = crowdLevel(b.density)
-  return `${b.name}: ${label} ${pct}%`
+  return `${label} • ${pct}%${soon(b)}`
 }
+const pinLabel = (b) => `${b.name}: ${pinText(b)}${isClosed(b) && b.live?.detail ? ` · ${b.live.detail}` : ''}`
 
 /** Neutral stand-in for the crowd glyph while spaces are closed: no colour, no %. */
 const CLOSED_DOT = '<span style="display:block;width:14px;height:14px;border-radius:999px;background:#A8A29E"></span>'
 
-function ClosedBadge() {
+function ClosedBadge({ live }) {
+  if (live?.day?.status === 'maintenance') return <OpenStatusBadge live={live} compact className="h-7 shrink-0" />
   return (
     <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-pill bg-surface-2 px-2.5 text-xs font-semibold text-ink-muted">
       <Moon className="size-3.5" aria-hidden="true" /> ปิดอยู่
@@ -37,17 +43,18 @@ function ClosedBadge() {
 
 /* ---------------- Google Maps ---------------- */
 
-function pinMarkup(b, selected, closed) {
-  const { level, label, pct } = crowdLevel(b.density)
+function pinMarkup(b, selected) {
+  const closed = isClosed(b)
+  const { level } = crowdLevel(b.density)
   const ring = selected ? 'outline outline-[3px] outline-[#1C1917] scale-110' : ''
   return `
     <span class="grid size-11 place-items-center rounded-full bg-white shadow-pin ${ring}">${closed ? CLOSED_DOT : crowdGlyphMarkup(level, 26)}</span>
     <span class="mt-1 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#1C1917] shadow-pin">
-      ${b.name} · ${closed ? 'ปิดอยู่' : `${label} • ${pct}%`}
+      ${b.name} · ${pinText(b)}
     </span>`
 }
 
-function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }) {
+function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail }) {
   const boxRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new globalThis.Map())
@@ -105,8 +112,8 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
       const pos = marker.position
       if (!pos || pos.lat !== b.lat || pos.lng !== b.lng) marker.position = { lat: b.lat, lng: b.lng }
       const el = marker.content
-      el.innerHTML = pinMarkup(b, selected === b.name, closed)
-      el.setAttribute('aria-label', pinLabel(b, closed))
+      el.innerHTML = pinMarkup(b, selected === b.name)
+      el.setAttribute('aria-label', pinLabel(b))
       el.setAttribute('aria-pressed', String(selected === b.name))
       marker.zIndex = selected === b.name ? 10 : 1
     }
@@ -143,13 +150,14 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onFail, closed }
 
 /* ---------------- SVG schematic fallback ---------------- */
 
-function SchematicCampusMap({ buildings, selected, onSelect, closed }) {
+function SchematicCampusMap({ buildings, selected, onSelect }) {
   return (
     <SchematicPlan points={buildings}>
       {(frame) =>
         buildings.map((b) => {
           const { x, y } = toPlan(b, frame)
-          const { level, label, pct } = crowdLevel(b.density)
+          const { level } = crowdLevel(b.density)
+          const closed = isClosed(b)
           const isSel = selected === b.name
           const side = x / frame.width
           return (
@@ -158,7 +166,7 @@ function SchematicCampusMap({ buildings, selected, onSelect, closed }) {
               type="button"
               onClick={() => onSelect(b.name)}
               aria-pressed={isSel}
-              aria-label={pinLabel(b, closed)}
+              aria-label={pinLabel(b)}
               data-lat={b.lat}
               data-lng={b.lng}
               style={{ left: x, top: y }}
@@ -176,7 +184,7 @@ function SchematicCampusMap({ buildings, selected, onSelect, closed }) {
                   side < 0.35 ? 'left-0' : side > 0.65 ? 'right-0' : 'left-1/2 -translate-x-1/2'
                 } ${isSel ? 'block' : 'hidden md:block'}`}
               >
-                {b.name} · {closed ? 'ปิดอยู่' : `${label} • ${pct}%`}
+                {b.name} · {pinText(b)}
               </span>
             </button>
           )
@@ -248,7 +256,7 @@ function NearestNote({ geo, nearest, buildingNames, manualBuilding, onManualBuil
  * Campus density map + building list, synced both ways.
  * Google Maps when VITE_GOOGLE_MAPS_API_KEY is set and loads; otherwise an SVG schematic with the same pins.
  */
-export default function CampusMapHero({ buildings, loading, geo, nearest, manualBuilding, onManualBuilding, updatedAt, closed = false }) {
+export default function CampusMapHero({ buildings, loading, geo, nearest, manualBuilding, onManualBuilding, updatedAt, closed = false, nextOpen = '' }) {
   const [selected, setSelected] = useState(null)
   const [googleFailed, setGoogleFailed] = useState(false)
   const gmaps = useGoogleMaps()
@@ -265,7 +273,7 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
   const time = updatedAt
     ? new Date(updatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
     : null
-  const totals = buildings.reduce((acc, b) => ({ free: acc.free + Math.max(0, b.capacity - b.activeCount), cap: acc.cap + b.capacity }), { free: 0, cap: 0 })
+  const totals = buildings.filter((b) => !isClosed(b)).reduce((acc, b) => ({ free: acc.free + Math.max(0, b.capacity - b.activeCount), cap: acc.cap + b.capacity }), { free: 0, cap: 0 })
 
   return (
     <section aria-labelledby="map-title" className="space-y-5">
@@ -275,10 +283,10 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
             <span className="relative flex size-2.5" aria-hidden="true">
               <span className={`size-2.5 rounded-full ${closed ? 'bg-ink-subtle' : 'bg-crowd-low'}`} />
             </span>
-            {closed ? 'นอกเวลาให้บริการ 08:00–20:00 น.' : `สดจากระบบจอง · อัปเดตทุก 20 วินาที${time ? ` · ล่าสุด ${time} น.` : ''}`}
+            {closed ? 'ทุกอาคารปิดอยู่ตามเวลาเปิด–ปิดของแต่ละอาคาร' : `สดจากระบบจอง · อัปเดตทุก 20 วินาที${time ? ` · ล่าสุด ${time} น.` : ''}`}
           </p>
           <h1 id="map-title" className="text-[30px] leading-10 font-bold tracking-[-0.01em] md:text-display">
-            {closed ? `ตอนนี้ปิดอยู่ · ${nextOpenLabel()}` : 'ตอนนี้ที่ไหนยังว่าง?'}
+            {closed ? `ตอนนี้ปิดอยู่${nextOpen ? ` · ${nextOpen}` : ''}` : 'ตอนนี้ที่ไหนยังว่าง?'}
           </h1>
           {closed ? (
             <p className="mt-1 text-ink-muted">
@@ -302,9 +310,9 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
               {loading ? 'กำลังโหลดแผนที่…' : 'ยังไม่มีข้อมูลพื้นที่'}
             </div>
           ) : useGoogle ? (
-            <GoogleCampusMap maps={gmaps.maps} buildings={buildings} selected={selected} onSelect={select} onFail={() => setGoogleFailed(true)} closed={closed} />
+            <GoogleCampusMap maps={gmaps.maps} buildings={buildings} selected={selected} onSelect={select} onFail={() => setGoogleFailed(true)} />
           ) : (
-            <SchematicCampusMap buildings={buildings} selected={selected} onSelect={select} closed={closed} />
+            <SchematicCampusMap buildings={buildings} selected={selected} onSelect={select} />
           )}
         </div>
 
@@ -330,6 +338,7 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
               ))}
             {buildings.map((b) => {
               const isSel = selected === b.name
+              const shut = isClosed(b)
               return (
                 <li key={b.name} ref={(el) => (el ? rowRefs.current.set(b.name, el) : rowRefs.current.delete(b.name))}>
                   <button
@@ -344,13 +353,19 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{b.name}</span>
                         <span className="block text-sm text-ink-muted tabular">
-                          {b.spaces.length} พื้นที่ · {closed ? `${b.capacity} ที่นั่ง` : `${b.activeCount}/${b.capacity} คน`}
+                          {b.spaces.length} พื้นที่ · {shut ? `${b.capacity} ที่นั่ง` : `${b.activeCount}/${b.capacity} คน`}
                           {b.distance != null && b.distance > 0 && ` · ${formatDistance(b.distance)}`}
                         </span>
+                        {b.live && b.live.state !== 'open' && (
+                          <span className={`block text-xs font-medium ${b.live.state === 'closing_soon' ? 'text-warning' : 'text-ink-muted'}`}>
+                            {b.live.state === 'closing_soon' ? `ใกล้ปิด · ${b.live.detail}` : b.live.detail}
+                            {shut && b.live.reason ? ` · ${b.live.reason}` : ''}
+                          </span>
+                        )}
                       </span>
-                      {closed ? <ClosedBadge /> : <CrowdBadge density={b.density} />}
+                      {shut ? <ClosedBadge live={b.live} /> : <CrowdBadge density={b.density} />}
                     </span>
-                    {!closed && <CrowdMeter density={b.density} className="w-full" />}
+                    {!shut && <CrowdMeter density={b.density} className="w-full" />}
                   </button>
                 </li>
               )

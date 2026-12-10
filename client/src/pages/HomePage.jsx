@@ -10,7 +10,8 @@ import { usePolling } from '../hooks/usePolling.js'
 import { listSpaces } from '../services/spaces.js'
 import { groupByBuilding } from '../utils/density.js'
 import { haversine } from '../utils/distance.js'
-import { isOpenAt } from '../utils/time.js'
+import { liveStatus, nextOpening } from '../../../shared/hours.js'
+import { campusNextOpenLabel } from '../utils/time.js'
 
 const LIVE_REFRESH_MS = 20_000
 const fetchLive = async () => ({ spaces: await listSpaces(), at: Date.now() })
@@ -24,7 +25,7 @@ const LINKS = [
 export default function HomePage() {
   const { data, error, loading, refresh } = usePolling(fetchLive, LIVE_REFRESH_MS)
   const spaces = data?.spaces ?? null
-  const open = isOpenAt(useNow(60_000))
+  const now = useNow(60_000)
 
   const geo = useGeolocation()
   const [manualBuilding, setManualBuilding] = useState('')
@@ -37,12 +38,20 @@ export default function HomePage() {
     return ref ? { lat: ref.lat, lng: ref.lng } : null
   }, [geo.status, geo.coords, manualBuilding, grouped])
 
+  // Each building follows its own opening hours; open buildings sort ahead of closed ones.
   const buildings = useMemo(() => {
-    const rows = grouped.map((b) => ({ ...b, distance: origin ? haversine(origin, b) : null }))
-    return rows.sort((a, b) => (origin ? a.distance - b.distance : a.density - b.density))
-  }, [grouped, origin])
+    const rows = grouped.map((b) => ({ ...b, live: liveStatus(b.hours, now), distance: origin ? haversine(origin, b) : null }))
+    const shut = (b) => (b.live.state === 'closed' ? 1 : 0)
+    return rows.sort((a, b) => shut(a) - shut(b) || (origin ? a.distance - b.distance : a.density - b.density))
+  }, [grouped, origin, now])
 
-  const nearest = open && origin ? buildings.find((b) => b.density < 1) : null
+  const open = !spaces || buildings.some((b) => b.live.state !== 'closed')
+  const nextOpen = open ? '' : campusNextOpenLabel(buildings.map((b) => nextOpening(b.hours, now)), now)
+  const nearest = origin ? buildings.find((b) => b.live.state !== 'closed' && b.density < 1) : null
+  const spaceClosed = useMemo(() => {
+    const byBuilding = new Map(buildings.map((b) => [b.name, b.live.state === 'closed']))
+    return (space) => byBuilding.get(space.building) ?? false
+  }, [buildings])
 
   return (
     <div className="mx-auto max-w-content space-y-12 px-4 py-6 md:px-6 md:py-10 xl:space-y-16 xl:px-8">
@@ -57,9 +66,10 @@ export default function HomePage() {
         onManualBuilding={setManualBuilding}
         updatedAt={data?.at ?? null}
         closed={!open}
+        nextOpen={nextOpen}
       />
 
-      {spaces && <VenuePreviewStrip spaces={spaces} closed={!open} />}
+      {spaces && <VenuePreviewStrip spaces={spaces} closed={!open} isClosed={spaceClosed} />}
 
       <nav aria-labelledby="next-title">
         <h2 id="next-title" className="sr-only">ไปยังหน้าอื่น</h2>

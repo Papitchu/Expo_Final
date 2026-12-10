@@ -3,11 +3,16 @@ import { spaceFacilities } from '../utils/amenities.js'
 import { formatDistance } from '../utils/distance.js'
 import { categoryLabel } from '../utils/format.js'
 import CrowdBadge, { CrowdMeter } from './CrowdBadge.jsx'
+import { OpenStatusBadge } from './HoursBadge.jsx'
 import { buttonClass } from './buttonClass.js'
 import VenueThumb from './VenueThumb.jsx'
 
-/** `featured` gives the single best match the filled CTA; the rest use outline (one filled primary per region). */
-export default function VenuePhotoCard({ space, onChoose, featured = false, closed = false }) {
+/**
+ * `featured` gives the single best match the filled CTA; the rest use outline (one filled primary per region).
+ * `live` is the building's opening status right now (shared/hours.js liveStatus).
+ */
+export default function VenuePhotoCard({ space, onChoose, featured = false, live = null }) {
+  const closed = live?.state === 'closed'
   const full = !closed && space.density >= 1
   const free = Math.max(0, space.capacity - space.activeCount)
   const facilities = spaceFacilities(space)
@@ -20,7 +25,7 @@ export default function VenuePhotoCard({ space, onChoose, featured = false, clos
         <VenueThumb space={space} className="aspect-[16/10] w-full" />
         <span className="absolute top-3 left-3">
           {closed ? (
-            <span className="inline-flex h-7 items-center rounded-pill bg-surface/95 px-2.5 text-xs font-semibold text-ink-muted shadow-xs">ปิดอยู่</span>
+            <OpenStatusBadge live={live} compact className="h-7 bg-surface/95 shadow-xs" />
           ) : (
             <CrowdBadge density={space.density} solid />
           )}
@@ -40,14 +45,18 @@ export default function VenuePhotoCard({ space, onChoose, featured = false, clos
         </div>
 
         {closed ? (
-          <p className="flex items-center justify-between text-sm">
-            <span className="text-ink-muted">ตอนนี้ปิดอยู่</span>
-            <span className="font-medium tabular">{space.capacity} ที่นั่ง</span>
+          <p className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 text-ink-muted">
+              {`${live.label} · ${live.detail}${live.reason ? ` · ${live.reason}` : ''}`}
+            </span>
+            <span className="shrink-0 font-medium tabular">{space.capacity} ที่นั่ง</span>
           </p>
         ) : (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-ink-muted">ตอนนี้</span>
+              <span className={live?.state === 'closing_soon' ? 'font-medium text-warning' : 'text-ink-muted'}>
+                {live?.state === 'closing_soon' ? `ใกล้ปิด · ${live.detail}` : 'ตอนนี้'}
+              </span>
               <span className="font-medium tabular">
                 {space.category === 'meeting' ? (space.activeCount ? 'มีการใช้งาน' : 'ว่าง') : `ว่าง ${free}/${space.capacity} ที่`}
               </span>

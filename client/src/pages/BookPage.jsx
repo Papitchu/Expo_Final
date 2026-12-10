@@ -13,7 +13,7 @@ import { creditFor, TIER_TEXT } from '../services/demo.js'
 import { listSpaces } from '../services/spaces.js'
 import { AMENITY_FILTERS, facilitySearchText, matchesAmenity } from '../utils/amenities.js'
 import { haversine } from '../utils/distance.js'
-import { isOpenAt } from '../utils/time.js'
+import { liveStatus } from '../../../shared/hours.js'
 
 const LIVE_REFRESH_MS = 20_000
 const TYPES = [
@@ -35,7 +35,7 @@ export default function BookPage() {
   const geo = useGeolocation()
   const bookings = useMyBookings()
   const credit = useMemo(() => creditFor(bookings.data ?? []), [bookings.data])
-  const open = isOpenAt(useNow(60_000))
+  const now = useNow(60_000)
 
   const type = params.get('type') ?? ''
   const query = params.get('q') ?? ''
@@ -166,7 +166,7 @@ export default function BookPage() {
             ))}
           {visible.map((s, i) => (
             <li key={s.id}>
-              <VenuePhotoCard space={s} featured={i === 0} closed={!open} onChoose={(sp) => setParam('space', sp.id)} />
+              <VenuePhotoCard space={s} featured={i === 0} live={liveStatus(s.hours, now)} onChoose={(sp) => setParam('space', sp.id)} />
             </li>
           ))}
         </ul>

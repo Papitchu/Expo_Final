@@ -1,15 +1,34 @@
+# Dependencies
 node_modules/
+
+# Environment files (keep the examples)
 .env
 .env.*
 !.env.example
+
+# Vercel
 .vercel/
+
 # Build output: `npm run build` writes the React app to the ROOT public/ only
 # (client/public/ holds source assets and must stay tracked)
 /public/
 dist/
+coverage/
+
 # Local PGlite database (npm run db:local)
 .pglite/
-# Browser-test artifacts
+
+# Tool caches and browser-test artifacts
 .playwright-mcp/
-.DS_Store
+.impeccable/hook.cache.json
+client/.impeccable/
+
+# Logs and archives
+logs/
 *.log
+*.bundle
+
+# OS and editor files
+.DS_Store
+.vscode/
+.idea/

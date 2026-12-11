@@ -246,6 +246,15 @@ const TONE_CLASS = {
   danger: 'border-danger/30 bg-danger-soft text-danger',
 }
 
+// Legend swatches sit on the card surface with no cell around them: use the stronger input border
+// and solid tone borders so each is distinguishable in dark mode (WCAG 1.4.11, 3:1).
+const LEGEND_SWATCH = {
+  regular: 'border-border-input bg-surface',
+  extended: 'border-primary bg-primary-soft',
+  special: 'border-warning bg-warning-soft',
+  closed: 'hatch border-border-input bg-surface-2',
+}
+
 const LEGEND = [
   { tone: 'regular', label: 'ตามตารางประจำสัปดาห์' },
   { tone: 'extended', label: 'ขยายเวลา / 24 ชม.' },
@@ -474,7 +483,7 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-muted">
             {LEGEND.map((l) => (
               <li key={l.tone} className="flex items-center gap-1.5">
-                <span aria-hidden="true" className={`size-3.5 rounded-[4px] border ${TONE_CLASS[l.tone]}`} />
+                <span aria-hidden="true" className={`size-4 rounded-[4px] border-2 ${LEGEND_SWATCH[l.tone]}`} />
                 {l.label}
               </li>
             ))}

@@ -152,7 +152,7 @@ export default function ActivePassCard({ booking, onChanged }) {
                   {phase.key === 'checkin' && `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show${creditOn ? ` (${POLICY.points.noShow} คะแนน)` : ''}`}
                   {phase.key === 'late' && 'เลยเวลาเช็กอินตามนโยบายแล้ว ระบบยังรับเช็กอินจนจบรอบ'}
                   {phase.key === 'inuse' && (breakUsed ? 'ใช้ Break Pass ของรอบนี้แล้ว' : `ออกไปพักได้ 1 ครั้ง ${POLICY.breakPassMin} นาที`)}
-                  {phase.key === 'break' && (phase.over ? (creditOn ? `เกินเวลาพัก ${POLICY.points.breakOverrun} คะแนน` : 'เกินเวลาพักแล้ว กรุณากลับที่นั่ง') : 'ที่นั่งยังเป็นของคุณ')}
+                  {phase.key === 'break' && (phase.over ? 'เกินเวลาพักแล้ว กรุณากลับที่นั่ง' : 'ที่นั่งยังเป็นของคุณ')}
                 </p>
               </div>
             </div>

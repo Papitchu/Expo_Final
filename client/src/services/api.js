@@ -3,9 +3,12 @@
 import { devEvent } from '../utils/devMonitor.js'
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  /** `data` is the full error body: e.g. { code, retryAfter, attemptsLeft } for OTP errors. */
+  constructor(message, status, data = {}) {
     super(message)
     this.status = status
+    this.code = data.code
+    this.data = data
   }
 }
 
@@ -41,6 +44,6 @@ export async function api(path, { method = 'GET', body, file } = {}) {
   const data = await res.json().catch(() => ({}))
   log(res.status, res.ok ? undefined : data.error)
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
-  if (!res.ok) throw new ApiError(data.error || 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', res.status)
+  if (!res.ok) throw new ApiError(data.error || 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', res.status, data)
   return data
 }

@@ -13,34 +13,27 @@ const publicUser = (row) => ({ id: row.id, email: row.email, name: row.name, rol
 
 // Removing someone from the staff list demotes them right away (services/staff.js).
 const syncRole = (user) => syncWith({ query }, user);
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
 /**
- * Demo login: the first sign-in with a KMUTT email creates the account; later sign-ins
- * must use the same password. Replace with university OAuth when it is available.
+ * Signs in an existing account. New accounts are created only by /register/verify (email OTP),
+ * so an unknown email gets the same answer as a wrong password.
  */
 authRouter.post('/login', wrap(async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   // Only KMUTT mailboxes: the same rule as the login form, enforced here for any client.
   if (!isKmuttEmail(email)) return res.status(400).json({ error: 'เข้าสู่ระบบได้เฉพาะอีเมล @mail.kmutt.ac.th เท่านั้น' });
-  if (password.length < 6) return res.status(400).json({ error: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
+  if (!password) return res.status(400).json({ error: 'กรอกรหัสผ่าน' });
 
-  let { rows } = await query('SELECT * FROM users WHERE email = $1', [email]);
+  const { rows } = await query('SELECT * FROM users WHERE email = $1', [email]);
   let user = rows[0];
-
-  if (user) {
-    const ok = user.password_hash && (await bcrypt.compare(password, user.password_hash));
-    if (!ok) return res.status(401).json({ error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
-  } else {
-    const hash = await bcrypt.hash(password, 10);
-    ({ rows } = await query(
-      `INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3)
-       ON CONFLICT (email) DO NOTHING RETURNING *`,
-      [email, email.split('@')[0], hash],
-    ));
-    user = rows[0];
-    // Lost a race with a parallel first login for the same email: ask them to retry.
-    if (!user) return res.status(409).json({ error: 'กรุณาลองเข้าสู่ระบบอีกครั้ง' });
+  // Compare against a dummy hash for unknown emails so response time does not reveal accounts.
+  const ok = (await bcrypt.compare(password, user?.password_hash || DUMMY_HASH)) && Boolean(user?.password_hash);
+  if (!ok) return res.status(401).json({ error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', code: 'bad_credentials' });
+  // Only reachable with the right password, so it reveals nothing to someone guessing.
+  if (!user.email_verified_at) {
+    return res.status(403).json({ error: 'ยืนยันอีเมลก่อนเข้าสู่ระบบ สมัครด้วยอีเมลนี้อีกครั้งเพื่อรับรหัสยืนยัน', code: 'email_unverified' });
   }
 
   user = await syncRole(user);

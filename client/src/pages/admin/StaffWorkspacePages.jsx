@@ -9,7 +9,7 @@ import UndoToast from '../../components/UndoToast.jsx'
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import { usePolling } from '../../hooks/usePolling.js'
 import { getSettings, saveSettings, setFeatures, useCreditEnabled } from '../../services/features.js'
-import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/policy.js'
+import { ALERT_TEXT, alertsFrom, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/policy.js'
 import { listSpaces } from '../../services/spaces.js'
 import { seatAttributes } from '../../utils/seats.js'
 
@@ -30,7 +30,7 @@ function useReleased() {
   return useSyncExternalStore(releaseStore.subscribe, releaseStore.get)
 }
 
-/** Release with a presence check first (wrong release costs a student points), then 5 s undo. */
+/** Release with a presence check first, then 5 s undo. Releasing never changes a credit score. */
 function useRelease() {
   const [toast, setToast] = useState(null)
   const [pending, setPending] = useState(null)
@@ -68,7 +68,11 @@ function useRelease() {
       <p className="font-medium text-ink">ยืนยันว่าคุณอยู่ที่ที่นั่ง {pending.seatId} และไม่มีผู้ใช้งานอยู่จริง</p>
       <p>{ALERT_TEXT[pending.kind](pending.minutes)} · {pending.spaceName}</p>
       <p>
-        {creditOn && `ผู้จองจะถูกหัก ${ALERT_PENALTY[pending.kind]} คะแนน · `}เลิกทำได้ภายใน 5 วินาทีหลังยืนยัน
+        {creditOn &&
+          (pending.kind === 'noshow'
+            ? `การปล่อยที่นั่งไม่หักคะแนน · ระบบหัก No-show ${POLICY.points.noShow} คะแนนเองเมื่อจบรอบหากผู้จองไม่เช็กอิน · `
+            : 'การปล่อยที่นั่งไม่หักคะแนนของผู้จอง · ')}
+        เลิกทำได้ภายใน 5 วินาทีหลังยืนยัน
       </p>
     </ConfirmDialog>
   )
@@ -276,8 +280,6 @@ const FIELDS = [
   { key: 'grace', label: 'ระยะเวลาเช็กอินหลังเริ่มรอบ', unit: 'นาที', min: 5, max: 30 },
   { key: 'breakMin', label: 'ความยาว Break Pass', unit: 'นาที', min: 15, max: 90 },
   { key: 'noShow', label: 'โทษ No-show', unit: 'คะแนน', min: -30, max: 0 },
-  { key: 'overrun', label: 'โทษพักเกินเวลา', unit: 'คะแนน', min: -30, max: 0 },
-  { key: 'hogging', label: 'โทษยึดที่นั่ง', unit: 'คะแนน', min: -30, max: 0 },
 ]
 
 /** Admin switch for the whole credit-score system, saved on the server (app_settings). */
@@ -357,8 +359,6 @@ export function PoliciesPage() {
       grace: POLICY.checkinGraceMin,
       breakMin: POLICY.breakPassMin,
       noShow: POLICY.points.noShow,
-      overrun: POLICY.points.breakOverrun,
-      hogging: POLICY.points.hogging,
       exam: false,
     }),
     [],

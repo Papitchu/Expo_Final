@@ -9,8 +9,8 @@ import { fullSeatId } from '../utils/seats.js'
 export const POLICY = {
   checkinGraceMin: 15,
   breakPassMin: 45,
-  // Mirrors src/services/credit.js (CREDIT_POLICY); breakOverrun and hogging apply when staff release a seat.
-  points: { noShow: -10, breakOverrun: -5, hogging: -15, lateCancel: -3, completed: +2 },
+  // Mirrors src/services/credit.js (CREDIT_POLICY): the only events the server scores.
+  points: { noShow: -10, lateCancel: -3, completed: +2 },
   thresholds: { limited: 70, suspended: 40 },
   lateCancelMin: 30,
 }
@@ -127,13 +127,6 @@ export const ALERT_TEXT = {
   noshow: (m) => `ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${POLICY.checkinGraceMin} นาที)`,
   break: (m) => `พัก ${m} นาที (เกินสิทธิ์ ${POLICY.breakPassMin} นาที)`,
   hogging: (m) => `วางของทิ้งไว้ ${m} นาที`,
-}
-
-/** Penalty the student receives when staff release the seat for this reason. */
-export const ALERT_PENALTY = {
-  noshow: POLICY.points.noShow,
-  break: POLICY.points.breakOverrun,
-  hogging: POLICY.points.hogging,
 }
 
 /** Zone × hour occupancy (%) for the analytics heatmap. */

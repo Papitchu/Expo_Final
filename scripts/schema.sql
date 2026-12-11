@@ -221,3 +221,51 @@ INSERT INTO app_settings (key, value) VALUES ('credit_score_enabled', 'true') ON
 -- Set when the owner cancels within the late-cancel window before the slot starts (a credit
 -- penalty). Cancellations by staff (building closed) never set it.
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS late_cancel BOOLEAN NOT NULL DEFAULT false;
+
+-- ---------------------------------------------------------------------------------------
+-- Email OTP verification (added 2026-12-11). Additive and idempotent.
+-- ---------------------------------------------------------------------------------------
+
+-- Accounts prove their KMUTT mailbox before they can sign in. The column is added and the
+-- accounts that existed before email verification are backfilled exactly once, so a later run
+-- of this file never verifies an account by accident.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'email_verified_at'
+  ) THEN
+    ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMPTZ;
+    UPDATE users SET email_verified_at = now();
+  END IF;
+END $$;
+
+-- One live code per (email, purpose). code_hash = HMAC-SHA256(OTP_SECRET, purpose:email:code);
+-- the code itself is never stored. Registration keeps the pending name and password hash here,
+-- so no account exists until the mailbox is proven.
+CREATE TABLE IF NOT EXISTS otp_verifications (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email TEXT NOT NULL CHECK (email = lower(email)),
+  purpose TEXT NOT NULL CHECK (purpose IN ('register', 'reset_password')),
+  code_hash TEXT NOT NULL,
+  pending_name TEXT,
+  pending_password_hash TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  resend_count INTEGER NOT NULL DEFAULT 0,
+  last_sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS otp_verifications_live_idx ON otp_verifications (email, purpose) WHERE used_at IS NULL;
+
+-- Every OTP email sent (or deliberately not sent), for the per-email and per-IP hourly limits.
+-- Kept in Postgres: serverless instances share no memory. Rows older than a day are pruned.
+CREATE TABLE IF NOT EXISTS otp_send_log (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email TEXT NOT NULL,
+  ip TEXT,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS otp_send_log_email_idx ON otp_send_log (email, sent_at);
+CREATE INDEX IF NOT EXISTS otp_send_log_ip_idx ON otp_send_log (ip, sent_at);

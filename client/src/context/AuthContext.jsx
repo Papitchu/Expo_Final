@@ -44,12 +44,19 @@ export default function AuthProvider({ children }) {
     setStatus('authenticated')
   }, [])
 
+  /** After an OTP flow the server has already started the session: just adopt the user. */
+  const signIn = useCallback((me) => {
+    devEvent('auth', `Signed in after email code · role ${me.role}`, { email: me.email, role: me.role })
+    setUser(me)
+    setStatus('authenticated')
+  }, [])
+
   const logout = useCallback(async () => {
     await logoutRequest().catch(() => {})
     devEvent('auth', 'Logged out')
     clearSession()
   }, [clearSession])
 
-  const value = useMemo(() => ({ user, status, login, logout }), [user, status, login, logout])
+  const value = useMemo(() => ({ user, status, login, signIn, logout }), [user, status, login, signIn, logout])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

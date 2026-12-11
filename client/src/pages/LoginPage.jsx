@@ -1,10 +1,15 @@
-import { ArrowRight, CalendarCheck, Eye, EyeOff, Map, QrCode } from 'lucide-react'
+// Sign in, and "forgot password" (?mode=forgot): email → 6-digit code → new password.
+// New accounts come from /register; the server never creates one at sign-in.
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import Brand from '../components/Brand.jsx'
-import { CrowdGlyph } from '../components/CrowdBadge.jsx'
-import { Button, Callout } from '../components/ui.jsx'
+import AuthShell from '../components/auth/AuthShell.jsx'
+import { AUTH_INPUT, PASSWORD_MIN, timersFrom } from '../components/auth/fields.js'
+import OtpStep from '../components/auth/OtpStep.jsx'
+import PasswordField from '../components/auth/PasswordField.jsx'
+import { Button } from '../components/ui.jsx'
 import { useAuth } from '../context/auth.js'
+import { forgotPassword, resetPassword } from '../services/auth.js'
 import { KMUTT_EMAIL_DOMAIN, isKmuttEmail } from '../utils/email.js'
 
 /** Only allow same-app relative redirects (blocks //evil.com). */
@@ -12,168 +17,219 @@ function safeNext(value) {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : '/'
 }
 
-const POINTS = [
-  { icon: Map, title: 'ดูความหนาแน่นแบบเรียลไทม์', body: 'เตรียมพร้อมก่อนออกเดินทาง' },
-  { icon: CalendarCheck, title: 'เลือกที่นั่งตามที่ต้องการ', body: 'ปลั๊กไฟ WIFI หรือห้องประชุม' },
-  { icon: QrCode, title: 'เช็กอินด้วย QR CODE', body: 'ชวนเพื่อนจองห้องประชุมได้ในไม่กี่วินาที' },
-]
-
-function PreviewCard() {
-  const rows = [
-    ['หอสมุด', 'low', 'ว่าง • 32%'],
-    ['อาคารเรียนรวม 2', 'moderate', 'ปานกลาง • 64%'],
-    ['Learning Exchange', 'high', 'หนาแน่น • 88%'],
-  ]
+function EmailField({ id, value, onChange, invalid }) {
   return (
-    <div aria-hidden="true" className="card w-full max-w-sm p-4 text-ink">
-      <p className="mb-3 text-sm font-semibold">ตอนนี้ที่ไหนยังว่าง?</p>
-      <ul className="space-y-2">
-        {rows.map(([name, level, text]) => (
-          <li key={name} className="flex items-center justify-between gap-3 rounded-control bg-surface-2 px-3 py-2.5">
-            <span className="truncate text-sm font-medium">{name}</span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
-              <CrowdGlyph level={level} size={12} /> {text}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium">อีเมลมหาวิทยาลัย</span>
+      <input
+        autoComplete="username"
+        name="email"
+        type="email"
+        inputMode="email"
+        placeholder={`name@${KMUTT_EMAIL_DOMAIN}`}
+        required
+        value={value}
+        onChange={onChange}
+        className={AUTH_INPUT}
+        aria-describedby={`${id}-help`}
+        aria-invalid={invalid || undefined}
+      />
+      <span id={`${id}-help`} className="block text-xs text-ink-subtle">ต้องลงท้ายด้วย @{KMUTT_EMAIL_DOMAIN}</span>
+    </label>
   )
 }
 
-export default function LoginPage() {
-  const { status, login } = useAuth()
-  const [params] = useSearchParams()
-  const [error, setError] = useState('')
+const ErrorText = ({ children }) => (
+  <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm font-medium text-danger">{children}</p>
+)
+
+function SignInForm({ email, setEmail, onForgot }) {
+  const { login } = useAuth()
+  const [error, setError] = useState(null) // { message, code }
   const [busy, setBusy] = useState(false)
-  const [show, setShow] = useState(false)
 
-  if (status === 'loading') return <p className="grid min-h-dvh place-items-center text-ink-muted">กำลังตรวจสอบการเข้าสู่ระบบ…</p>
-  if (status === 'authenticated') return <Navigate to={safeNext(params.get('next'))} replace />
-
-  async function submitLogin(event) {
+  async function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const email = String(form.get('email')).trim()
+    const value = email.trim()
     // Checked here for a clear message; the server enforces the same rule.
-    // noValidate: our own messages instead of the browser's generic tooltip.
-    if (!isKmuttEmail(email)) {
-      setError(`เข้าสู่ระบบได้เฉพาะอีเมล @${KMUTT_EMAIL_DOMAIN} เท่านั้น`)
+    if (!isKmuttEmail(value)) {
+      setError({ message: `เข้าสู่ระบบได้เฉพาะอีเมล @${KMUTT_EMAIL_DOMAIN} เท่านั้น`, code: 'invalid_email' })
       event.currentTarget.elements.email.focus()
       return
     }
-    if (String(form.get('password')).length < 6) {
-      setError('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร')
+    if (!String(form.get('password'))) {
+      setError({ message: 'กรอกรหัสผ่าน' })
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await login(value, String(form.get('password')))
+    } catch (err) {
+      setError({ message: err.message, code: err.code })
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5" noValidate>
+      <EmailField
+        id="login-email"
+        value={email}
+        onChange={(e) => {
+          setEmail(e.target.value)
+          if (error) setError(null)
+        }}
+        invalid={error?.code === 'invalid_email'}
+      />
+      <PasswordField
+        label="รหัสผ่าน"
+        autoComplete="current-password"
+        required
+        invalid={error?.code === 'bad_credentials'}
+        labelAction={
+          <button type="button" onClick={onForgot} className="min-h-6 text-sm font-semibold text-primary-ink underline-offset-4 hover:underline">
+            ลืมรหัสผ่าน?
+          </button>
+        }
+      />
+      {error && (
+        <ErrorText>
+          {error.message}
+          {error.code === 'email_unverified' && (
+            <Link to="/register" className="mt-1 block font-semibold underline underline-offset-4">ไปที่หน้าสมัครสมาชิก</Link>
+          )}
+        </ErrorText>
+      )}
+      <Button type="submit" busy={busy} className="w-full">
+        {busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
+        {!busy && <ArrowRight className="size-[18px]" aria-hidden="true" />}
+      </Button>
+    </form>
+  )
+}
+
+function ForgotPasswordFlow({ email, setEmail, onDone }) {
+  const { signIn } = useAuth()
+  const [timers, setTimers] = useState(null) // set once the request went through: step 2
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const normalized = email.trim().toLowerCase()
+
+  async function submitEmail(event) {
+    event.preventDefault()
+    if (!isKmuttEmail(normalized)) {
+      setError(`ใช้ได้เฉพาะอีเมล @${KMUTT_EMAIL_DOMAIN} เท่านั้น`)
+      event.currentTarget.elements.email.focus()
       return
     }
     setBusy(true)
     setError('')
     try {
-      await login(email, String(form.get('password')))
+      setTimers(timersFrom(await forgotPassword(normalized)))
     } catch (err) {
       setError(err.message)
+    } finally {
       setBusy(false)
     }
   }
 
-  const input =
-    'h-12 w-full rounded-control border border-border-input bg-surface px-4 text-base text-ink shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+  async function verify(code, form) {
+    const password = String(form.get('newPassword') ?? '')
+    if (password.length < PASSWORD_MIN) throw new Error(`รหัสผ่านใหม่ต้องมีอย่างน้อย ${PASSWORD_MIN} ตัวอักษร`)
+    signIn(await resetPassword(normalized, code, password))
+  }
 
   return (
-    <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <section aria-label="แนะนำบริการ" className="relative hidden flex-col justify-between overflow-hidden bg-[#1C1917] p-10 text-[#F5F5F4] lg:flex xl:p-14">
-        <div aria-hidden="true" className="absolute -top-40 -right-40 size-[520px] rounded-full bg-brand opacity-20" />
-        <div aria-hidden="true" className="absolute -bottom-52 -left-24 size-[420px] rounded-full bg-brand opacity-10" />
-        <div className="relative">
-          <Brand to="/login" inverted />
-        </div>
-        <div className="relative space-y-8">
-          <div className="space-y-3">
-            <p className="text-sm font-semibold text-[#FDBA74]">พื้นที่อ่านหนังสือ KMUTT บางมด</p>
-            <h1 className="max-w-md text-[44px] leading-[56px] font-bold tracking-[-0.01em]">หาที่นั่งที่ใช่ แล้วกดจองเลย</h1>
-          </div>
-          <ul className="max-w-md space-y-4">
-            {POINTS.map((p) => (
-              <li key={p.title} className="flex gap-4">
-                <span className="grid size-11 shrink-0 place-items-center rounded-control bg-white/10 text-[#FDBA74]">
-                  <p.icon className="size-5" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block font-semibold">{p.title}</span>
-                  <span className="block text-sm text-[#A8A29E]">{p.body}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <PreviewCard />
-        </div>
-        <p className="relative text-sm text-[#A8A29E]">สำหรับนักศึกษาและบุคลากร KMUTT</p>
-      </section>
+    <div className="space-y-5">
+      <p className="text-sm font-semibold text-primary-ink" aria-live="polite">
+        ขั้นที่ {timers ? 2 : 1} จาก 2 · {timers ? 'ยืนยันรหัสและตั้งรหัสผ่านใหม่' : 'อีเมลของบัญชี'}
+      </p>
+      {timers ? (
+        <OtpStep
+          email={normalized}
+          timers={timers}
+          onTimers={setTimers}
+          submitLabel="ตั้งรหัสผ่านใหม่และเข้าสู่ระบบ"
+          onVerify={verify}
+          onResend={() => forgotPassword(normalized)}
+          onBack={() => setTimers(null)}
+        >
+          <PasswordField
+            label="รหัสผ่านใหม่"
+            name="newPassword"
+            autoComplete="new-password"
+            minLength={PASSWORD_MIN}
+            required
+            hint={`อย่างน้อย ${PASSWORD_MIN} ตัวอักษร`}
+          />
+        </OtpStep>
+      ) : (
+        <form onSubmit={submitEmail} className="space-y-5" noValidate>
+          <EmailField
+            id="forgot-email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (error) setError('')
+            }}
+            invalid={Boolean(error)}
+          />
+          {error && <ErrorText>{error}</ErrorText>}
+          <Button type="submit" busy={busy} className="w-full">
+            {busy ? 'กำลังส่งรหัส…' : 'ส่งรหัสไปที่อีเมล'}
+          </Button>
+          <Button variant="ghost" icon={ArrowLeft} onClick={onDone} className="w-full">กลับไปหน้าเข้าสู่ระบบ</Button>
+        </form>
+      )}
+    </div>
+  )
+}
 
-      <section className="flex flex-col justify-center px-5 py-10 sm:px-10">
-        <div className="mx-auto w-full max-w-[420px] space-y-8">
-          <div className="lg:hidden">
-            <Brand to="/login" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-h1 font-bold tracking-[-0.01em]">เข้าสู่ระบบ</h1>
-            <p className="text-ink-muted">ใช้อีเมลมหาวิทยาลัยเพื่อดูความหนาแน่นผู้ใช้งานและจองที่นั่ง</p>
-          </div>
+export default function LoginPage() {
+  const { status } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const [email, setEmail] = useState('')
+  const forgot = params.get('mode') === 'forgot'
+  const setMode = (mode) => {
+    const next = new URLSearchParams(params)
+    if (mode) next.set('mode', mode)
+    else next.delete('mode')
+    setParams(next)
+  }
 
-          <form onSubmit={submitLogin} className="space-y-5" noValidate>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium">อีเมลมหาวิทยาลัย</span>
-              <input
-                autoComplete="username"
-                name="email"
-                type="email"
-                inputMode="email"
-                placeholder="name@mail.kmutt.ac.th"
-                required
-                className={input}
-                aria-describedby="email-help"
-                aria-invalid={error.includes(KMUTT_EMAIL_DOMAIN) || undefined}
-                onChange={() => error && setError('')}
-              />
-              <span id="email-help" className="block text-xs text-ink-subtle">ต้องลงท้ายด้วย @mail.kmutt.ac.th</span>
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium">รหัสผ่าน</span>
-              <span className="relative block">
-                <input
-                  autoComplete="current-password"
-                  name="password"
-                  type={show ? 'text' : 'password'}
-                  minLength={6}
-                  required
-                  className={`${input} pr-12`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow((v) => !v)}
-                  aria-label={show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                  className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-control text-ink-subtle hover:text-ink"
-                >
-                  {show ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
-                </button>
-              </span>
-            </label>
-            {error && (
-              <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm font-medium text-danger">{error}</p>
-            )}
-            <Button type="submit" busy={busy} className="w-full">
-              {busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
-              {!busy && <ArrowRight className="size-[18px]" aria-hidden="true" />}
-            </Button>
-            <Callout tone="neutral">เข้าสู่ระบบครั้งแรกด้วยอีเมล KMUTT จะสร้างบัญชีให้อัตโนมัติ</Callout>
-          </form>
+  if (status === 'loading') return <p className="grid min-h-dvh place-items-center text-ink-muted">กำลังตรวจสอบการเข้าสู่ระบบ…</p>
+  if (status === 'authenticated') return <Navigate to={safeNext(params.get('next'))} replace />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+  return (
+    <AuthShell
+      title={forgot ? 'ลืมรหัสผ่าน' : 'เข้าสู่ระบบ'}
+      description={
+        forgot
+          ? 'กรอกอีเมลของบัญชี เราจะส่งรหัส 6 หลักเพื่อให้ตั้งรหัสผ่านใหม่'
+          : 'ใช้อีเมลมหาวิทยาลัยเพื่อดูความหนาแน่นผู้ใช้งานและจองที่นั่ง'
+      }
+      footer={
+        <div className="space-y-4 text-sm">
+          {!forgot && (
+            <p className="text-ink-muted">
+              ยังไม่มีบัญชี?{' '}
+              <Link to="/register" className="font-semibold text-primary-ink underline-offset-4 hover:underline">สมัครสมาชิก</Link>
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Link to="/onboarding" className="font-semibold text-primary-ink underline-offset-4 hover:underline">วิธีใช้งานใน 3 ขั้น</Link>
             <a href="mailto:help@kmutt.ac.th" className="text-ink-muted underline-offset-4 hover:underline">ติดต่อผู้ดูแลระบบ</a>
           </div>
         </div>
-      </section>
-    </main>
+      }
+    >
+      {forgot ? (
+        <ForgotPasswordFlow email={email} setEmail={setEmail} onDone={() => setMode('')} />
+      ) : (
+        <SignInForm email={email} setEmail={setEmail} onForgot={() => setMode('forgot')} />
+      )}
+    </AuthShell>
   )
 }

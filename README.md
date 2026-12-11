@@ -19,7 +19,7 @@ npm test                      # ทดสอบกฎการจอง (ไม�
 ไม่มี PostgreSQL บนเครื่อง? เปิด `npm run db:local` ค้างไว้อีกหน้าต่าง (ฐานข้อมูล PGlite ในโฟลเดอร์ `.pglite/`)
 แล้วใน `.env` ตั้ง `DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres` และ `PG_POOL_MAX=1`
 
-ล็อกอินด้วยอีเมล `@mail.kmutt.ac.th` และรหัสผ่านอย่างน้อย 6 ตัวอักษร (ครั้งแรกจะสมัครให้อัตโนมัติ)
+สมัครที่ `/register` ด้วยอีเมล `@mail.kmutt.ac.th` แล้วยืนยันด้วยรหัส 6 หลักที่ส่งไปทางอีเมล (ไม่ได้ตั้ง SMTP: รหัสแสดงใน console ของเซิร์ฟเวอร์) ลืมรหัสผ่านใช้ "ลืมรหัสผ่าน?" ในหน้าเข้าสู่ระบบ
 
 ## ฟีเจอร์หลัก
 
@@ -70,7 +70,11 @@ DESIGN.md PRODUCT.md    ระบบดีไซน์และการตั�
 
 | Method | Path | หน้าที่ |
 |---|---|---|
-| POST | `/api/auth/login` | เข้าสู่ระบบ / สมัครอัตโนมัติ `{ email, password }` |
+| POST | `/api/auth/login` | เข้าสู่ระบบ (บัญชีที่ยืนยันอีเมลแล้ว) `{ email, password }` |
+| POST | `/api/auth/register/request` | ส่งรหัสยืนยันสมัครสมาชิก `{ name, email, password }` |
+| POST | `/api/auth/register/verify` | ยืนยันรหัส สร้างบัญชี และเข้าสู่ระบบ `{ email, code }` |
+| POST | `/api/auth/password/forgot` | ส่งรหัสตั้งรหัสผ่านใหม่ (ตอบเหมือนกันทุกอีเมล) `{ email }` |
+| POST | `/api/auth/password/reset` | ยืนยันรหัส ตั้งรหัสผ่านใหม่ และเข้าสู่ระบบ `{ email, code, password }` |
 | POST | `/api/auth/logout` | ออกจากระบบ |
 | GET | `/api/auth/me` | ผู้ใช้ปัจจุบัน (401 ถ้ายังไม่ล็อกอิน) |
 | GET | `/api/spaces` | รายการพื้นที่ + `activeCount`, `density` |

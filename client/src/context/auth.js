@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export const AuthContext = createContext(null)
 
-/** { user, status: 'loading' | 'authenticated' | 'anonymous', login, logout } */
+/** { user, status: 'loading' | 'authenticated' | 'anonymous', login, signIn, logout } */
 export function useAuth() {
   const value = useContext(AuthContext)
   if (!value) throw new Error('useAuth must be used inside <AuthProvider>')

@@ -15,6 +15,7 @@ import JoinGroupPage from './pages/JoinGroupPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import MyBookingsPage from './pages/MyBookingsPage.jsx'
 import OnboardingPage from './pages/OnboardingPage.jsx'
+import RegisterPage from './pages/RegisterPage.jsx'
 
 // Staff-only pages load on demand: the QR scanner alone is ~300 kB students never need.
 const ManageSpacesPage = lazy(() => import('./pages/admin/ManageSpacesPage.jsx'))
@@ -48,6 +49,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route element={<ProtectedRoute />}>
             <Route element={<AdminRoute />}>

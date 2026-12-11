@@ -4,11 +4,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieSession from 'cookie-session';
-import { pool, query } from './db.js';
+import { pool, query, transaction } from './db.js';
 import { HttpError } from './http.js';
 import { ensureSchema } from './migrate.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
+import { createOtpRouter } from './routes/otp.js';
+import * as mailer from './services/mailer.js';
+import { syncRole } from './services/staff.js';
 import { bookingsRouter } from './routes/bookings.js';
 import { imagesRouter } from './routes/images.js';
 import { spacesRouter } from './routes/spaces.js';
@@ -42,6 +45,11 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Upgrade the database schema (once per instance) before any route that queries it.
 app.use('/api', ensureSchema(pool));
 app.use('/api/auth', authRouter);
+app.use('/api/auth', createOtpRouter({
+  db: { query, transaction },
+  mailer,
+  syncRole: (user) => syncRole({ query }, user),
+}));
 app.use('/api/images', imagesRouter);
 // Expire unfilled meeting groups / complete finished slots before reading or booking.
 app.use(['/api/spaces', '/api/bookings', '/api/admin/checkin'], (req, res, next) => {
@@ -66,7 +74,7 @@ if (!process.env.VERCEL) {
 
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, next) => {
-  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+  if (error instanceof HttpError) return res.status(error.status).json({ ...error.extra, error: error.message });
   if (error.type === 'entity.too.large') {
     return res.status(413).json({ error: 'ไฟล์หรือข้อมูลที่ส่งมาใหญ่เกินไป' });
   }

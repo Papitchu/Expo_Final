@@ -5,14 +5,33 @@ import nodemailer from 'nodemailer';
 
 let transport = null;
 
+const clean = (value) => String(value ?? '').trim().replace(/^["']|["']$/g, '');
+
+/**
+ * SMTP settings from the environment, forgiving of common mistakes in dashboard values:
+ * stray spaces/quotes, a Google App Password pasted with its display spaces, and SMTP_SECURE
+ * not matching the port (465 = implicit TLS, 587 = STARTTLS).
+ */
+export function smtpConfig(env = process.env) {
+  const user = clean(env.SMTP_USER);
+  const pass = clean(env.SMTP_PASS).replace(/\s+/g, '');
+  if (!user || !pass) return null;
+  const port = Number(clean(env.SMTP_PORT)) || 465;
+  const secure = port === 465 ? true : port === 587 ? false : clean(env.SMTP_SECURE) !== 'false';
+  return { host: clean(env.SMTP_HOST) || 'smtp.gmail.com', port, secure, auth: { user, pass } };
+}
+
+// Misspelled names in the hosting dashboard are silently ignored by the app: say so in the logs.
+const MISTAKES = { OPT_SECRET: 'OTP_SECRET', MAIL_FORM: 'MAIL_FROM' };
+for (const [wrong, right] of Object.entries(MISTAKES)) {
+  if (process.env[wrong] && !process.env[right]) console.warn(`[mailer] ${wrong} is set but the app reads ${right}: rename it.`);
+}
+
 function getTransport() {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
-  transport ??= nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: (process.env.SMTP_SECURE ?? 'true') !== 'false',
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-  });
+  const config = smtpConfig();
+  if (!config) return null;
+  // Fail in seconds, not at the platform's function timeout, so the user sees an error and can retry.
+  transport ??= nodemailer.createTransport({ ...config, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
   return transport;
 }
 
@@ -24,7 +43,13 @@ export async function sendMail({ to, subject, text, html, devNote }) {
     console.log(`\n[mailer] to ${to} · ${subject}\n[mailer] ${devNote ?? text}\n`);
     return { delivered: false };
   }
-  await smtp.sendMail({ from: process.env.MAIL_FROM || `Seatsense <${process.env.SMTP_USER}>`, to, subject, text, html });
+  try {
+    await smtp.sendMail({ from: clean(process.env.MAIL_FROM) || `Seatsense <${clean(process.env.SMTP_USER)}>`, to, subject, text, html });
+  } catch (error) {
+    const { host, port, secure } = smtpConfig();
+    console.error(`[mailer] SMTP ${host}:${port} (secure=${secure}) failed: ${error.code ?? ''} ${error.message}`);
+    throw error;
+  }
   return { delivered: true };
 }
 

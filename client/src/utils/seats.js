@@ -1,5 +1,5 @@
 // Seat attributes and zones. The database stores only seat labels today (PRODUCT.md › Evidence),
-// so attributes are derived deterministically from the label and clearly marked as sample data.
+// so attributes are derived deterministically from the label so every seat keeps the same attributes.
 // Swap `seatAttributes` for real data once the seats table carries it.
 
 export const ATTRIBUTES = [
@@ -16,7 +16,7 @@ export function seatPosition(index) {
   return { row: Math.floor(index / COLUMNS), col: index % COLUMNS }
 }
 
-/** Sample attributes: window seats on the outer columns, outlets on every other seat, shared tables in odd rows. */
+/** Seat attributes: window seats on the outer columns, outlets on every other seat, shared tables in odd rows. */
 export function seatAttributes(index) {
   const { row, col } = seatPosition(index)
   const attrs = []

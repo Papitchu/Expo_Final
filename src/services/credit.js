@@ -1,0 +1,63 @@
+// Credit score (PRODUCT.md › Credit score), computed from the owner's real booking history, so
+// there is nothing to keep in sync. Only bookings the user owns count.
+//   completed with a check-in   +2
+//   completed without check-in  −10 (no-show)
+//   owner cancelled late        −3
+// Score starts at 100, stays within 0–100. Below SUSPENDED the account cannot book for
+// SUSPEND_DAYS, then restarts at RESET_SCORE. Below LIMITED it may hold one booking per day.
+
+export const CREDIT_POLICY = {
+  start: 100,
+  points: { noShow: -10, lateCancel: -3, completed: 2 },
+  thresholds: { limited: 70, suspended: 40 },
+  suspendDays: 7,
+  resetScore: 50,
+  lateCancelMinutes: 30,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Pure fold over events [{ at: Date, points }] (any order). */
+export function scoreFrom(events, now = new Date(), policy = CREDIT_POLICY) {
+  const sorted = [...events].sort((a, b) => a.at - b.at);
+  let score = policy.start;
+  let suspendedUntil = null;
+  for (const e of sorted) {
+    if (suspendedUntil && e.at >= suspendedUntil) {
+      score = policy.resetScore;
+      suspendedUntil = null;
+    }
+    score = Math.max(0, Math.min(100, score + e.points));
+    if (!suspendedUntil && score < policy.thresholds.suspended) suspendedUntil = new Date(e.at.getTime() + policy.suspendDays * DAY_MS);
+  }
+  if (suspendedUntil && now >= suspendedUntil) {
+    score = policy.resetScore;
+    suspendedUntil = null;
+  }
+  const tier = suspendedUntil ? 'suspended' : score >= policy.thresholds.limited ? 'normal' : 'limited';
+  return { score, tier, suspendedUntil };
+}
+
+/** Credit-relevant events for one user, newest first, with a Thai label each. */
+export async function creditEvents(db, userId) {
+  const { rows } = await db.query(
+    `SELECT b.id, b.status, b.checked_in_at, b.late_cancel, b.updated_at, s.name AS space_name,
+            ((b.booking_date + b.slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok') AS ended_at
+     FROM bookings b JOIN spaces s ON s.id = b.space_id
+     WHERE b.owner_id = $1 AND (b.status = 'completed' OR (b.status = 'cancelled' AND b.late_cancel))`,
+    [userId],
+  );
+  const { points } = CREDIT_POLICY;
+  return rows
+    .map((r) => {
+      if (r.status === 'cancelled') return { id: r.id, at: new Date(r.updated_at), points: points.lateCancel, kind: 'lateCancel', label: `ยกเลิกกระชั้นชิด · ${r.space_name}` };
+      if (r.checked_in_at) return { id: r.id, at: new Date(r.ended_at), points: points.completed, kind: 'completed', label: `ใช้งานครบ · ${r.space_name}` };
+      return { id: r.id, at: new Date(r.ended_at), points: points.noShow, kind: 'noShow', label: `ไม่ได้เช็กอิน (No-show) · ${r.space_name}` };
+    })
+    .sort((a, b) => b.at - a.at);
+}
+
+export async function creditFor(db, userId, now = new Date()) {
+  const history = await creditEvents(db, userId);
+  return { ...scoreFrom(history, now), history };
+}

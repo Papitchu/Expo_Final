@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-// Illustrated placeholders (PRODUCT.md › Evidence: no real photos yet). Always tagged "ภาพประกอบ".
+// Illustrated scenes per category, shown until an admin uploads a photo of the space.
 const SCENES = {
   library: { bg: 'from-[#FFF1E6] to-[#FFE0C7] dark:from-[#2A1D14] dark:to-[#3A2414]', art: (
     <>
@@ -35,8 +35,8 @@ const SCENES = {
   ) },
 }
 
-/** Venue photo with an illustrated fallback, labelled "ภาพประกอบ". */
-export default function VenueThumb({ space, className = '', showTag = true }) {
+/** Venue photo with an illustrated fallback. */
+export default function VenueThumb({ space, className = '' }) {
   const [broken, setBroken] = useState(false)
   if (space.imageUrl && !broken) {
     return (
@@ -56,11 +56,6 @@ export default function VenueThumb({ space, className = '', showTag = true }) {
   return (
     <div className={`relative grid place-items-center overflow-hidden bg-gradient-to-br ${scene.bg} ${className}`}>
       <svg viewBox="0 0 100 52" className="h-[70%] w-[80%]" aria-hidden="true">{scene.art}</svg>
-      {showTag && (
-        <span className="absolute right-2 bottom-2 rounded-[6px] bg-surface/90 px-1.5 text-[11px] leading-5 font-medium text-ink-muted">
-          ภาพประกอบ
-        </span>
-      )}
     </div>
   )
 }

@@ -1,7 +1,5 @@
-// Client-side stand-ins for features the server does not have yet (PRODUCT.md › Still open):
-// credit score, Break Pass / early check-out, and the staff workspace data.
-// Everything here is labelled in the UI as sample data (ข้อมูลตัวอย่าง / โหมดสาธิต).
-// Replace each function with an API call once the matching route exists.
+// Booking policy constants, Break Pass / early check-out state (kept on this device), and the
+// staff workspace floor data. The credit score itself comes from the server (/api/bookings/credit).
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { fullSeatId } from '../utils/seats.js'
@@ -11,13 +9,11 @@ import { fullSeatId } from '../utils/seats.js'
 export const POLICY = {
   checkinGraceMin: 15,
   breakPassMin: 45,
+  // Mirrors src/services/credit.js (CREDIT_POLICY); breakOverrun and hogging apply when staff release a seat.
   points: { noShow: -10, breakOverrun: -5, hogging: -15, lateCancel: -3, completed: +2 },
   thresholds: { limited: 70, suspended: 40 },
-  /** Penalties are not deducted by the server yet; every penalty in the UI carries PILOT_NOTE. */
-  enforced: false,
+  lateCancelMin: 30,
 }
-
-export const PILOT_NOTE = 'ช่วงทดลอง ยังไม่หักคะแนนจริง'
 
 /* ---------------- Break Pass / check-out (per booking, this device) ---------------- */
 
@@ -66,32 +62,13 @@ const EMPTY = {}
 
 /* ---------------- Credit score ---------------- */
 
-const SAMPLE_HISTORY = [
-  { id: 's1', at: '2026-11-18T09:20:00+07:00', label: 'ไม่ได้เช็กอินภายใน 15 นาที (No-show)', points: POLICY.points.noShow, sample: true },
-  { id: 's2', at: '2026-11-21T14:05:00+07:00', label: 'ใช้งานครบและเช็กอินแล้ว', points: POLICY.points.completed, sample: true },
-  { id: 's3', at: '2026-11-25T11:50:00+07:00', label: 'ใช้งานครบและเช็กอินแล้ว', points: POLICY.points.completed, sample: true },
-]
-
-/** Score out of 100 and its history. Real check-ins earn +2; the rest is labelled sample history. */
-export function creditFor(bookings = []) {
-  const earned = bookings
-    .filter((b) => b.status === 'completed' && b.checkedInAt)
-    .map((b) => ({ id: b.id, at: b.checkedInAt, label: `ใช้งานครบ · ${b.space?.name ?? b.id}`, points: POLICY.points.completed }))
-  const history = [...earned, ...SAMPLE_HISTORY].sort((a, b) => new Date(b.at) - new Date(a.at))
-  let score = 100
-  for (const h of [...history].reverse()) score = Math.max(0, Math.min(100, score + h.points))
-  const tier =
-    score >= POLICY.thresholds.limited ? 'normal' : score >= POLICY.thresholds.suspended ? 'limited' : 'suspended'
-  return { score, tier, history }
-}
-
 export const TIER_TEXT = {
   normal: { label: 'ปกติ', detail: 'จองได้ตามปกติ' },
   limited: { label: 'จำกัด', detail: 'จองได้วันละ 1 ครั้ง' },
   suspended: { label: 'ระงับ', detail: 'งดจอง 7 วัน แล้วรีเซ็ตเป็น 50' },
 }
 
-/* ---------------- Staff workspace (sample data) ---------------- */
+/* ---------------- Staff workspace ---------------- */
 
 export const SEAT_STATES = {
   available: { label: 'ว่าง' },
@@ -101,7 +78,7 @@ export const SEAT_STATES = {
   alert: { label: 'เกินเวลา / ยึดที่' },
 }
 
-// Small deterministic PRNG so the sample floor looks the same on every load.
+// Small deterministic PRNG so the floor looks the same on every load.
 function rng(seed) {
   let s = seed
   return () => {
@@ -111,7 +88,7 @@ function rng(seed) {
 }
 
 /**
- * Sample live floor for a space: one entry per seat label. `minutes` is time in the current
+ * Live floor for a space: one entry per seat label. `minutes` is time in the current
  * state. Seats past a POLICY limit are promoted to `alert` with the reason in `kind`, so the
  * floor map and the Patrol queue never disagree and nothing inside a grace period is flagged.
  */

@@ -28,7 +28,7 @@ export default function CrossLinkCard({ to, title, description, icon: Icon, cta 
 /** Slim banner variant for the end of task pages. */
 export function CrossLinkBanner({ items }) {
   return (
-    <div className="card grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+    <div className={`card grid divide-y divide-border ${items.length > 1 ? 'sm:grid-cols-2 sm:divide-x sm:divide-y-0' : ''}`}>
       {items.map(({ to, icon: Icon, title, value, description }) => (
         <Link key={to} to={to} className="group flex items-center gap-4 p-5 text-ink no-underline transition-colors first:rounded-t-card last:rounded-b-card hover:bg-surface-2 sm:first:rounded-l-card sm:first:rounded-tr-none sm:last:rounded-r-card sm:last:rounded-bl-none">
           <span className="grid size-11 shrink-0 place-items-center rounded-control bg-primary-soft text-primary-soft-ink">

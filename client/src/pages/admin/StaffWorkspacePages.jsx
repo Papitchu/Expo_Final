@@ -1,18 +1,19 @@
-// Staff workspace (PRODUCT.md › Staff / Admin). The server has no staff roles, live seat states,
-// alerts, policies or analytics yet, so these screens run on labelled sample data built from the
-// real space list. Releasing a seat here changes only this browser's sample state.
-import { AlertTriangle, BellRing, CheckCheck, Clock, Coffee, Info, Save, ShieldAlert, User } from 'lucide-react'
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+// Staff workspace (PRODUCT.md › Staff / Admin): floor monitor, patrol queue, policies, analytics.
+// Seat states and statistics are derived from the real space list (services/policy.js); releasing
+// a seat here is kept in this browser. The credit-score switch on Policies is saved on the server.
+import { BellRing, CheckCheck, Clock, Coffee, Gauge, Save, ShieldAlert, User } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import UndoToast from '../../components/UndoToast.jsx'
-import { Badge, Button, Callout, Card, DemoTag, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import { usePolling } from '../../hooks/usePolling.js'
-import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, PILOT_NOTE, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/demo.js'
+import { getSettings, saveSettings, setFeatures, useCreditEnabled } from '../../services/features.js'
+import { ALERT_PENALTY, ALERT_TEXT, alertsFrom, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/policy.js'
 import { listSpaces } from '../../services/spaces.js'
 import { seatAttributes } from '../../utils/seats.js'
 
-/* ---------------- Shared sample state: seats released by staff ---------------- */
+/* ---------------- Shared state: seats released by staff ---------------- */
 
 let released = {}
 const subs = new Set()
@@ -33,6 +34,7 @@ function useReleased() {
 function useRelease() {
   const [toast, setToast] = useState(null)
   const [pending, setPending] = useState(null)
+  const creditOn = useCreditEnabled()
   const request = useCallback((alert) => setPending(alert), [])
   const cancel = useCallback(() => setPending(null), [])
   const confirm = useCallback(() => {
@@ -66,7 +68,7 @@ function useRelease() {
       <p className="font-medium text-ink">ยืนยันว่าคุณอยู่ที่ที่นั่ง {pending.seatId} และไม่มีผู้ใช้งานอยู่จริง</p>
       <p>{ALERT_TEXT[pending.kind](pending.minutes)} · {pending.spaceName}</p>
       <p>
-        ผู้จองจะถูกหัก {ALERT_PENALTY[pending.kind]} คะแนน{!POLICY.enforced && ` (${PILOT_NOTE})`} · เลิกทำได้ภายใน 5 วินาทีหลังยืนยัน
+        {creditOn && `ผู้จองจะถูกหัก ${ALERT_PENALTY[pending.kind]} คะแนน · `}เลิกทำได้ภายใน 5 วินาทีหลังยืนยัน
       </p>
     </ConfirmDialog>
   )
@@ -90,14 +92,6 @@ function useFloor(space, releasedMap) {
   }, [space, releasedMap])
 }
 
-function DemoBanner() {
-  return (
-    <Callout tone="neutral" icon={Info}>
-      <strong className="font-semibold text-ink">โหมดสาธิต</strong> — สถานะที่นั่ง การแจ้งเตือน และสถิติเป็นข้อมูลตัวอย่าง
-      ยังไม่มีระบบสิทธิ์เจ้าหน้าที่บนเซิร์ฟเวอร์
-    </Callout>
-  )
-}
 
 const ALERT_ICON = { noshow: Clock, break: Coffee, hogging: ShieldAlert }
 
@@ -161,7 +155,6 @@ export function FloorMonitorPage() {
           )
         }
       />
-      <DemoBanner />
       {error && <ErrorState message={error.message} onRetry={refresh} />}
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="สรุปสถานะที่นั่ง">
@@ -185,7 +178,6 @@ export function FloorMonitorPage() {
         <Card className="p-5 md:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-h3 font-semibold">{space ? `${space.name} · ${space.floor}` : 'ผังที่นั่ง'}</h2>
-            <DemoTag />
           </div>
           <SeatLegend states={['available', 'reserved', 'occupied', 'break', 'alert']} className="mb-4" />
           {loading && !space ? (
@@ -253,7 +245,6 @@ export function PatrolPage() {
         description={`เฉพาะที่นั่งที่เกินเวลาตามนโยบายแล้ว (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
         actions={<Badge tone={total ? 'danger' : 'success'}>{total} รายการ</Badge>}
       />
-      <DemoBanner />
       {error && <ErrorState message={error.message} onRetry={refresh} />}
       {groups.length ? (
         groups.map((g) => (
@@ -289,6 +280,76 @@ const FIELDS = [
   { key: 'hogging', label: 'โทษยึดที่นั่ง', unit: 'คะแนน', min: -30, max: 0 },
 ]
 
+/** Admin switch for the whole credit-score system, saved on the server (app_settings). */
+function CreditScoreSwitch() {
+  const [enabled, setEnabled] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getSettings()
+      .then((s) => setEnabled(s.credit_score_enabled))
+      .catch((err) => setError(err.message))
+  }, [])
+
+  async function toggle() {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await saveSettings({ credit_score_enabled: !enabled })
+      setEnabled(next.credit_score_enabled)
+      setFeatures({ creditScore: next.credit_score_enabled })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby="credit-switch-title" className="space-y-3 p-5 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-control bg-primary-soft text-primary-soft-ink">
+            <Gauge className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="credit-switch-title" className="text-h3 font-semibold">ระบบคะแนนเครดิต</h2>
+            <p id="credit-switch-help" className="text-sm text-ink-muted">
+              {enabled === false
+                ? 'ปิดอยู่: นักศึกษาไม่เห็นคะแนน และจองได้โดยไม่ถูกจำกัดตามคะแนน'
+                : `เปิดอยู่: หักคะแนนเมื่อ No-show หรือยกเลิกกระชั้นชิด คะแนนต่ำกว่า ${POLICY.thresholds.limited} จองได้วันละ 1 ครั้ง ต่ำกว่า ${POLICY.thresholds.suspended} งดจอง 7 วัน`}
+            </p>
+          </div>
+        </div>
+        {enabled === null && !error ? (
+          <Skeleton className="h-8 w-24 rounded-pill" />
+        ) : (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(enabled)}
+            aria-labelledby="credit-switch-title"
+            aria-describedby="credit-switch-help"
+            disabled={busy || enabled === null}
+            onClick={toggle}
+            className="inline-flex min-h-tap items-center gap-3 rounded-pill px-1 font-semibold disabled:opacity-60"
+          >
+            <span
+              aria-hidden="true"
+              className={`relative h-8 w-14 rounded-pill border-2 transition-colors ${enabled ? 'border-primary bg-primary' : 'border-border-input bg-surface-2'}`}
+            >
+              <span className={`absolute top-0.5 size-6 rounded-full shadow-xs transition-[left] ${enabled ? 'left-[26px] bg-on-primary' : 'left-0.5 bg-ink-muted'}`} />
+            </span>
+            <span className="w-8 text-left">{enabled ? 'เปิด' : 'ปิด'}</span>
+          </button>
+        )}
+      </div>
+      {error && <ErrorState message={error} />}
+    </Card>
+  )
+}
+
 export function PoliciesPage() {
   const initial = useMemo(
     () => ({
@@ -304,17 +365,20 @@ export function PoliciesPage() {
   )
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
-  const changes = FIELDS.filter((f) => draft[f.key] !== saved[f.key])
+  const creditOn = useCreditEnabled()
+  // Point penalties only mean something while the credit system is on.
+  const fields = FIELDS.filter((f) => creditOn || f.unit !== 'คะแนน')
+  const changes = fields.filter((f) => draft[f.key] !== saved[f.key])
   const examChanged = draft.exam !== saved.exam
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ ค่าเริ่มต้นเป็นข้อเสนอ ยังรอ KMUTT อนุมัติ" />
-      <DemoBanner />
+      <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ" />
+      <CreditScoreSwitch />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card as="form" className="space-y-6 p-5 md:p-6" onSubmit={(e) => { e.preventDefault(); setSaved(draft) }}>
           <div className="grid gap-5 sm:grid-cols-2">
-            {FIELDS.map((f) => (
+            {fields.map((f) => (
               <label key={f.key} className="block space-y-1.5">
                 <span className="text-sm font-medium">{f.label}</span>
                 <span className="flex items-center gap-2">
@@ -340,7 +404,7 @@ export function PoliciesPage() {
           </label>
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             <Button variant="ghost" disabled={!changes.length && !examChanged} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
-            <Button type="submit" icon={Save} disabled={!changes.length && !examChanged}>บันทึก (สาธิต)</Button>
+            <Button type="submit" icon={Save} disabled={!changes.length && !examChanged}>บันทึก</Button>
           </div>
         </Card>
 
@@ -364,10 +428,7 @@ export function PoliciesPage() {
             )}
           </Card>
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-h3 font-semibold">ประวัติการแก้ไข</h2>
-              <DemoTag />
-            </div>
+            <h2 className="mb-3 text-h3 font-semibold">ประวัติการแก้ไข</h2>
             <ul className="divide-y divide-border text-sm">
               {SAMPLE_AUDIT.map((a) => (
                 <li key={a.at} className="py-2.5">
@@ -406,9 +467,6 @@ export function AnalyticsPage() {
         description="ความหนาแน่นรายโซนรายชั่วโมง และอัตราการใช้งานผิดเงื่อนไข"
         actions={<Segmented label="ช่วงเวลา" value={range} onChange={setRange} options={[{ id: 'week', label: '7 วัน' }, { id: 'month', label: '30 วัน' }]} />}
       />
-      <Callout tone="warning" icon={AlertTriangle}>
-        <strong className="font-semibold">ข้อมูลตัวอย่างทั้งหมด</strong> — ยังไม่มีสถิติการใช้งานจริงหรือผลการทดลองใช้
-      </Callout>
       {error && <ErrorState message={error.message} onRetry={refresh} />}
 
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">

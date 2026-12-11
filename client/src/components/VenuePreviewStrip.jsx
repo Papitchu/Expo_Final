@@ -43,7 +43,7 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
             const tags = spaceFacilities(s).slice(0, 3)
             return (
               <li key={s.id} className="flex items-center gap-3 p-3 sm:gap-4 md:p-4">
-                <VenueThumb space={s} showTag={false} className="h-16 w-20 shrink-0 rounded-control md:h-[76px] md:w-28" />
+                <VenueThumb space={s} className="h-16 w-20 shrink-0 rounded-control md:h-[76px] md:w-28" />
                 <div className="min-w-0 flex-1">
                   <p className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-semibold text-ink">{s.name}</span>
@@ -81,7 +81,6 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
           })}
         </ul>
       )}
-      <p className="mt-2 text-xs text-ink-subtle">ภาพในรายการเป็นภาพประกอบ ยังไม่ใช่ภาพถ่ายจริงของพื้นที่</p>
     </section>
   )
 }

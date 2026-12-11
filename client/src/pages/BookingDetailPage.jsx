@@ -7,13 +7,13 @@ import QRInvite from '../components/QRInvite.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { Button, Callout, Card, DetailList, ErrorState, Skeleton } from '../components/ui.jsx'
 import { useAuth } from '../context/auth.js'
-import { useMyBookings } from '../context/bookings.js'
+import { useCredit, useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { cancelBooking, checkInBooking, getBooking } from '../services/bookings.js'
 import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../utils/format.js'
 import { fullSeatId } from '../utils/seats.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
-import { PILOT_NOTE, POLICY } from '../services/demo.js'
+import { POLICY } from '../services/policy.js'
 import { useNow } from '../hooks/useNow.js'
 import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
 
@@ -24,6 +24,7 @@ export default function BookingDetailPage() {
   const { state } = useLocation()
   const { user } = useAuth()
   const myBookings = useMyBookings()
+  const { enabled: creditOn } = useCredit()
   const [interval, setIntervalMs] = useState(5_000)
   const { data: booking, error, refresh } = usePolling(() => getBooking(id), interval, id)
   const [actionError, setActionError] = useState('')
@@ -169,10 +170,9 @@ export default function BookingDetailPage() {
           onConfirm={() => run(cancelBooking)}
         >
           <p>ที่นั่งจะถูกปล่อยให้คนอื่นจองต่อทันที ยกเลิกแล้วกู้คืนไม่ได้</p>
-          <p>
-            ยกเลิกภายใน 30 นาทีก่อนเริ่มรอบ = ยกเลิกกระชั้นชิด ({POLICY.points.lateCancel} คะแนน)
-            {!POLICY.enforced && ` · ${PILOT_NOTE}`}
-          </p>
+          {creditOn && (
+            <p>ยกเลิกภายใน {POLICY.lateCancelMin} นาทีก่อนเริ่มรอบ = ยกเลิกกระชั้นชิด ({POLICY.points.lateCancel} คะแนน)</p>
+          )}
         </ConfirmDialog>
       )}
     </div>

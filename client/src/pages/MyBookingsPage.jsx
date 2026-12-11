@@ -6,8 +6,7 @@ import CreditScoreCard from '../components/CreditScoreCard.jsx'
 import CrossLinkCard from '../components/CrossLinkCard.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { Callout, Card, EmptyState, ErrorState, LinkButton, PageHeader, Segmented, Skeleton } from '../components/ui.jsx'
-import { useMyBookings } from '../context/bookings.js'
-import { creditFor } from '../services/demo.js'
+import { useCredit, useMyBookings } from '../context/bookings.js'
 import { categoryLabel, formatDate, slotLabel, UPCOMING_STATUSES } from '../utils/format.js'
 import { fullSeatId } from '../utils/seats.js'
 import { slotStartMs } from '../utils/time.js'
@@ -58,7 +57,7 @@ export default function MyBookingsPage() {
 
   const all = useMemo(() => data ?? [], [data])
   const active = useMemo(() => pickActive(all), [all])
-  const credit = useMemo(() => creditFor(all), [all])
+  const { enabled: creditOn, credit } = useCredit()
   const upcoming = all.filter((b) => UPCOMING_STATUSES.includes(b.status) && b.id !== active?.id)
   const past = all.filter((b) => !UPCOMING_STATUSES.includes(b.status))
   const rows = tab === 'upcoming' ? upcoming : past
@@ -96,7 +95,7 @@ export default function MyBookingsPage() {
         )
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={`grid items-start gap-6 ${creditOn ? 'lg:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
         <section aria-labelledby="list-title" className="card p-2 md:p-3">
           <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-3 md:px-3">
             <h2 id="list-title" className="text-h3 font-semibold">รายการจอง</h2>
@@ -123,7 +122,7 @@ export default function MyBookingsPage() {
           )}
         </section>
 
-        <CreditScoreCard credit={credit} />
+        {creditOn && (credit ? <CreditScoreCard credit={credit} /> : <Skeleton className="h-[420px]" />)}
       </div>
 
       <nav aria-label="ไปยังหน้าอื่น">

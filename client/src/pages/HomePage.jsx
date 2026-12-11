@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import CampusMapHero from '../components/CampusMapHero.jsx'
 import CrossLinkCard from '../components/CrossLinkCard.jsx'
 import { ErrorState } from '../components/ui.jsx'
+import { useCredit } from '../context/bookings.js'
 import VenuePreviewStrip from '../components/VenuePreviewStrip.jsx'
 import { useGeolocation } from '../hooks/useGeolocation.js'
 import { useNow } from '../hooks/useNow.js'
@@ -18,7 +19,7 @@ const fetchLive = async () => ({ spaces: await listSpaces(), at: Date.now() })
 
 const LINKS = [
   { to: '/book', icon: Armchair, title: 'ดูพื้นที่ทั้งหมดพร้อมรูป', description: 'ค้นหา กรองตามสิ่งอำนวยความสะดวก แล้วเลือกที่นั่งที่ใช่', cta: 'สำรวจพื้นที่ทั้งหมด' },
-  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที ใช้ Break Pass และดูคะแนนเครดิต', cta: 'ดูการจองและ QR' },
+  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที และใช้ Break Pass', cta: 'ดูการจองและ QR' },
   { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: '3 คนขึ้นไป ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม', cta: 'สร้างห้องประชุมกลุ่ม' },
 ]
 
@@ -26,6 +27,8 @@ export default function HomePage() {
   const { data, error, loading, refresh } = usePolling(fetchLive, LIVE_REFRESH_MS)
   const spaces = data?.spaces ?? null
   const now = useNow(60_000)
+  const { enabled: creditOn } = useCredit()
+  const links = creditOn ? LINKS.map((l) => (l.to === '/my-bookings' ? { ...l, description: `${l.description} และดูคะแนนเครดิต` } : l)) : LINKS
 
   const geo = useGeolocation()
   const [manualBuilding, setManualBuilding] = useState('')
@@ -77,7 +80,7 @@ export default function HomePage() {
       <nav aria-labelledby="next-title">
         <h2 id="next-title" className="sr-only">ไปยังหน้าอื่น</h2>
         <ul className="grid gap-4 md:grid-cols-3 md:gap-6">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <li key={l.to}>
               <CrossLinkCard {...l} />
             </li>

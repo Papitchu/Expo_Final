@@ -118,7 +118,7 @@ export default function ImageUploader({ kind, id, imageUrl, label, onChange, cla
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       {confirming && (
         <ConfirmDialog title={`ลบรูป${label}?`} confirmLabel="ลบรูป" busy={busy} onConfirm={remove} onClose={() => setConfirming(false)}>
-          ผู้ใช้จะเห็นภาพประกอบแทนจนกว่าจะอัปโหลดรูปใหม่
+          ผู้ใช้จะเห็นภาพกราฟิกตามประเภทพื้นที่แทนจนกว่าจะอัปโหลดรูปใหม่
         </ConfirmDialog>
       )}
     </div>

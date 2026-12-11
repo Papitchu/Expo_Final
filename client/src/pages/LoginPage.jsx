@@ -37,7 +37,6 @@ function PreviewCard() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[11px] text-ink-subtle">ตัวอย่างหน้าจอ</p>
     </div>
   )
 }
@@ -166,7 +165,7 @@ export default function LoginPage() {
               {busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
               {!busy && <ArrowRight className="size-[18px]" aria-hidden="true" />}
             </Button>
-            <Callout tone="neutral">เข้าสู่ระบบครั้งแรกจะสร้างบัญชีให้อัตโนมัติ (โหมดสาธิต)</Callout>
+            <Callout tone="neutral">เข้าสู่ระบบครั้งแรกด้วยอีเมล KMUTT จะสร้างบัญชีให้อัตโนมัติ</Callout>
           </form>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

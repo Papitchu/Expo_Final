@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
-import { PILOT_NOTE, POLICY, TIER_TEXT } from '../services/demo.js'
+import { POLICY, TIER_TEXT } from '../services/policy.js'
 import { formatTimestamp } from '../utils/format.js'
-import { Badge, DemoTag } from './ui.jsx'
+import { Badge } from './ui.jsx'
 
 function Gauge({ score }) {
   // Semicircle 0–100; arc colored by tier band, needle at score.
@@ -37,7 +37,9 @@ export default function CreditScoreCard({ credit }) {
       <div className="mt-2 flex flex-col items-center">
         <Gauge score={credit.score} />
         <p className="-mt-12 text-[40px] leading-none font-bold tabular">{credit.score}</p>
-        <p className="mt-1 text-sm text-ink-muted">จาก 100 · {tier.detail}</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          จาก 100 · {credit.tier === 'suspended' && credit.suspendedUntil ? `งดจองถึง ${formatTimestamp(credit.suspendedUntil)}` : tier.detail}
+        </p>
       </div>
 
       <ul className="mt-5 grid grid-cols-3 gap-2 text-center text-xs">
@@ -57,13 +59,14 @@ export default function CreditScoreCard({ credit }) {
           ประวัติคะแนน
           <ChevronDown className="size-5 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
+        {!credit.history.length && <p className="py-3 text-sm text-ink-muted">ยังไม่มีรายการ คะแนนจะเปลี่ยนเมื่อใช้งานครบรอบ ไม่มาตามนัด หรือยกเลิกกระชั้นชิด</p>}
         <ul className="mt-2 divide-y divide-border">
           {credit.history.map((h) => (
             <li key={h.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
               <span className="min-w-0">
                 <span className="block">{h.label}</span>
                 <span className="block text-xs text-ink-subtle">
-                  {formatTimestamp(h.at)} {h.sample && '· ตัวอย่าง'}
+                  {formatTimestamp(h.at)}
                 </span>
               </span>
               <span className={`shrink-0 font-bold tabular ${h.points < 0 ? 'text-danger' : 'text-success'}`}>
@@ -73,12 +76,10 @@ export default function CreditScoreCard({ credit }) {
           ))}
         </ul>
         <div className="mt-3 space-y-1 rounded-control bg-surface-2 p-3 text-xs text-ink-muted">
-          <p className="font-semibold text-ink">กติกาที่เสนอ (ยังรอ KMUTT อนุมัติ)</p>
-          <p>No-show {POLICY.points.noShow} · พักเกินเวลา {POLICY.points.breakOverrun} · ยึดที่ {POLICY.points.hogging} · ยกเลิกกระชั้นชิด {POLICY.points.lateCancel} · ใช้ครบ +{POLICY.points.completed}</p>
-          {!POLICY.enforced && <p className="text-xs text-ink-subtle">คะแนนลบทั้งหมด: {PILOT_NOTE}</p>}
+          <p className="font-semibold text-ink">กติกาคะแนน</p>
+          <p>No-show {POLICY.points.noShow} · ยกเลิกภายใน {POLICY.lateCancelMin} นาทีก่อนเริ่ม {POLICY.points.lateCancel} · ใช้ครบและเช็กอิน +{POLICY.points.completed}</p>
         </div>
       </details>
-      <p className="mt-3"><DemoTag>บางรายการเป็นข้อมูลตัวอย่าง</DemoTag></p>
     </section>
   )
 }

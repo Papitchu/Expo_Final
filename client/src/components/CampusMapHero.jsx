@@ -512,7 +512,7 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
         </div>
       </div>
       {!closed && buildings.length > 0 && <CrowdLegend className="-mt-2 sm:hidden" />}
-      {gmaps.status === 'error' && <p className="text-sm text-ink-muted">โหลด Google Maps ไม่สำเร็จ จึงแสดงแผนผังจำลองแทน</p>}
+      {gmaps.status === 'error' && <p className="text-sm text-ink-muted">โหลด Google Maps ไม่สำเร็จ จึงแสดงแผนผังวิทยาเขตแทน</p>}
     </section>
   )
 }

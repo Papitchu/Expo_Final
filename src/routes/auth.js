@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { wrap } from '../http.js';
 import { isKmuttEmail } from '../services/rules.js';
+import { getSettings } from '../services/settings.js';
 import { syncRole as syncWith } from '../services/staff.js';
 import { currentUserId, requireLogin } from '../session.js';
 
@@ -60,4 +61,10 @@ authRouter.get('/me', requireLogin, wrap(async (req, res) => {
     return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
   }
   res.json({ user: publicUser(await syncRole(rows[0])) });
+}));
+
+// Feature switches every signed-in screen needs (read-only; admins change them in /admin).
+authRouter.get('/features', requireLogin, wrap(async (req, res) => {
+  const settings = await getSettings({ query });
+  res.json({ features: { creditScore: settings.credit_score_enabled === true } });
 }));

@@ -12,6 +12,7 @@ import { affectedBookings, findBookingByCheckinCode, loadSchedules } from '../se
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, deleteImage, imageUrl, saveImage } from '../services/images.js';
 import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
 import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
+import { getSettings, updateSettings } from '../services/settings.js';
 import { requireRole } from '../session.js';
 
 export const adminRouter = Router();
@@ -113,6 +114,17 @@ adminRouter.post('/checkin/:code', staffOnly, wrap(async (req, res) => {
 }));
 
 // ---------- Staff access list (admin) ----------
+
+// App-wide feature switches (credit score on/off).
+adminRouter.get('/settings', adminOnly, wrap(async (req, res) => {
+  res.json({ settings: await getSettings({ query }) });
+}));
+
+adminRouter.put('/settings', adminOnly, wrap(async (req, res) => {
+  const result = await updateSettings({ query }, req.body?.settings, req.user.id);
+  if (result.error) throw new HttpError(400, result.error);
+  res.json(result);
+}));
 
 adminRouter.get('/staff', adminOnly, wrap(async (req, res) => {
   res.json({ staff: await listStaffAccess(db), me: req.user.email });

@@ -1,15 +1,16 @@
-import { AlertTriangle, ArrowRight, Coffee, LogIn, LogOut, MapPin, Undo2, Users } from 'lucide-react'
+import { ArrowRight, Coffee, LogIn, LogOut, MapPin, Undo2, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatClock, useNow } from '../hooks/useNow.js'
 import { checkInBooking } from '../services/bookings.js'
-import { PILOT_NOTE, POLICY, usePassExtras } from '../services/demo.js'
+import { useCredit } from '../context/bookings.js'
+import { POLICY, usePassExtras } from '../services/policy.js'
 import { fullSeatId } from '../utils/seats.js'
 import { formatDate, slotLabel } from '../utils/format.js'
 import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
 import CheckinQR from './CheckinQR.jsx'
 import StatusBadge from './StatusBadge.jsx'
-import { Button, Callout, DemoTag, ErrorState, LinkButton } from './ui.jsx'
+import { Button, Callout, ErrorState, LinkButton } from './ui.jsx'
 
 /** Work out which timer the pass shows right now. Display only; the server owns the rules. */
 function phaseOf(booking, extras, now) {
@@ -85,6 +86,7 @@ export default function ActivePassCard({ booking, onChanged }) {
   const breakUsed = Boolean(extras.breakStartedAt)
   // Group bookings are checked in by staff scanning the QR and counting heads.
   const staffCheckin = booking.category === 'meeting'
+  const { enabled: creditOn } = useCredit()
 
   async function checkIn() {
     setBusy(true)
@@ -147,10 +149,10 @@ export default function ActivePassCard({ booking, onChanged }) {
                 <p className="font-semibold">{phase.label}</p>
                 <p className="text-sm text-ink-muted">
                   {phase.key === 'waiting' && `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MIN} นาทีก่อนเริ่มรอบ`}
-                  {phase.key === 'checkin' && `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show (${POLICY.points.noShow} คะแนน${POLICY.enforced ? '' : ` · ${PILOT_NOTE}`})`}
+                  {phase.key === 'checkin' && `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show${creditOn ? ` (${POLICY.points.noShow} คะแนน)` : ''}`}
                   {phase.key === 'late' && 'เลยเวลาเช็กอินตามนโยบายแล้ว ระบบยังรับเช็กอินจนจบรอบ'}
                   {phase.key === 'inuse' && (breakUsed ? 'ใช้ Break Pass ของรอบนี้แล้ว' : `ออกไปพักได้ 1 ครั้ง ${POLICY.breakPassMin} นาที`)}
-                  {phase.key === 'break' && (phase.over ? `เกินเวลาพัก ${POLICY.points.breakOverrun} คะแนน${POLICY.enforced ? '' : ` (${PILOT_NOTE})`}` : 'ที่นั่งยังเป็นของคุณ')}
+                  {phase.key === 'break' && (phase.over ? (creditOn ? `เกินเวลาพัก ${POLICY.points.breakOverrun} คะแนน` : 'เกินเวลาพักแล้ว กรุณากลับที่นั่ง') : 'ที่นั่งยังเป็นของคุณ')}
                 </p>
               </div>
             </div>
@@ -179,16 +181,6 @@ export default function ActivePassCard({ booking, onChanged }) {
               รายละเอียด <ArrowRight className="size-4" aria-hidden="true" />
             </LinkButton>
           </div>
-          {(phase.key === 'inuse' || phase.key === 'break') && (
-            <p className="flex items-center gap-2 text-xs text-ink-subtle">
-              <DemoTag>โหมดสาธิต</DemoTag> Break Pass และเช็กเอาต์บันทึกในอุปกรณ์นี้เท่านั้น ยังไม่ส่งถึงเซิร์ฟเวอร์
-            </p>
-          )}
-          {phase.key === 'late' && (
-            <p className="flex items-start gap-2 text-xs text-ink-subtle">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> การหักคะแนน No-show ยังไม่ทำงานบนเซิร์ฟเวอร์ ({PILOT_NOTE})
-            </p>
-          )}
         </div>
 
         {phase.key !== 'done' && phase.key !== 'group' && (

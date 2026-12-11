@@ -14,6 +14,8 @@ import {
   userHasBookingInSlot,
 } from '../services/data.js';
 import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHours } from '../services/rules.js';
+import { CREDIT_POLICY, creditFor } from '../services/credit.js';
+import { isCreditScoreEnabled } from '../services/settings.js';
 
 export const bookingsRouter = Router();
 bookingsRouter.use(requireLogin);
@@ -70,6 +72,30 @@ bookingsRouter.post('/join/:token', wrap(async (req, res) => {
   res.json({ booking });
 }));
 
+// The signed-in user's credit score. 404 while the credit system is switched off.
+bookingsRouter.get('/credit', wrap(async (req, res) => {
+  if (!(await isCreditScoreEnabled(db))) return res.status(404).json({ error: 'ระบบคะแนนเครดิตปิดอยู่' });
+  const credit = await creditFor(db, currentUserId(req));
+  res.json({ credit: { ...credit, policy: CREDIT_POLICY } });
+}));
+
+/** Booking limits from the credit score; no-op while the credit system is off. */
+async function enforceCredit(client, userId, date) {
+  if (!(await isCreditScoreEnabled(client))) return;
+  const { tier, suspendedUntil } = await creditFor(client, userId);
+  if (tier === 'suspended') {
+    const until = suspendedUntil.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
+    throw new HttpError(403, `คะแนนเครดิตต่ำกว่า ${CREDIT_POLICY.thresholds.suspended} งดจองถึง ${until}`);
+  }
+  if (tier === 'limited') {
+    const { rows } = await client.query(
+      `SELECT 1 FROM bookings WHERE owner_id = $1 AND booking_date = $2::date AND status <> 'cancelled' AND status <> 'expired' LIMIT 1`,
+      [userId, date],
+    );
+    if (rows.length) throw new HttpError(403, `คะแนนเครดิตต่ำกว่า ${CREDIT_POLICY.thresholds.limited} จองได้วันละ 1 ครั้ง`);
+  }
+}
+
 bookingsRouter.post('/', wrap(async (req, res) => {
   const userId = currentUserId(req);
   const { spaceId, date, slot, seatId } = req.body ?? {};
@@ -81,6 +107,7 @@ bookingsRouter.post('/', wrap(async (req, res) => {
     const space = await findSpace(client, String(spaceId ?? ''), { lock: true });
     if (!space) throw new HttpError(404, 'ไม่พบพื้นที่');
     validateOpeningHours(space, date, slot);
+    await enforceCredit(client, userId, date);
     if (await userHasBookingInSlot(client, userId, date, slot)) {
       throw new HttpError(409, 'คุณมีการจองอื่นในช่วงเวลานี้แล้ว');
     }
@@ -125,9 +152,11 @@ bookingsRouter.post('/:id/cancel', wrap(async (req, res) => {
     const current = await requireOwnBooking(client, req.params.id, userId, { lock: true });
     if (current.ownerId !== userId) throw new HttpError(403, 'เฉพาะผู้จองเท่านั้นที่ยกเลิกได้');
     if (!['pending_group', 'confirmed'].includes(current.status)) throw new HttpError(409, 'ยกเลิกรายการนี้ไม่ได้');
+    // Late cancel (a credit penalty): inside the window before the slot starts.
+    const late = Date.now() >= slotStart(current.date, current.slot).getTime() - CREDIT_POLICY.lateCancelMinutes * 60_000;
     await client.query(
-      `UPDATE bookings SET status = 'cancelled', invite_token = NULL, updated_at = now() WHERE id = $1`,
-      [current.id],
+      `UPDATE bookings SET status = 'cancelled', invite_token = NULL, late_cancel = $2, updated_at = now() WHERE id = $1`,
+      [current.id, late],
     );
     return findBookingForUser(client, current.id, userId);
   });

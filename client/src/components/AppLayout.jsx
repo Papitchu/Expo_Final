@@ -1,11 +1,11 @@
 import { CalendarCheck, Map, Armchair, ShieldCheck } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
-import { BookingsContext } from '../context/bookings.js'
+import { BookingsContext, CreditContext } from '../context/bookings.js'
 import { isStaff } from '../utils/roles.js'
 import { usePolling } from '../hooks/usePolling.js'
-import { creditFor } from '../services/demo.js'
+import { getCredit, useCreditEnabled } from '../services/features.js'
 import { myBookings } from '../services/bookings.js'
 import Brand from './Brand.jsx'
 import UserMenu from './UserMenu.jsx'
@@ -47,10 +47,15 @@ export default function AppLayout() {
   const nav = isStaff(user) ? [...NAV, STAFF_ITEM] : NAV
   const scrolled = useScrolled()
   const bookings = usePolling(myBookings, 30_000)
-  const credit = useMemo(() => creditFor(bookings.data ?? []), [bookings.data])
+  // Credit score from the server, refetched when a booking changes; skipped while switched off.
+  const creditOn = useCreditEnabled()
+  const creditKey = creditOn ? (bookings.data ?? []).map((b) => `${b.id}:${b.status}`).join() : 'off'
+  const creditQuery = usePolling(() => (creditOn ? getCredit() : Promise.resolve(null)), 0, creditKey)
+  const credit = creditOn ? creditQuery.data : null
 
   return (
     <BookingsContext.Provider value={bookings}>
+      <CreditContext.Provider value={{ enabled: creditOn, credit }}>
       <div className="flex min-h-dvh flex-col">
         <a
           href="#main"
@@ -89,7 +94,7 @@ export default function AppLayout() {
             </nav>
 
             <div className="flex items-center gap-1">
-              <CreditChip score={credit.score} />
+              {credit && <CreditChip score={credit.score} />}
               <UserMenu />
             </div>
           </div>
@@ -132,6 +137,7 @@ export default function AppLayout() {
           </ul>
         </nav>
       </div>
+      </CreditContext.Provider>
     </BookingsContext.Provider>
   )
 }

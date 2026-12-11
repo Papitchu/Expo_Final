@@ -128,15 +128,6 @@ export function Badge({ tone = 'neutral', icon: Icon, children, className = '' }
   )
 }
 
-/** Small label for anything that is not live, verified data. */
-export function DemoTag({ children = 'ข้อมูลตัวอย่าง', className = '' }) {
-  return (
-    <span className={`inline-flex h-6 items-center rounded-pill border border-dashed border-border-strong px-2 text-xs font-medium text-ink-muted ${className}`}>
-      {children}
-    </span>
-  )
-}
-
 export function Callout({ tone = 'primary', icon: Icon = Info, title, children, className = '' }) {
   const tones = {
     primary: 'bg-primary-soft text-primary-soft-ink',

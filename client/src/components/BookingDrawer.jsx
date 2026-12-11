@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, CalendarDays, CalendarX2, QrCode, ShieldCheck, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMyBookings } from '../context/bookings.js'
+import { useCredit, useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { createBooking } from '../services/bookings.js'
-import { PILOT_NOTE, POLICY } from '../services/demo.js'
+import { POLICY } from '../services/policy.js'
 import { getAvailability } from '../services/spaces.js'
 import { crowdLevel } from '../utils/density.js'
 import { hoursOn, liveStatus, overrideLabel, rangeLabel, slotsFor } from '../../../shared/hours.js'
@@ -18,7 +18,7 @@ import PlacePhotos from './PlacePhotos.jsx'
 import SeatMap, { SeatLegend } from './SeatMap.jsx'
 import { FacilityList, RuleList } from './SpaceFacts.jsx'
 import Stepper from './Stepper.jsx'
-import { Button, Callout, Chip, DemoTag, ErrorState, Skeleton } from './ui.jsx'
+import { Button, Callout, Chip, ErrorState, Skeleton } from './ui.jsx'
 
 const BOOKING_WINDOW_DAYS = 7
 const STEPS = ['วันและเวลา', 'ชั้นและโซน', 'เลือกที่นั่ง']
@@ -243,10 +243,7 @@ function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, on
   return (
     <div className="space-y-4">
       <div>
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold">อยากได้ที่นั่งแบบไหน?</p>
-          <DemoTag>คุณสมบัติที่นั่งเป็นข้อมูลตัวอย่าง</DemoTag>
-        </div>
+        <p className="mb-2 text-sm font-semibold">อยากได้ที่นั่งแบบไหน?</p>
         <div className="flex flex-wrap gap-2">
           {ATTRIBUTES.map((a) => (
             <Chip key={a.id} selected={attrFilter.includes(a.id)} onClick={() => onAttr(a.id)}>
@@ -269,6 +266,7 @@ function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, on
 export default function BookingDrawer({ space, onClose }) {
   const navigate = useNavigate()
   const myBookings = useMyBookings()
+  const { enabled: creditOn } = useCredit()
   const today = toDateString()
   const maxDate = addDays(today, BOOKING_WINDOW_DAYS)
 
@@ -461,9 +459,9 @@ export default function BookingDrawer({ space, onClose }) {
       {/* Policy reminder scrolls with the step instead of pinning a tall card over the seat map on phones. */}
       {step === 3 && (
         <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน" className="mt-5">
-          เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show ({POLICY.points.noShow} คะแนน) และที่นั่งถูกปล่อยคืน ·
-          Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที · ยกเลิกก่อนเริ่ม 30 นาทีไม่เสียคะแนน
-          {!POLICY.enforced && <span className="mt-1 block text-xs font-medium">คะแนนข้างต้น: {PILOT_NOTE}</span>}
+          เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show{creditOn && ` (${POLICY.points.noShow} คะแนน)`} และที่นั่งถูกปล่อยคืน ·
+          Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที
+          {creditOn && ` · ยกเลิกก่อนเริ่ม ${POLICY.lateCancelMin} นาทีไม่เสียคะแนน`}
         </Callout>
       )}
     </Drawer>

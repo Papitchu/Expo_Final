@@ -2,7 +2,7 @@ import {
   AirVent, CircleCheck, Coffee, Fan, GlassWater, Headphones, Info, Lamp, LockKeyhole, Plug, PenLine, Timer, Tv,
   Users, UtensilsCrossed, Volume1, VolumeX, Wifi,
 } from 'lucide-react'
-import { POLICY } from '../services/demo.js'
+import { POLICY } from '../services/policy.js'
 import { FACILITIES, RULES, resolveFacility, resolveRule, ruleVars } from '../../../shared/spaceOptions.js'
 
 // Presets live in shared/spaceOptions.js (the API uses the same list). This file adds icons

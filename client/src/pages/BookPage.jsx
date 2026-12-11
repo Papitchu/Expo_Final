@@ -5,11 +5,11 @@ import BookingDrawer from '../components/BookingDrawer.jsx'
 import { CrossLinkBanner } from '../components/CrossLinkCard.jsx'
 import { Chip, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../components/ui.jsx'
 import VenuePhotoCard from '../components/VenuePhotoCard.jsx'
-import { useMyBookings } from '../context/bookings.js'
+import { useCredit } from '../context/bookings.js'
 import { useGeolocation } from '../hooks/useGeolocation.js'
 import { useNow } from '../hooks/useNow.js'
 import { usePolling } from '../hooks/usePolling.js'
-import { creditFor, TIER_TEXT } from '../services/demo.js'
+import { TIER_TEXT } from '../services/policy.js'
 import { listSpaces } from '../services/spaces.js'
 import { AMENITY_FILTERS, facilitySearchText, matchesAmenity } from '../utils/amenities.js'
 import { haversine } from '../utils/distance.js'
@@ -39,8 +39,7 @@ export default function BookPage() {
   const [params, setParams] = useSearchParams()
   const { data: spaces, error, loading, refresh } = usePolling(listSpaces, LIVE_REFRESH_MS)
   const geo = useGeolocation()
-  const bookings = useMyBookings()
-  const credit = useMemo(() => creditFor(bookings.data ?? []), [bookings.data])
+  const { credit } = useCredit()
   const now = useNow(60_000)
 
   const type = params.get('type') ?? ''
@@ -234,12 +233,11 @@ export default function BookPage() {
             </EmptyState>
           </div>
         )}
-        {spaces && visible.length > 0 && <p className="text-xs text-ink-subtle">ภาพทั้งหมดเป็นภาพประกอบ จนกว่าจะมีภาพถ่ายจริงของแต่ละพื้นที่</p>}
       </section>
 
       <CrossLinkBanner
         items={[
-          {
+          credit && {
             to: '/my-bookings#credit',
             icon: Gauge,
             title: 'คะแนนเครดิตของคุณ',
@@ -247,7 +245,7 @@ export default function BookPage() {
             description: TIER_TEXT[credit.tier].detail,
           },
           { to: '/', icon: Map, title: 'ยังไม่แน่ใจว่าไปที่ไหนดี?', value: 'ดูแผนที่ความหนาแน่นสด' },
-        ]}
+        ].filter(Boolean)}
       />
 
       {openSpace && <BookingDrawer key={openSpace.id} space={openSpace} onClose={() => setParam('space', '')} />}

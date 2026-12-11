@@ -203,3 +203,21 @@ CREATE TABLE IF NOT EXISTS building_hour_overrides (
 
 -- Emergency switch: while set, the building takes no bookings on any date (the note says why).
 ALTER TABLE buildings ADD COLUMN IF NOT EXISTS maintenance_note TEXT;
+
+-- ---------------------------------------------------------------------------------------
+-- App-wide settings and the credit score (added 2026-12-11). Additive and idempotent.
+-- ---------------------------------------------------------------------------------------
+
+-- Feature switches an admin changes in /admin/policies, one row per key.
+--   credit_score_enabled: when false the credit score is hidden and never limits bookings.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO app_settings (key, value) VALUES ('credit_score_enabled', 'true') ON CONFLICT (key) DO NOTHING;
+
+-- Set when the owner cancels within the late-cancel window before the slot starts (a credit
+-- penalty). Cancellations by staff (building closed) never set it.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS late_cancel BOOLEAN NOT NULL DEFAULT false;

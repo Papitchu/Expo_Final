@@ -18,7 +18,7 @@ import { isLatLng, parseLatLng } from '../../utils/geo.js'
 /* ---------------- small form helpers ---------------- */
 
 const input =
-  'min-h-tap w-full rounded-control border border-border-strong bg-surface px-3 text-[15px] text-ink focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+  'min-h-tap w-full rounded-control border border-border-input bg-surface px-3 text-[15px] text-ink focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
 function Field({ label, hint, children, className = '' }) {
   return (
@@ -393,7 +393,7 @@ function SeatsSection({ space, refresh, setFlash }) {
                     disabled={busy}
                     aria-label={`โซนของที่นั่ง ${seat.label}`}
                     onChange={(e) => run(() => adminApi.updateSeat(seat.id, { zoneId: e.target.value || null }), `ย้าย ${seat.label} ไป ${zoneName(Number(e.target.value) || null)}`)}
-                    className="min-h-10 rounded-control border border-border bg-surface px-2"
+                    className="min-h-10 rounded-control border border-border-input bg-surface px-2"
                   >
                     <option value="">ไม่มีโซน</option>
                     {space.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}

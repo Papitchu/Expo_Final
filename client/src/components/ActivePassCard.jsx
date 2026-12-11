@@ -136,7 +136,8 @@ export default function ActivePassCard({ booking, onChanged }) {
             <div className="flex items-center gap-5">
               <div className="relative grid size-28 shrink-0 place-items-center md:size-32">
                 <Ring fraction={phase.total ? remaining / phase.total : 0} over={phase.over} />
-                <span className={`relative text-2xl font-bold tabular md:text-[28px] ${phase.over ? 'text-danger' : ''}`}>
+                {/* h:mm:ss is wider than mm:ss: step the size down so it stays inside the ring. */}
+                <span className={`relative font-bold tabular ${(phase.over ? now - phase.target : remaining) >= 60 * MIN && remaining <= 24 * 60 * MIN ? 'text-lg md:text-xl' : 'text-2xl md:text-[28px]'} ${phase.over ? 'text-danger' : ''}`}>
                   {remaining > 24 * 60 * MIN
                     ? `${Math.floor(remaining / (24 * 60 * MIN))} วัน`
                     : formatClock(phase.over ? now - phase.target : remaining)}

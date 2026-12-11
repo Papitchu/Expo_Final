@@ -78,7 +78,7 @@ export default function LoginPage() {
   }
 
   const input =
-    'h-12 w-full rounded-control border border-border-strong bg-surface px-4 text-base text-ink shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+    'h-12 w-full rounded-control border border-border-input bg-surface px-4 text-base text-ink shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">

@@ -270,7 +270,7 @@ function NearestNote({ geo, nearest, buildingNames, manualBuilding, onManualBuil
             id="manual-building"
             value={manualBuilding}
             onChange={(e) => onManualBuilding(e.target.value)}
-            className="min-h-tap w-full min-w-0 flex-1 basis-48 truncate rounded-control border border-border-strong bg-surface px-3 text-ink"
+            className="min-h-tap w-full min-w-0 flex-1 basis-48 truncate rounded-control border border-border-input bg-surface px-3 text-ink"
           >
             <option value="">เลือกอาคารที่คุณอยู่</option>
             {buildingNames.map((n) => (

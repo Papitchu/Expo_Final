@@ -53,7 +53,7 @@ function Headcount({ value, onChange, min, max }) {
         max={Math.max(max, 1) + 20}
         value={value}
         onChange={(e) => onChange(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
-        className="h-12 w-20 rounded-control border border-border-strong bg-surface text-center text-2xl font-bold tabular"
+        className="h-12 w-20 rounded-control border border-border-input bg-surface text-center text-2xl font-bold tabular"
       />
       <button type="button" className={btn} aria-label="เพิ่มจำนวน" onClick={() => onChange(value + 1)}>
         <Plus className="size-5" aria-hidden="true" />
@@ -219,7 +219,7 @@ export default function ScanCheckinPage() {
               placeholder="หรือพิมพ์รหัสใต้ QR เช่น BK-2D553DE4"
               aria-label="รหัสการจองหรือรหัสเช็กอิน"
               autoComplete="off"
-              className="min-h-tap min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 font-mono text-sm"
+              className="min-h-tap min-w-0 flex-1 rounded-control border border-border-input bg-surface px-3 font-mono text-sm"
             />
             <Button type="submit" variant="secondary" icon={ScanLine} busy={busy} className="shrink-0 px-4">ค้นหา</Button>
           </form>

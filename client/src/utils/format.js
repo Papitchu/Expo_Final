@@ -42,5 +42,6 @@ export function formatDate(dateString) {
 }
 
 export function formatTimestamp(iso) {
-  return new Date(iso).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
+  // Campus time, whatever the device's zone (footer: all times are UTC+7).
+  return new Date(iso).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
 }

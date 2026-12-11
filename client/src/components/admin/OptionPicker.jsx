@@ -96,7 +96,7 @@ export default function OptionPicker({ legend, hint, options, value, onChange, n
             }
           }}
           placeholder="เพิ่มรายการอื่น แล้วกด Enter"
-          className="min-h-10 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="min-h-10 min-w-0 flex-1 rounded-control border border-border-input bg-surface px-3 text-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         />
         <button
           type="button"

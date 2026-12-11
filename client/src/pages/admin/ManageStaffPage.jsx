@@ -144,7 +144,7 @@ export default function ManageStaffPage() {
               placeholder={`name@${KMUTT_EMAIL_DOMAIN}`}
               aria-invalid={Boolean(formError)}
               aria-describedby="staff-email-help"
-              className="min-h-tap min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-[15px] focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="min-h-tap min-w-0 flex-1 rounded-control border border-border-input bg-surface px-3 text-[15px] focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
             <Button type="submit" icon={MailPlus} busy={busy && !removing} disabled={!email.trim()}>ให้สิทธิ์</Button>
           </div>

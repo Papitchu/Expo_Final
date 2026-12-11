@@ -7,7 +7,7 @@ import SchematicPlan from '../SchematicPlan.jsx'
 
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID'
 const input =
-  'min-h-tap w-full rounded-control border border-border-strong bg-surface px-3 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 aria-[invalid=true]:border-danger'
+  'min-h-tap w-full rounded-control border border-border-input bg-surface px-3 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 aria-[invalid=true]:border-danger'
 
 /** Strings for the inputs, so typing "13." is never rewritten mid-edit. */
 const asText = (p) => ({ lat: String(p.lat), lng: String(p.lng) })

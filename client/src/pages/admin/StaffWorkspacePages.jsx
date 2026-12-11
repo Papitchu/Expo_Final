@@ -153,7 +153,7 @@ export function FloorMonitorPage() {
               <select
                 value={space?.id ?? ''}
                 onChange={(e) => setSpaceId(e.target.value)}
-                className="min-h-tap w-full min-w-0 truncate rounded-control border border-border-strong bg-surface px-3 font-medium text-ink sm:w-auto sm:max-w-xs"
+                className="min-h-tap w-full min-w-0 truncate rounded-control border border-border-input bg-surface px-3 font-medium text-ink sm:w-auto sm:max-w-xs"
               >
                 {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.building} {s.floor}</option>)}
               </select>
@@ -324,7 +324,7 @@ export function PoliciesPage() {
                     max={f.max}
                     value={draft[f.key]}
                     onChange={(e) => setDraft({ ...draft, [f.key]: Number(e.target.value) })}
-                    className="h-11 w-full rounded-control border border-border-strong bg-surface px-3 tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="h-11 w-full rounded-control border border-border-input bg-surface px-3 tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   />
                   <span className="w-14 shrink-0 text-sm text-ink-muted">{f.unit}</span>
                 </span>

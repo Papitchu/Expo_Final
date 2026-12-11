@@ -16,7 +16,7 @@ import { OpenStatusBadge } from '../HoursBadge.jsx'
 import { Button, Callout, ErrorState, Segmented } from '../ui.jsx'
 
 const control =
-  'min-h-tap rounded-control border border-border-strong bg-surface px-2.5 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:bg-surface-2 disabled:text-ink-subtle'
+  'min-h-tap rounded-control border border-border-input bg-surface px-2.5 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:bg-surface-2 disabled:text-ink-subtle'
 
 const MODES = [
   { id: 'open', label: 'ตามเวลา' },

@@ -113,7 +113,7 @@ export default function BookPage() {
             onChange={(e) => setParam('q', e.target.value)}
             placeholder="ค้นหาชื่อพื้นที่ อาคาร หรือสิ่งอำนวยความสะดวก"
             aria-label="ค้นหาพื้นที่"
-            className="h-12 w-full rounded-control border border-border-strong bg-surface pr-12 pl-12 text-base shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="h-12 w-full rounded-control border border-border-input bg-surface pr-12 pl-12 text-base shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
           {query && (
             <button
@@ -196,7 +196,7 @@ export default function BookPage() {
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value)}
-              className="min-h-10 rounded-control border border-border-strong bg-surface px-3 text-ink"
+              className="min-h-10 rounded-control border border-border-input bg-surface px-3 text-ink"
             >
               <option value="room">{open ? 'ว่างมากที่สุด' : 'จุคนได้มากที่สุด'}</option>
               <option value="near" disabled={geo.status !== 'ok'}>

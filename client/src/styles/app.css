@@ -16,9 +16,11 @@
   --color-surface-2: #F4F4F5;
   --color-border: #E4E4E7;
   --color-border-strong: #D4D4D8;
+  /* Form-field outlines: >= 3:1 on surface/canvas/surface-2 (WCAG 1.4.11). */
+  --color-border-input: #85858E;
   --color-ink: #09090B;
   --color-ink-muted: #52525B;
-  --color-ink-subtle: #71717A;
+  --color-ink-subtle: #67676F;
   --color-primary: #C2410C;
   --color-primary-hover: #9A3412;
   --color-on-primary: #FFFFFF;
@@ -99,6 +101,7 @@
     --color-surface-2: #1C1C21;
     --color-border: #27272A;
     --color-border-strong: #3F3F46;
+    --color-border-input: #6B6B74;
     --color-ink: #FAFAFA;
     --color-ink-muted: #A1A1AA;
     --color-ink-subtle: #8A8A93;

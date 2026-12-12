@@ -47,7 +47,9 @@ export async function sendMail({ to, subject, text, html, devNote }) {
     return { delivered: false };
   }
   try {
-    await smtp.sendMail({ from: sender(), to, subject, text, html });
+    const info = await smtp.sendMail({ from: sender(), to, subject, text, html });
+    const [local = '', domain = ''] = String(to).split('@');
+    console.log(`[mailer] accepted by SMTP for ${local.slice(0, 2)}***@${domain}: ${String(info.response ?? '').slice(0, 120)} | accepted=${info.accepted?.length ?? 0} rejected=${info.rejected?.length ?? 0}`);
   } catch (error) {
     const { host, port, secure } = smtpConfig();
     console.error(`[mailer] SMTP ${host}:${port} (secure=${secure}) failed: ${error.code ?? ''} ${error.responseCode ?? ''} ${error.message}`);

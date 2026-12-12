@@ -1,7 +1,8 @@
-// Outgoing email (OTP codes). Gmail SMTP through Nodemailer when SMTP_USER and SMTP_PASS are set
-// (use a Google App Password, not the account password). Without them, e.g. local development,
-// the message is printed to the server console instead and counts as sent.
+// Outgoing email (OTP codes) through Nodemailer. Defaults target Mailjet SMTP (in-v3.mailjet.com):
+// SMTP_USER = Mailjet API key, SMTP_PASS = Mailjet secret key, MAIL_FROM = a sender/domain verified in
+// Mailjet. Without SMTP_USER/SMTP_PASS (e.g. local development) the message is printed to the console.
 import nodemailer from 'nodemailer';
+import { accountExistsEmail, otpEmail } from './emailTemplates.js';
 
 let transport = null;
 
@@ -9,20 +10,22 @@ const clean = (value) => String(value ?? '').trim().replace(/^["']|["']$/g, '');
 
 /**
  * SMTP settings from the environment, forgiving of common mistakes in dashboard values:
- * stray spaces/quotes, a Google App Password pasted with its display spaces, and SMTP_SECURE
+ * stray spaces/quotes, spaces inside a pasted key, and SMTP_SECURE
  * not matching the port (465 = implicit TLS, 587 = STARTTLS).
  */
 export function smtpConfig(env = process.env) {
   const user = clean(env.SMTP_USER);
   const pass = clean(env.SMTP_PASS).replace(/\s+/g, '');
   if (!user || !pass) return null;
-  const port = Number(clean(env.SMTP_PORT)) || 465;
-  const secure = port === 465 ? true : port === 587 ? false : clean(env.SMTP_SECURE) !== 'false';
-  return { host: clean(env.SMTP_HOST) || 'smtp.gmail.com', port, secure, auth: { user, pass } };
+  const port = Number(clean(env.SMTP_PORT)) || 587;
+  const secure = port === 465 ? true : port === 587 || port === 2525 ? false : clean(env.SMTP_SECURE) === 'true';
+  return { host: clean(env.SMTP_HOST) || 'in-v3.mailjet.com', port, secure, auth: { user, pass } };
 }
 
 // Misspelled names in the hosting dashboard are silently ignored by the app: say so in the logs.
 const MISTAKES = { OPT_SECRET: 'OTP_SECRET', MAIL_FORM: 'MAIL_FROM' };
+/** Sender address: MAIL_FROM, tolerating the MAIL_FORM typo, else Seatsense <SMTP_USER>. */
+export const sender = (env = process.env) => clean(env.MAIL_FROM) || clean(env.MAIL_FORM) || `Seatsense <${clean(env.SMTP_USER)}>`;
 for (const [wrong, right] of Object.entries(MISTAKES)) {
   if (process.env[wrong] && !process.env[right]) console.warn(`[mailer] ${wrong} is set but the app reads ${right}: rename it.`);
 }
@@ -44,37 +47,22 @@ export async function sendMail({ to, subject, text, html, devNote }) {
     return { delivered: false };
   }
   try {
-    await smtp.sendMail({ from: clean(process.env.MAIL_FROM) || `Seatsense <${clean(process.env.SMTP_USER)}>`, to, subject, text, html });
+    await smtp.sendMail({ from: sender(), to, subject, text, html });
   } catch (error) {
     const { host, port, secure } = smtpConfig();
-    console.error(`[mailer] SMTP ${host}:${port} (secure=${secure}) failed: ${error.code ?? ''} ${error.message}`);
+    console.error(`[mailer] SMTP ${host}:${port} (secure=${secure}) failed: ${error.code ?? ''} ${error.responseCode ?? ''} ${error.message}`);
+    if (error.responseCode === 535 || error.code === 'EAUTH') console.error('[mailer] hint: SMTP_USER must be the Mailjet API key and SMTP_PASS the Mailjet secret key.');
+    if (error.responseCode === 550 || /sender|not (yet )?(validated|verified)/i.test(error.message)) console.error('[mailer] hint: MAIL_FROM must be a sender/domain validated in Mailjet.');
     throw error;
   }
   return { delivered: true };
 }
 
-const PURPOSE_TEXT = {
-  register: { subject: 'รหัสยืนยันอีเมล Seatsense', intro: 'รหัสยืนยันสำหรับสร้างบัญชี Seatsense ของคุณคือ' },
-  reset_password: { subject: 'รหัสตั้งรหัสผ่านใหม่ Seatsense', intro: 'รหัสสำหรับตั้งรหัสผ่านใหม่ของบัญชี Seatsense คือ' },
-};
-
 export function sendOtpEmail(to, code, purpose, ttlMinutes) {
-  const { subject, intro } = PURPOSE_TEXT[purpose];
-  const text = `${intro} ${code}\n\nรหัสใช้ได้ ${ttlMinutes} นาที และใช้ได้ครั้งเดียว\nหากคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร บัญชีของคุณยังปลอดภัย`;
-  const html = `<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.6;color:#09090B">
-<p>${intro}</p>
-<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:16px 0">${code}</p>
-<p>รหัสใช้ได้ ${ttlMinutes} นาที และใช้ได้ครั้งเดียว</p>
-<p style="color:#52525B">หากคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร บัญชีของคุณยังปลอดภัย</p></div>`;
-  return sendMail({ to, subject, text, html, devNote: `OTP (${purpose}) = ${code}` });
+  return sendMail({ to, ...otpEmail(code, purpose, ttlMinutes), devNote: `OTP (${purpose}) = ${code}` });
 }
 
 /** Sent instead of a sign-up code when the mailbox already has an account. */
 export function sendAccountExistsEmail(to) {
-  return sendMail({
-    to,
-    subject: 'มีบัญชี Seatsense อยู่แล้ว',
-    text: 'มีคนพยายามสร้างบัญชี Seatsense ด้วยอีเมลนี้ แต่อีเมลนี้มีบัญชีอยู่แล้ว\nเข้าสู่ระบบได้เลย หรือใช้ "ลืมรหัสผ่าน" ในหน้าเข้าสู่ระบบหากจำรหัสผ่านไม่ได้',
-    devNote: 'account already exists: no code sent',
-  });
+  return sendMail({ to, ...accountExistsEmail(), devNote: 'account already exists: no code sent' });
 }

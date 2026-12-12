@@ -2,11 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  checkinClosed,
   configuredRole,
   describeRules,
   headcountLimits,
   isKmuttEmail,
   validateCapacity,
+  validateCheckinOpen,
   validateDateAndSlot,
   validateJoin,
   validateStaffCheckin,
@@ -63,6 +65,22 @@ test('date/slot: 7-day window, real slots, not in the past', () => {
   rejects(() => validateDateAndSlot(today, '24:00', now), 400); // not a slot
   rejects(() => validateDateAndSlot(today, '10:30', now), 400); // slots start on the hour
   rejects(() => validateDateAndSlot('2026-02-30', '10:00', now), 400);
+});
+
+test('self check-in spaces stop taking bookings for an hour once its check-in window closes', () => {
+  const lib = { category: 'library' };
+  const room = { category: 'meeting' };
+  const at = (hhmm) => new Date(`2026-11-17T${hhmm}:00+07:00`);
+  assert.equal(checkinClosed(lib, '2026-11-17', '10:00', at('09:55')), false); // before it starts
+  assert.equal(checkinClosed(lib, '2026-11-17', '10:00', at('10:14')), false); // still inside the window
+  assert.equal(checkinClosed(lib, '2026-11-17', '10:00', at('10:15')), true);  // window closed
+  assert.equal(checkinClosed(lib, '2026-11-17', '11:00', at('10:15')), false); // the next hour is fine
+  assert.equal(checkinClosed({ category: 'coworking' }, '2026-11-17', '10:00', at('10:40')), true);
+  // Meeting rooms: staff check in by QR for the whole hour.
+  assert.equal(checkinClosed(room, '2026-11-17', '10:00', at('10:40')), false);
+  assert.doesNotThrow(() => validateCheckinOpen(lib, '2026-11-17', '10:00', at('10:14')));
+  rejects(() => validateCheckinOpen(lib, '2026-11-17', '10:00', at('10:20')), 409);
+  assert.doesNotThrow(() => validateCheckinOpen(room, '2026-11-17', '10:00', at('10:20')));
 });
 
 test('login: only @mail.kmutt.ac.th addresses', () => {

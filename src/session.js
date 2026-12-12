@@ -15,15 +15,18 @@ export function requireLogin(req, res, next) {
  * Only signed-in users with one of `roles`. The role is read from the database on every
  * request (not the cookie), so a demotion takes effect immediately. Sets req.user.
  */
-export function requireRole(...roles) {
-  return (req, res, next) => {
+export const requireRole = (...roles) => roleGuard({ query })(...roles);
+
+/** requireRole against a given database (tests pass an in-process one). */
+export function roleGuard(db) {
+  return (...roles) => (req, res, next) => {
     const userId = currentUserId(req);
     if (!userId) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
-    query('SELECT id, email, name, role FROM users WHERE id = $1', [userId])
+    db.query('SELECT id, email, name, role FROM users WHERE id = $1', [userId])
       .then(async ({ rows }) => {
         if (!rows[0]) return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบ' });
         // ADMIN_EMAILS / STAFF_EMAILS win even if this session never hit /login or /me since they changed.
-        const user = await syncRole({ query }, rows[0]);
+        const user = await syncRole(db, rows[0]);
         if (!roles.includes(user.role)) {
           return res.status(403).json({ error: roles.includes('staff') ? 'เฉพาะเจ้าหน้าที่เท่านั้น' : 'เฉพาะผู้ดูแลระบบเท่านั้น' });
         }

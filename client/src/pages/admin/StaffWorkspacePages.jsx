@@ -1,7 +1,7 @@
 // Staff workspace (PRODUCT.md › Staff / Admin): floor monitor, patrol queue, policies, analytics.
 // Seat states and statistics are derived from the real space list (services/policy.js); releasing
 // a seat here is kept in this browser. The credit-score switch on Policies is saved on the server.
-import { BellRing, CheckCheck, Clock, Coffee, Gauge, Save, ShieldAlert, User } from 'lucide-react'
+import { AlertTriangle, BellRing, CheckCheck, Clock, Coffee, Gauge, Save, ShieldAlert, User } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'

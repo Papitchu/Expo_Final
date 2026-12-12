@@ -26,7 +26,7 @@ const TYPES = [
 // Who's going decides the space type more clearly than the category names do.
 const PARTIES = [
   { id: 'solo', icon: User, title: 'ไปคนเดียว', hint: 'ห้องสมุด · Co-working' },
-  { id: 'group', icon: Users, title: 'ไปเป็นกลุ่ม 3 คนขึ้นไป', hint: 'ห้องประชุมกลุ่ม · ชวนเพื่อนด้วย QR' },
+  { id: 'group', icon: Users, title: 'ไปเป็นกลุ่ม', hint: 'ห้องประชุมกลุ่ม · ชวนเพื่อนด้วย QR' },
 ]
 
 function matchesQuery(space, query) {
@@ -219,9 +219,9 @@ export default function BookPage() {
                 </div>
               </li>
             ))}
-          {visible.map((s, i) => (
+          {visible.map((s) => (
             <li key={s.id}>
-              <VenuePhotoCard space={s} featured={i === 0} live={liveStatus(s.hours, now)} onChoose={(sp) => setParam('space', sp.id)} />
+              <VenuePhotoCard space={s} live={liveStatus(s.hours, now)} onChoose={(sp) => setParam('space', sp.id)} />
             </li>
           ))}
         </ul>

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   configuredRole,
+  describeRules,
   headcountLimits,
   isKmuttEmail,
   validateCapacity,
@@ -125,4 +126,18 @@ test('role lists tolerate quotes, spaces and other separators pasted into the da
   assert.equal(configuredRole('desk2@mail.kmutt.ac.th', env), 'admin');
   assert.equal(configuredRole('desk@mail.kmutt.ac.th', env), 'staff');
   assert.equal(configuredRole('other@mail.kmutt.ac.th', env), 'staff');
+});
+
+test('meeting minimum is admin-configurable: 0 or 1 means no group requirement', async () => {
+  const { groupMinimum, needsGroup } = await import('../shared/spaceOptions.js');
+  assert.equal(groupMinimum({ minGroupSize: 0 }), 0);
+  assert.equal(groupMinimum({ minGroupSize: 1 }), 1);
+  assert.equal(groupMinimum({}), 3); // unset keeps the old default
+  assert.equal(needsGroup({ minGroupSize: 0 }), false);
+  assert.equal(needsGroup({ minGroupSize: 1 }), false);
+  assert.equal(needsGroup({ minGroupSize: 2 }), true);
+  const room = (n) => ({ status: 'confirmed', category: 'meeting', expectedMembers: 1, space: { minGroupSize: n, capacity: 6 } });
+  assert.deepEqual(headcountLimits(room(0)), { min: 1, max: 6 }); // someone still has to show up
+  assert.deepEqual(headcountLimits(room(1)), { min: 1, max: 6 });
+  assert.match(describeRules({ category: 'meeting', minGroupSize: 0, capacity: 6 })[0], /ไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ/);
 });

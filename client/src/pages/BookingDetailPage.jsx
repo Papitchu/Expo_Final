@@ -16,6 +16,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { POLICY } from '../services/policy.js'
 import { useNow } from '../hooks/useNow.js'
 import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
+import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 const clock = (ms) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
 
@@ -116,7 +117,7 @@ export default function BookingDetailPage() {
             </section>
           )}
           {booking.status === 'expired' && (
-            <Callout tone="danger" icon={XCircle}>สมาชิกไม่ครบ {booking.space?.minGroupSize} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</Callout>
+            <Callout tone="danger" icon={XCircle}>สมาชิกไม่ครบ {groupMinimum(booking.space)} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</Callout>
           )}
 
           <DetailList

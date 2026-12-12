@@ -6,12 +6,12 @@ import CrowdBadge, { CrowdMeter } from './CrowdBadge.jsx'
 import { OpenStatusBadge } from './HoursBadge.jsx'
 import { buttonClass } from './buttonClass.js'
 import VenueThumb from './VenueThumb.jsx'
+import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
 
 /**
- * `featured` gives the single best match the filled CTA; the rest use outline (one filled primary per region).
  * `live` is the building's opening status right now (shared/hours.js liveStatus).
  */
-export default function VenuePhotoCard({ space, onChoose, featured = false, live = null }) {
+export default function VenuePhotoCard({ space, onChoose, live = null }) {
   const closed = live?.state === 'closed'
   const full = !closed && space.density >= 1
   const free = Math.max(0, space.capacity - space.activeCount)
@@ -80,7 +80,7 @@ export default function VenuePhotoCard({ space, onChoose, featured = false, live
           {space.category === 'meeting' && (
             <li className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-surface-2 px-2 text-xs font-medium text-ink-muted">
               <Users className="size-3.5" aria-hidden="true" />
-              {space.minGroupSize ?? 3}–{space.capacity} คน
+              {needsGroup(space) ? `${groupMinimum(space)}–${space.capacity}` : `1–${space.capacity}`} คน
             </li>
           )}
         </ul>
@@ -89,7 +89,7 @@ export default function VenuePhotoCard({ space, onChoose, featured = false, live
           <button
             type="button"
             onClick={() => onChoose(space)}
-            className={buttonClass(featured && !full ? 'primary' : 'secondary', 'w-full')}
+            className={buttonClass('primary', 'w-full')}
             aria-label={`${full ? 'ดูรอบอื่นของ' : 'จอง'} ${space.name}`}
           >
             {full ? 'เต็มตอนนี้ · ดูรอบอื่น' : 'จองที่นี่'}

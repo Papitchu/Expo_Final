@@ -246,8 +246,8 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
           </Field>
         )}
         {category === 'meeting' && (
-          <Field label="สมาชิกขั้นต่ำ (คน)" hint="ใช้ตรวจตอนเจ้าหน้าที่สแกน QR เช็กอิน">
-            <input name="minGroupSize" type="number" min={2} max={50} required defaultValue={space?.minGroupSize ?? 3} className={input} />
+          <Field label="สมาชิกขั้นต่ำ (คน)" hint="0 หรือ 1 = ไม่กำหนดขั้นต่ำ จองแล้วยืนยันทันที · มากกว่านั้นต้องให้เพื่อนสแกน QR เข้าร่วม">
+            <input name="minGroupSize" type="number" min={0} max={50} required defaultValue={space?.minGroupSize ?? 3} className={input} />
           </Field>
         )}
         <Field label="คำอธิบาย" hint="แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง" className="sm:col-span-2">

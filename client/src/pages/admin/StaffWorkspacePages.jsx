@@ -277,8 +277,8 @@ export function PatrolPage() {
 
 const FIELDS = [
   { key: 'quota', label: 'จองได้สูงสุดต่อวัน', unit: 'รอบ', min: 1, max: 6 },
-  { key: 'grace', label: 'ระยะเวลาเช็กอินหลังเริ่มรอบ', unit: 'นาที', min: 5, max: 30 },
-  { key: 'breakMin', label: 'ความยาว Break Pass', unit: 'นาที', min: 15, max: 90 },
+  { key: 'grace', label: 'ระยะเวลาเช็กอินหลังเริ่มรอบ', unit: 'นาที', min: 0, max: 30 },
+  { key: 'breakMin', label: 'ความยาว Break Pass', unit: 'นาที', min: 0, max: 90 },
   { key: 'noShow', label: 'โทษ No-show', unit: 'คะแนน', min: -30, max: 0 },
 ]
 

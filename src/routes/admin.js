@@ -455,7 +455,7 @@ function spaceFields(body, current, building) {
     fields.capacity = number(body.capacity, 'ความจุ', { min: 1, max: 500, integer: true });
   }
   if (category === 'meeting' && (has(body, 'minGroupSize') || !current)) {
-    fields.min_group_size = number(body.minGroupSize ?? 3, 'จำนวนขั้นต่ำ', { min: 2, max: 50, integer: true });
+    fields.min_group_size = number(body.minGroupSize ?? 3, 'จำนวนขั้นต่ำ', { min: 0, max: 50, integer: true }) // 0 or 1 = no minimum;
   }
   if (category === 'meeting' && fields.min_group_size > fields.capacity) {
     throw new HttpError(400, 'จำนวนขั้นต่ำต้องไม่เกินความจุของห้อง');

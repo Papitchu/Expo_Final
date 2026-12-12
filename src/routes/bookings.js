@@ -14,6 +14,7 @@ import {
   userHasBookingInSlot,
 } from '../services/data.js';
 import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHours } from '../services/rules.js';
+import { groupMinimum, needsGroup } from '../../shared/spaceOptions.js';
 import { CREDIT_POLICY, creditFor } from '../services/credit.js';
 import { isCreditScoreEnabled } from '../services/settings.js';
 
@@ -61,7 +62,7 @@ bookingsRouter.post('/join/:token', wrap(async (req, res) => {
       pending.id, pending.participants.length + 1,
     ]);
     // Enough people: confirm the room and retire the invite.
-    if (pending.participants.length + 1 >= (pending.space.minGroupSize ?? 3)) {
+    if (pending.participants.length + 1 >= groupMinimum(pending.space)) {
       await client.query(
         `UPDATE bookings SET status = 'confirmed', invite_token = NULL, updated_at = now() WHERE id = $1`,
         [pending.id],
@@ -118,7 +119,8 @@ bookingsRouter.post('/', wrap(async (req, res) => {
       const seat = await client.query('SELECT id FROM seats WHERE space_id = $1 AND label = $2 AND retired_at IS NULL', [space.id, seatId]);
       seatRowId = seat.rows[0].id;
     }
-    const isMeeting = space.category === 'meeting';
+    // Meeting rooms wait for their group via a QR invite, unless the admin set no minimum.
+    const isMeeting = space.category === 'meeting' && needsGroup(space);
     const id = newBookingId();
     await client.query(
       `INSERT INTO bookings (id, owner_id, space_id, seat_id, booking_date, slot, status, invite_token, invite_expires_at,

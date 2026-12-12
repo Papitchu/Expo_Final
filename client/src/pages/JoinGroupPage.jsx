@@ -7,6 +7,7 @@ import { useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { joinInvite, previewInvite } from '../services/bookings.js'
 import { formatDate, slotLabel } from '../utils/format.js'
+import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 export default function JoinGroupPage() {
   const { token } = useParams()
@@ -37,7 +38,7 @@ export default function JoinGroupPage() {
   }
 
   const alreadyIn = booking.participants.includes(user?.id)
-  const needed = booking.space?.minGroupSize ?? 3
+  const needed = groupMinimum(booking.space)
 
   async function join() {
     setBusy(true)

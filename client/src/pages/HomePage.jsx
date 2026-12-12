@@ -20,7 +20,7 @@ const fetchLive = async () => ({ spaces: await listSpaces(), at: Date.now() })
 const LINKS = [
   { to: '/book', icon: Armchair, title: 'ดูพื้นที่ทั้งหมดพร้อมรูป', description: 'ค้นหา กรองตามสิ่งอำนวยความสะดวก แล้วเลือกที่นั่งที่ใช่', cta: 'สำรวจพื้นที่ทั้งหมด' },
   { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที และใช้ Break Pass', cta: 'ดูการจองและ QR' },
-  { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: '3 คนขึ้นไป ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม', cta: 'สร้างห้องประชุมกลุ่ม' },
+  { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: 'ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม (จำนวนขั้นต่ำตามที่แต่ละห้องกำหนด)', cta: 'สร้างห้องประชุมกลุ่ม' },
 ]
 
 export default function HomePage() {

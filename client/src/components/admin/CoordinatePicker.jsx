@@ -320,7 +320,7 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
               <button
                 key={name} type="button" aria-label={`ขยับหมุดไปทาง${name} 2 เมตร`}
                 onClick={() => pick(nudge(shown, dx, dy))}
-                className="grid size-8 place-items-center rounded-control border border-border text-sm hover:bg-surface-2"
+                className="grid size-11 place-items-center rounded-control border border-border text-sm hover:bg-surface-2 sm:size-8"
               >
                 {glyph}
               </button>

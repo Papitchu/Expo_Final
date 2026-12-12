@@ -107,6 +107,10 @@ All endpoints except `/api/auth/*` and `/api/health` require an authenticated se
 | `POST` | `/api/bookings/join/:token` | Join a meeting room group booking |
 | `GET` | `/api/images/:id` | Fetch reference photos (public, cached for 1 year) |
 | `GET` / `POST` | `/api/admin/checkin/:code` | Look up booking via QR / confirm check-in `{ headcount }` *(staff, admin)* |
+| `GET` | `/api/admin/floor/:spaceId` | Seat and walk-in zone states for the current hour, derived from bookings *(staff, admin)* |
+| `GET` | `/api/admin/floor` | The same for every reading / co-working space (Patrol queue) *(staff, admin)* |
+| `POST` / `DELETE` | `/api/admin/floor/cleared/:bookingId` | Mark a seat the system released (no-show, Break overrun) as checked and clear / undo *(staff, admin)* |
+| `GET` | `/api/admin/analytics?days=7\|30` | No-show and Break-overrun rates, average session, hourly density *(staff, admin)* |
 | `GET` | `/api/admin/catalog` | Fetch full catalog of buildings, spaces, zones, and seats *(admin)* |
 | `POST` / `PATCH` / `DELETE` | `/api/admin/{buildings\|spaces\|zones\|seats}[/:id]` | Create, update, or delete campus spaces and seats *(admin)* |
 | `POST` | `/api/admin/spaces/:id/{zones\|seats}` | Add new zones or seats to a space *(admin)* |

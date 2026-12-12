@@ -725,9 +725,9 @@ export default function ManageSpacesPage() {
       {loadError && <ErrorState message={loadError} onRetry={refresh} />}
 
       {!catalog && !loadError ? (
-        <div className="grid gap-6 md:grid-cols-[280px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[280px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
       ) : catalog && (
-        <div className="grid items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
           <nav aria-label="อาคารและพื้นที่" className="card p-3 md:sticky md:top-[calc(var(--spacing-topbar)+16px)]">
             {allBuildings.length === 0 && (
               <EmptyState icon={Building2} title="ยังไม่มีอาคาร">เริ่มจากเพิ่มอาคาร แล้วเพิ่มพื้นที่ในอาคารนั้น</EmptyState>

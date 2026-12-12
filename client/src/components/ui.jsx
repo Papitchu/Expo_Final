@@ -98,7 +98,7 @@ export function Segmented({ label, options, value, onChange, className = '' }) {
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.id)}
-            className={`min-h-9 flex-1 rounded-[8px] px-4 text-sm font-medium whitespace-nowrap transition-[background-color,color,box-shadow] ${
+            className={`min-h-11 flex-1 rounded-[8px] px-4 sm:min-h-9 text-sm font-medium whitespace-nowrap transition-[background-color,color,box-shadow] ${
               active ? 'bg-surface text-ink shadow-xs dark:bg-border' : 'text-ink-muted hover:text-ink'
             }`}
           >

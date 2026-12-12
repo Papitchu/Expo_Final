@@ -470,7 +470,8 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
                   <span className={`text-sm font-semibold tabular ${date === today ? 'grid size-6 place-items-center rounded-full bg-primary text-on-primary' : ''}`}>
                     {Number(date.slice(8))}
                   </span>
-                  <span className="mt-auto text-[11px] leading-4 font-medium tabular sm:text-xs">{shortRange(day)}</span>
+                  {/* Too narrow below 400px: the colour shows the status, the day panel below spells it out. */}
+                  <span className="mt-auto hidden text-[11px] leading-4 font-medium whitespace-nowrap tabular min-[400px]:inline sm:text-xs">{shortRange(day)}</span>
                   {bookings > 0 && (
                     <span className="absolute top-1.5 right-1.5 min-w-5 rounded-pill bg-ink px-1 text-center text-[11px] leading-5 font-semibold text-surface tabular" aria-hidden="true">
                       {bookings}

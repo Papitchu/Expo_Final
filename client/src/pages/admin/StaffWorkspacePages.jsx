@@ -370,41 +370,56 @@ export function PoliciesPage() {
   const fields = FIELDS.filter((f) => creditOn || f.unit !== 'คะแนน')
   const changes = fields.filter((f) => draft[f.key] !== saved[f.key])
   const examChanged = draft.exam !== saved.exam
+  const [savedAt, setSavedAt] = useState(null)
+  // Inline validation: a value outside its range blocks saving and says what is allowed.
+  const invalid = (f) => !Number.isFinite(draft[f.key]) || draft[f.key] < f.min || draft[f.key] > f.max
+  const hasErrors = fields.some(invalid)
+  const dirty = changes.length > 0 || examChanged
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ" />
       <CreditScoreSwitch />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card as="form" className="space-y-6 p-5 md:p-6" onSubmit={(e) => { e.preventDefault(); setSaved(draft) }}>
+        <Card as="form" className="space-y-6 p-5 md:p-6" noValidate onSubmit={(e) => { e.preventDefault(); if (hasErrors) return; setSaved(draft); setSavedAt(new Date()) }}>
           <div className="grid gap-5 sm:grid-cols-2">
             {fields.map((f) => (
-              <label key={f.key} className="block space-y-1.5">
+              <label key={f.key} className="block space-y-1.5" htmlFor={`policy-${f.key}`}>
                 <span className="text-sm font-medium">{f.label}</span>
                 <span className="flex items-center gap-2">
                   <input
+                    id={`policy-${f.key}`}
                     type="number"
+                    inputMode="numeric"
+                    aria-invalid={invalid(f) || undefined}
+                    aria-describedby={invalid(f) ? `policy-${f.key}-error` : undefined}
                     min={f.min}
                     max={f.max}
                     value={draft[f.key]}
-                    onChange={(e) => setDraft({ ...draft, [f.key]: Number(e.target.value) })}
-                    className="h-11 w-full rounded-control border border-border-input bg-surface px-3 tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    onChange={(e) => { setSavedAt(null); setDraft({ ...draft, [f.key]: e.target.value === '' ? NaN : Number(e.target.value) }) }}
+                    className={`h-11 w-full rounded-control border bg-surface px-3 tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${invalid(f) ? 'border-danger focus:border-danger' : 'border-border-input focus:border-primary'}`}
                   />
                   <span className="w-14 shrink-0 text-sm text-ink-muted">{f.unit}</span>
                 </span>
+                {invalid(f) && (
+                  <span id={`policy-${f.key}-error`} className="block text-sm text-danger">ใส่ค่า {f.min} ถึง {f.max} {f.unit}</span>
+                )}
               </label>
             ))}
           </div>
-          <label className="flex items-start gap-3 rounded-control bg-surface-2 p-4">
-            <input type="checkbox" checked={draft.exam} onChange={(e) => setDraft({ ...draft, exam: e.target.checked })} className="mt-1 size-5 accent-primary" />
+          <label className="flex min-h-tap cursor-pointer items-start gap-3 rounded-control bg-surface-2 p-4">
+            <input type="checkbox" checked={draft.exam} onChange={(e) => { setSavedAt(null); setDraft({ ...draft, exam: e.target.checked }) }} className="mt-1 size-5 accent-primary" />
             <span>
               <span className="block font-semibold">โหมดช่วงสอบ</span>
               <span className="block text-sm text-ink-muted">ลดการจองล่วงหน้าเหลือ 3 วัน และจำกัด 2 รอบต่อวัน</span>
             </span>
           </label>
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-            <Button variant="ghost" disabled={!changes.length && !examChanged} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
-            <Button type="submit" icon={Save} disabled={!changes.length && !examChanged}>บันทึก</Button>
+            <p role="status" aria-live="polite" className="mr-auto text-sm text-success">
+              {savedAt && !dirty ? `บันทึกแล้ว ${savedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ''}
+            </p>
+            <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
+            <Button type="submit" icon={Save} disabled={!dirty || hasErrors}>บันทึก</Button>
           </div>
         </Card>
 

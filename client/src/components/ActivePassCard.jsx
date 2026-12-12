@@ -11,6 +11,7 @@ import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js
 import CheckinQR from './CheckinQR.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import { Button, Callout, ErrorState, LinkButton } from './ui.jsx'
+import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 /** Work out which timer the pass shows right now. Display only; the server owns the rules. */
 function phaseOf(booking, extras, now) {
@@ -128,7 +129,7 @@ export default function ActivePassCard({ booking, onChanged }) {
           </div>
 
           {phase.key === 'group' ? (
-            <Callout tone="warning" icon={Users} title={`รอสมาชิก ${booking.participants.length}/${booking.space?.minGroupSize ?? 3} คน`}>
+            <Callout tone="warning" icon={Users} title={`รอสมาชิก ${booking.participants.length}/${groupMinimum(booking.space)} คน`}>
               ชวนเพื่อนสแกน QR ในหน้ารายละเอียดก่อนลิงก์หมดอายุ
               <Link to={`/bookings/${booking.id}`} className="ml-2 font-semibold underline underline-offset-4">เปิด QR เชิญ</Link>
             </Callout>

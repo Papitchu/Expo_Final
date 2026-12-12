@@ -1,6 +1,6 @@
 // Booking rules per space category. Pure functions: callers load the data.
 import { HttpError } from '../http.js';
-import { resolveRule, ruleVars } from '../../shared/spaceOptions.js';
+import { groupMinimum, needsGroup, resolveRule, ruleVars } from '../../shared/spaceOptions.js';
 import { hoursOn, overrideLabel, rangeLabel, slotsFor } from '../../shared/hours.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
 
@@ -9,7 +9,9 @@ export function describeRules(space) {
   const byCategory = {
     library: 'จองได้ 1 คนต่อ 1 ที่นั่ง ต้องเลือกที่นั่งก่อนยืนยัน',
     coworking: 'จองแบบรายบุคคล ไม่ต้องเลือกที่นั่ง รับได้ตามความจุของพื้นที่',
-    meeting: `ต้องมีผู้ใช้อย่างน้อย ${space.minGroupSize ?? 3} คน ผู้จองจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายในเวลาที่กำหนด`,
+    meeting: needsGroup(space)
+      ? `ต้องมีผู้ใช้อย่างน้อย ${groupMinimum(space)} คน ผู้จองจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายในเวลาที่กำหนด`
+      : `จองได้ทันทีโดยไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ รับได้สูงสุด ${space.capacity} คน`,
   };
   // Preset rule keys (e.g. 'strict_silence') become their Thai wording; custom text stays as is.
   return [byCategory[space.category], ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space)).label)];
@@ -87,7 +89,8 @@ export function configuredRole(email, env = process.env) {
 /** People who joined a booking must be there to check in. Meeting rooms need the minimum group. */
 export function headcountLimits(booking) {
   if (booking.category === 'meeting') {
-    return { min: booking.space.minGroupSize ?? 3, max: booking.space.capacity };
+    // Someone has to be there; beyond that the admin's minimum (0/1 = none).
+    return { min: Math.max(1, groupMinimum(booking.space)), max: booking.space.capacity };
   }
   return { min: 1, max: Math.max(1, booking.expectedMembers ?? 1) };
 }

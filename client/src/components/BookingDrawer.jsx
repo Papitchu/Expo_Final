@@ -19,6 +19,7 @@ import SeatMap, { SeatLegend } from './SeatMap.jsx'
 import { FacilityList, RuleList } from './SpaceFacts.jsx'
 import Stepper from './Stepper.jsx'
 import { Button, Callout, Chip, ErrorState, Skeleton } from './ui.jsx'
+import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
 
 const BOOKING_WINDOW_DAYS = 7
 const STEPS = ['วันและเวลา', 'ชั้นและโซน', 'เลือกที่นั่ง']
@@ -226,10 +227,17 @@ function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, on
       </Callout>
     )
   }
+  if (space.category === 'meeting' && !needsGroup(space)) {
+    return (
+      <Callout tone="neutral" icon={QrCode} title="ไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ">
+        ยืนยันแล้วได้ห้องทันที ไม่ต้องรอเพื่อนเข้าร่วม รองรับได้สูงสุด {space.capacity} คน
+      </Callout>
+    )
+  }
   if (space.category === 'meeting') {
     return (
       <div className="space-y-3">
-        <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${space.minGroupSize ?? 3} คน`}>
+        <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${groupMinimum(space)} คน`}>
           หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน 15 นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ
         </Callout>
         <p className="text-sm text-ink-muted">รองรับได้สูงสุด {space.capacity} คน</p>
@@ -366,7 +374,7 @@ export default function BookingDrawer({ space, onClose }) {
             <div role="alert" className="space-y-3 rounded-control bg-danger-soft p-4 text-sm text-danger">
               <p className="font-semibold">คุณจองเวลานี้ไว้แล้วที่ {clash.space?.name ?? 'พื้นที่อื่น'} ({slotLabel(clash.slot)})</p>
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">เลือกเวลาอื่น</Button>
+                <Button onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">เลือกเวลาอื่น</Button>
                 <Link to={`/bookings/${clash.id}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-primary-ink underline-offset-4 hover:underline">
                   ดูการจองเดิม →
                 </Link>

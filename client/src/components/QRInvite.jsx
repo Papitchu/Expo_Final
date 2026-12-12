@@ -3,6 +3,7 @@ import { Check, Copy, Timer } from 'lucide-react'
 import { useState } from 'react'
 import { formatClock, useNow } from '../hooks/useNow.js'
 import { Button } from './ui.jsx'
+import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 /** Temporary QR + link for a pending meeting-room booking. */
 export default function QRInvite({ booking }) {
@@ -10,7 +11,7 @@ export default function QRInvite({ booking }) {
   const now = useNow(1000)
   const left = new Date(booking.inviteExpiresAt).getTime() - now
   const url = `${window.location.origin}/join/${booking.inviteToken}`
-  const needed = booking.space?.minGroupSize ?? 3
+  const needed = groupMinimum(booking.space)
   const have = booking.participants.length
   const deadline = new Date(booking.inviteExpiresAt)
   const sameDay = deadline.toDateString() === new Date(now).toDateString()

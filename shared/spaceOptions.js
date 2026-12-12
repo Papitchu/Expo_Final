@@ -63,5 +63,16 @@ export const resolveRule = (value, vars = {}) => resolve(RULES, RULE_BY_KEY, val
 export const isFacilityKey = (value) => Object.hasOwn(FACILITY_BY_KEY, value)
 export const isRuleKey = (value) => Object.hasOwn(RULE_BY_KEY, value)
 
+/**
+ * People a meeting room needs before the booking is confirmed (spaces.min_group_size, set by
+ * admins). 0 or 1 means no minimum: the booker alone confirms it. Unset falls back to 3.
+ */
+export const groupMinimum = (space) => {
+  const n = Number(space?.minGroupSize ?? RULE_DEFAULTS.n)
+  return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : RULE_DEFAULTS.n
+}
+/** True when a meeting room must gather friends via the QR invite before it is confirmed. */
+export const needsGroup = (space) => groupMinimum(space) > 1
+
 /** Placeholder values for a space's rules. */
 export const ruleVars = (space, grace) => ({ n: space?.minGroupSize ?? RULE_DEFAULTS.n, grace: grace ?? RULE_DEFAULTS.grace })

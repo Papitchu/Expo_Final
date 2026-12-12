@@ -1,5 +1,5 @@
 // SQL for spaces and bookings. Every function takes `db`: the pool or a transaction client.
-import { addDays, currentSlot, todayBangkok } from '../dates.js';
+import { addDays, currentSlot, slotEnd, todayBangkok } from '../dates.js';
 import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/hours.js';
 import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
@@ -238,6 +238,8 @@ export async function slotAvailability(db, space, date, now = new Date()) {
     if (space.category === 'meeting') return { slot, past, remaining: taken.length ? 0 : 1 };
     // Seats, walk-in zones and seatless bookings all count against the space's capacity.
     const out = { slot, past, remaining: Math.max(0, space.capacity - taken.length) };
+    // Not bookable although the hour is still running: its check-in window closed (the drawer says so).
+    if (past && slotEnd(date, slot) > now) out.checkinClosed = true;
     if (usesSeats(space.seatingMode)) out.takenSeats = taken.map((r) => r.seatLabel).filter(Boolean);
     if (space.walkInZones.length) {
       out.zones = space.walkInZones.map((z) => ({

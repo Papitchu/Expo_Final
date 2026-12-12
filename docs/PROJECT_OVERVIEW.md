@@ -367,7 +367,8 @@ stateDiagram-v2
 | Fairness | Credit score with tiers, late-cancel rule, admin on/off switch | `src/services/credit.js`, `CreditScoreCard.jsx` |
 | Groups | Meeting-room invites by QR or link, staff headcount check-in | `QRInvite.jsx`, `JoinGroupPage.jsx`, `ScanCheckinPage.jsx` |
 | Admin | Buildings, weekly hours and overrides, maintenance switch, map pins, photos, facilities and rules, layout builder, mode switching, zones, seats, staff access | `ManageSpacesPage.jsx`, `components/admin/*`, `src/routes/admin.js` |
-| Prototype | Floor monitor, patrol queue, analytics, policy fields (sample data, labelled on screen) | `StaffWorkspacePages.jsx`, `client/src/services/policy.js` |
+| Staff monitoring | Live floor monitor (seat states and walk-in counts for the current hour), Patrol queue of seats the system released with a "checked and clear" action, 7/30-day analytics from bookings | `StaffWorkspacePages.jsx`, `src/services/floor.js`, `src/services/analytics.js` |
+| Prototype | Policy form fields other than the credit switch (not saved, labelled on screen) | `StaffWorkspacePages.jsx`, `client/src/services/policy.js` |
 
 ### 4.2 Booking policies and credit rules
 
@@ -399,7 +400,7 @@ stateDiagram-v2
 | Self check-in, Break, Resume, check-out | ✓ | ✓ | ✓ |
 | Book meeting rooms, invite and join groups | ✓ | ✓ | ✓ |
 | `/admin/scan` group headcount check-in |  | ✓ | ✓ |
-| Floor monitor, patrol, analytics (prototype) |  | ✓ | ✓ |
+| Floor monitor, patrol, analytics |  | ✓ | ✓ |
 | `/admin/spaces`: buildings, hours, photos, spaces, modes, zones, seats |  |  | ✓ |
 | `/admin/staff`: grant and revoke staff |  |  | ✓ |
 | Policies: credit-score switch |  |  | ✓ |
@@ -451,6 +452,10 @@ All routes are under `/api`. Everything except `auth/*` (other than `me` and `fe
 |---|---|---|---|
 | GET | `/admin/checkin/:code` | | Look up by check-in code or `BK-` id; returns limits and window |
 | POST | `/admin/checkin/:code` | `{ headcount }` | Group check-in |
+| GET | `/admin/floor/:spaceId` | | Sweeps, then seat states (available, reserved, occupied, break, alert) and walk-in zone counts for the current hour |
+| GET | `/admin/floor` | | The same for every reading / co-working space (Patrol queue) |
+| POST / DELETE | `/admin/floor/cleared/:bookingId` | | A seat the system released (no-show, Break overrun) was checked and is clear / undo |
+| GET | `/admin/analytics?days=7\|30` | | No-show and Break-overrun rates, average session, seats released today, space × hour density |
 
 **Admin**
 

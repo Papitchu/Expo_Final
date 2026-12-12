@@ -49,6 +49,15 @@ export const lookupCheckin = (code) => api(`/admin/checkin/${enc(code)}`)
 export const verifyCheckin = (code, headcount) =>
   api(`/admin/checkin/${enc(code)}`, { method: 'POST', body: { headcount } })
 
+/* ---------- Floor monitor, Patrol, analytics (staff) ---------- */
+
+export const getFloor = (spaceId) => api(`/admin/floor/${enc(spaceId)}`)
+export const getFloors = () => api('/admin/floor').then((d) => d.floors)
+/** A seat the system released was checked and is clear (`cleared = false` undoes it). */
+export const setSeatCleared = (bookingId, cleared = true) =>
+  api(`/admin/floor/cleared/${enc(bookingId)}`, { method: cleared ? 'POST' : 'DELETE' })
+export const getAnalytics = (days) => api(`/admin/analytics?days=${days}`)
+
 /* ---------- Staff access list (admin) ---------- */
 
 export const listStaff = () => api('/admin/staff')

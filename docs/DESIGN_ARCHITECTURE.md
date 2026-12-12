@@ -111,16 +111,17 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 | Status pills | `components/StatusBadge.jsx` | |
 
 ### Admin controls (`/admin`)
-The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSpaceConfig.tsx`, `ManageStaffPage.jsx`, `ScanCheckinPage.jsx`) use the real API. The four workspace screens in **`pages/admin/StaffWorkspacePages.jsx`** are prototypes: their floor, alert, audit and rate data is sample data from **`services/policy.js`**, and each shows a `SampleDataNotice`.
+The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSpaceConfig.tsx`, `ManageStaffPage.jsx`, `ScanCheckinPage.jsx`) use the real API. Of the four workspace screens in **`pages/admin/StaffWorkspacePages.jsx`**, Floor, Patrol and Analytics read real bookings from the API; the Policies form (except the credit-score switch) and its audit log are not saved on the server yet, so that page shows a `SampleDataNotice`.
 | Piece | Where |
 |---|---|
 | Policy constants (grace 15 min, meal Break 45 min, penalties, thresholds) | `services/policy.js` → `POLICY` (mirrors `src/services/credit.js` and `session.js`) |
-| Sample floor and alert queue | `services/policy.js` → `sampleFloor()`, `alertsFrom()`, `ALERT_TEXT` |
-| Release flow (confirm → 5 s undo) | `StaffWorkspacePages.jsx` → `useRelease()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx` |
-| Live Floor Monitor | `FloorMonitorPage` (counter strip, `SeatTile` grid, alert queue `AlertItem`) |
+| Seat states for the current hour (available / reserved / occupied / break / alert) | `src/services/floor.js` → `seatState()`, `buildFloor()`; `GET /api/admin/floor[/:spaceId]` |
+| Alert queue | `services/policy.js` → `alertsFrom()`, `ALERT_TEXT` |
+| Clear flow (confirm → 5 s undo) for seats the system released | `StaffWorkspacePages.jsx` → `useClear()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx`; `POST`/`DELETE /api/admin/floor/cleared/:bookingId` |
+| Live Floor Monitor | `FloorMonitorPage` (counter strip, `SeatTile` grid, walk-in zone counts, alert queue `AlertItem`) |
 | Patrol | `PatrolPage` (grouped by building · floor, sticky headers) |
-| Policies form + audit log | `PoliciesPage` (`FIELDS` array, `SAMPLE_AUDIT`) |
-| Analytics heatmap + rate cards | `AnalyticsPage` (`HEAT` classes → `--color-heat-*`, `sampleHeatmap()`, `SAMPLE_RATES`) |
+| Policies form + audit log | `PoliciesPage` (`FIELDS` array, `SAMPLE_AUDIT` example list) |
+| Analytics heatmap + rate cards | `AnalyticsPage` (`HEAT` classes → `--color-heat-*`); `src/services/analytics.js` → `computeAnalytics()`; `GET /api/admin/analytics?days=7\|30` |
 
 ---
 

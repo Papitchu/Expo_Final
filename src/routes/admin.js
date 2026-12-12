@@ -1,5 +1,6 @@
 // Staff and admin API, mounted at /api/admin.
-//   staff + admin: QR check-in (look up a booking by its code, verify the headcount)
+//   staff + admin: QR check-in (look up a booking by its code, verify the headcount), the live
+//                  floor monitor (seat states from bookings) and booking analytics
 //   admin only:    buildings, reading areas (spaces), zones, seats and their reference images,
 //                  and the Staff access list (staff_emails)
 import { randomBytes } from 'node:crypto';
@@ -11,6 +12,8 @@ import { HttpError, wrap } from '../http.js';
 import { affectedBookings, findBookingByCheckinCode, loadSchedules } from '../services/data.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, deleteImage, imageUrl, saveImage } from '../services/images.js';
 import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
+import { loadFloor, loadFloors, setCleared } from '../services/floor.js';
+import { ANALYTICS_RANGES, loadAnalytics } from '../services/analytics.js';
 import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 import { requireRole } from '../session.js';
@@ -105,6 +108,33 @@ adminRouter.post('/checkin/:code', staffOnly, wrap(async (req, res) => {
     return findBookingByCheckinCode(client, req.params.code);
   });
   res.json(checkinView(booking));
+}));
+
+// ---------- Floor monitor, Patrol and analytics (staff) ----------
+
+// Seat and walk-in zone states for the current Bangkok hour (src/services/floor.js):
+// one space for the floor monitor, every seat-level space for the Patrol queue.
+adminRouter.get('/floor', staffOnly, wrap(async (req, res) => {
+  res.json(await loadFloors(db));
+}));
+
+adminRouter.get('/floor/:spaceId', staffOnly, wrap(async (req, res) => {
+  res.json(await loadFloor(db, req.params.spaceId));
+}));
+
+// A seat the system released (Break overrun / no-show) was checked and is clear; DELETE undoes it.
+adminRouter.post('/floor/cleared/:bookingId', staffOnly, wrap(async (req, res) => {
+  res.json(await setCleared(db, req.params.bookingId, req.user.id, true));
+}));
+
+adminRouter.delete('/floor/cleared/:bookingId', staffOnly, wrap(async (req, res) => {
+  res.json(await setCleared(db, req.params.bookingId, req.user.id, false));
+}));
+
+adminRouter.get('/analytics', staffOnly, wrap(async (req, res) => {
+  const days = Number(req.query.days ?? 7);
+  if (!ANALYTICS_RANGES.includes(days)) throw new HttpError(400, 'ช่วงเวลาไม่ถูกต้อง (7 หรือ 30 วัน)');
+  res.json(await loadAnalytics(db, days));
 }));
 
 // ---------- Staff access list (admin) ----------

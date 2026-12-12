@@ -301,3 +301,11 @@ ALTER TABLE zones ADD COLUMN IF NOT EXISTS capacity INTEGER CHECK (capacity IS N
 
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS bookings_zone_slot_idx ON bookings (zone_id, booking_date, slot) WHERE zone_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------------------
+-- Staff floor monitor (added 2026-12-12). Additive and idempotent.
+--   bookings.cleared_at / cleared_by: a staff member checked a seat the system released
+--   (Break overrun, no-show) and confirmed it is clear, so it leaves the Patrol queue.
+-- ---------------------------------------------------------------------------------------
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cleared_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cleared_by INTEGER REFERENCES users(id);

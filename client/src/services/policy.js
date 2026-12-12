@@ -1,5 +1,6 @@
-// Booking policy constants and the staff workspace floor data. Break and check-out live on the
-// server (POST /api/bookings/:id/break|resume|checkout). The credit score itself comes from the server (/api/bookings/credit).
+// Booking policy constants and staff workspace helpers. Break and check-out live on the server
+// (POST /api/bookings/:id/break|resume|checkout); seat states for the floor monitor come from
+// GET /api/admin/floor. The credit score itself comes from the server (/api/bookings/credit).
 
 import { fullSeatId } from '../utils/seats.js'
 
@@ -32,35 +33,11 @@ export const SEAT_STATES = {
   alert: { label: 'เกินเวลา / ยึดที่' },
 }
 
-// Small deterministic PRNG so the floor looks the same on every load.
-function rng(seed) {
-  let s = seed
-  return () => {
-    s = (s * 16807) % 2147483647
-    return (s - 1) / 2147483646
-  }
-}
-
 /**
- * Live floor for a space: one entry per seat label. `minutes` is time in the current
- * state. Seats past a POLICY limit are promoted to `alert` with the reason in `kind`, so the
- * floor map and the Patrol queue never disagree and nothing inside a grace period is flagged.
+ * Patrol queue: only seats already past a policy limit. `floor` is the `seats` list from
+ * GET /api/admin/floor/:spaceId (server-derived states, src/services/floor.js).
+ * `released`: the system already freed the seat and it waits for a staff check.
  */
-export function sampleFloor(space, seed = 7) {
-  const rand = rng(seed + space.id.length * 31)
-  const labels = space.seats?.length ? space.seats : Array.from({ length: Math.min(space.capacity, 24) }, (_, i) => `S${String(i + 1).padStart(2, '0')}`)
-  return labels.map((label, i) => {
-    const r = rand()
-    let state = r < 0.32 ? 'available' : r < 0.5 ? 'reserved' : r < 0.82 ? 'occupied' : r < 0.92 ? 'break' : 'alert'
-    const minutes = Math.round(rand() * 50) + 5
-    let kind = state === 'alert' ? 'hogging' : null
-    if (state === 'reserved' && minutes > POLICY.checkinGraceMin) [state, kind] = ['alert', 'noshow']
-    if (state === 'break' && minutes > POLICY.breakPassMin) [state, kind] = ['alert', 'break']
-    return { label, index: i, state, kind, minutes }
-  })
-}
-
-/** Patrol queue: only seats already past a policy limit. */
 export function alertsFrom(floor, space) {
   return floor
     .filter((s) => s.state === 'alert')
@@ -73,35 +50,19 @@ export function alertsFrom(floor, space) {
       floor: space.floor,
       kind: s.kind,
       minutes: s.minutes,
+      limitMin: s.limitMin,
+      released: Boolean(s.released),
+      bookingId: s.bookingId,
     }))
     .sort((a, b) => b.minutes - a.minutes)
 }
 
 export const ALERT_TEXT = {
-  noshow: (m) => `ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${POLICY.checkinGraceMin} นาที)`,
-  break: (m) => `พัก ${m} นาที (เกินสิทธิ์ ${POLICY.breakPassMin} นาที)`,
-  hogging: (m) => `วางของทิ้งไว้ ${m} นาที`,
+  noshow: (m, limit = POLICY.checkinGraceMin) => `ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${limit} นาที)`,
+  break: (m, limit) => `พัก ${m} นาที (เกินสิทธิ์${limit ? ` ${limit} นาที` : ''})`,
 }
 
-/** Zone × hour occupancy (%) for the analytics heatmap. */
-export function sampleHeatmap(spaces) {
-  const rand = rng(42)
-  const hours = Array.from({ length: 12 }, (_, i) => 8 + i)
-  // Keyed by space id: two buildings can each have an area with the same name.
-  const rows = spaces.map((s) => ({
-    id: s.id,
-    zone: s.name,
-    building: s.building,
-    values: hours.map((h) => {
-      const peak = Math.exp(-((h - 13.5) ** 2) / 10) // busiest early afternoon
-      return Math.min(100, Math.round(20 + peak * 70 + rand() * 18 - 6))
-    }),
-  }))
-  return { hours, rows }
-}
-
-export const SAMPLE_RATES = { noShow: 8.4, breakOverrun: 3.1, avgSession: 48, releasedToday: 12 }
-
+// Policy change history is not recorded on the server yet: this list is an example.
 export const SAMPLE_AUDIT = [
   { at: '2026-12-01 09:12', who: 'staff01', change: 'Break Pass 30 → 45 นาที' },
   { at: '2026-11-28 16:40', who: 'admin', change: 'ปิดโหมดช่วงสอบ (กลับเป็นจองล่วงหน้า 7 วัน)' },

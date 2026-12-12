@@ -78,6 +78,22 @@ test('a hybrid space offers fixed seats and walk-in zones separately', async () 
   assert.deepEqual(ten.takenSeats, []);
 });
 
+test('availability: a started hour closes once self check-in closes (not for meeting rooms)', async () => {
+  const space = await findSpace(db, 'hyb');
+  const at = (hhmm) => new Date(`${DATE}T${hhmm}:00+07:00`);
+  const slotAt = async (s, now, slot) => (await slotAvailability(db, s, DATE, now)).slots.find((x) => x.slot === slot);
+  assert.equal((await slotAt(space, at('10:10'), '10:00')).past, false);
+  const closed = await slotAt(space, at('10:20'), '10:00');
+  assert.equal(closed.past, true);
+  assert.equal(closed.checkinClosed, true);
+  assert.equal((await slotAt(space, at('10:20'), '11:00')).past, false);
+  const ended = await slotAt(space, at('11:30'), '10:00');
+  assert.equal(ended.past, true);
+  assert.equal(ended.checkinClosed, undefined, 'an hour that is over is just past');
+  const room = await slotAt({ ...space, category: 'meeting' }, at('10:20'), '10:00');
+  assert.equal(room.past, false);
+});
+
 test('a walk-in space needs no seat; with walk-in zones it needs a zone', async () => {
   const free = await findSpace(db, 'free');
   assert.deepEqual(validateCapacity(free, [], null), {});

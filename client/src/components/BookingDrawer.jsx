@@ -43,6 +43,7 @@ const HOLDING = ['pending_group', 'confirmed', 'checked_in']
 
 function slotRemainingText(slot, category, held) {
   if (held) return 'คุณจองแล้ว'
+  if (slot.checkinClosed) return 'ปิดรับแล้ว'
   if (slot.past) return 'ผ่านไปแล้ว'
   if (slot.remaining <= 0) return 'เต็ม'
   return category === 'meeting' ? 'ว่าง' : `ว่าง ${slot.remaining}`
@@ -392,7 +393,7 @@ export default function BookingDrawer({ space, onClose }) {
   const rangeError = !timeRange || !daySlots.length
     ? ''
     : !rangeBookable(timeRange, daySlots, heldSet)
-      ? 'ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด'
+      ? 'ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว ปิดรับเช็กอินแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด'
       : space.category === 'meeting' && chosen.length > 1
         ? 'ห้องประชุมจองได้ครั้งละ 1 ชั่วโมง'
         : creditOn && credit?.tier === 'limited' && chosen.length > 1

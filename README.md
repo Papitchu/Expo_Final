@@ -72,7 +72,9 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
 
 ### Staff
 - **Scan check-in** (`/admin/scan`): scan or type a group booking's code, count heads and confirm (between the room's minimum and its capacity, from 10 minutes before the hour until it ends).
-- **Floor monitor, Patrol, Analytics**: screen prototypes that currently show sample data (marked on screen).
+- **Floor monitor** (`/admin`): seat states and walk-in zone counts for the current hour, from live bookings.
+- **Patrol** (`/admin/patrol`): seats the system released (no-show, Break overrun), to check and mark clear.
+- **Analytics** (`/admin/analytics`): no-show and Break-overrun rates, average session and hourly density over 7 or 30 days.
 
 ### Admins
 - **Spaces** (`/admin/spaces`): buildings, opening hours, holiday and maintenance overrides, map pins, photos, facilities and rules, and per-space **seating mode** with fixed zones, seats and walk-in zones.
@@ -93,7 +95,7 @@ client/                 React app (Vite) — builds into the root public/
   src/components/       BookingDrawer, InteractiveTimePicker, ActivePassCard, QRScannerModal, SeatMap, VenuePhotoCard, ui.jsx …
   src/components/admin/ AdminSpaceConfig (layout builder), CoordinatePicker, ImageUploader, OperatingHours, OptionPicker
   src/hooks/            useSeatSessionLogic, usePolling, useGeolocation, useGoogleMaps, useTheme, useNow
-  src/services/         API clients (auth, spaces, bookings, admin, features) + policy.js (shared client constants, sample data)
+  src/services/         API clients (auth, spaces, bookings, admin, features) + policy.js (shared client constants, alert queue helpers)
   src/utils/            seats, slotRange, timeRange, session, seatMonitor, camera, density, format …
   src/styles/app.css    Design tokens (Tailwind v4 @theme) and global styles
 shared/                 Plain JS used by both client and server: hours, seatingModes, spaceOptions
@@ -128,4 +130,4 @@ The full REST API, role matrix and diagrams are in [docs/PROJECT_OVERVIEW.md](do
 
 - Statuses (no-show, Break overrun, hour finished) are advanced by a sweep that runs before each API request, not by a background job.
 - Sign-up checks the `@mail.kmutt.ac.th` domain and email ownership by OTP; it is not university SSO.
-- The staff Floor Monitor, Patrol and Analytics pages, and the Policies form fields other than the credit switch, are prototypes on sample data.
+- The Policies form fields other than the credit switch are a prototype and are not saved.

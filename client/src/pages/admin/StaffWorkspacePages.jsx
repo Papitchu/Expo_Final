@@ -142,8 +142,8 @@ export function FloorMonitorPage() {
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
       <PageHeader
-        title="ภาพรวมพื้นที่สด"
-        description="สถานะที่นั่งรายพื้นที่และคิวแจ้งเตือน"
+        title="ภาพรวมพื้นที่"
+        description="สถานะ"
         actions={
           spaces.length > 0 && (
             <label className="flex w-full min-w-0 items-center gap-2 text-sm text-ink-muted sm:w-auto">
@@ -246,7 +246,7 @@ export function PatrolPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="ตรวจพื้นที่"
-        description={`เฉพาะที่นั่งที่เกินเวลาตามนโยบายแล้ว (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
+        description={`เฉพาะที่นั่งที่เกินเวลาที่กำหนด (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
         actions={<Badge tone={total ? 'danger' : 'success'}>{total} รายการ</Badge>}
       />
       {error && <ErrorState message={error.message} onRetry={refresh} />}

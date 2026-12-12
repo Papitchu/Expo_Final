@@ -135,11 +135,11 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
           </div>
         )}
         {held.size > 0 && (
-          <p className="mt-3 text-sm text-ink-muted">ช่องเส้นประคือเวลาที่คุณจองไว้แล้ว จองซ้อนเวลาเดียวกันไม่ได้</p>
+          <p className="mt-3 text-sm text-ink-muted">คุณได้จองในเวลานี้ไปแล้ว จองซ้อนเวลาเดียวกันไม่ได้</p>
         )}
         {dayFull && (
           <Callout tone="neutral" icon={CalendarDays} className="mt-4">
-            วันนี้ไม่มีช่วงเวลาว่างแล้ว
+            ขออภัยที่นั่งเต็มแล้ว
             {date < maxDate && (
               <button type="button" onClick={() => onDate(addDays(date, 1))} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
                 ดูวันถัดไป

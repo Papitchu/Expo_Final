@@ -7,6 +7,11 @@ import { OpenStatusBadge } from './HoursBadge.jsx'
 import { buttonClass } from './buttonClass.js'
 import VenueThumb from './VenueThumb.jsx'
 import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
+import { seatingModeOf, usesWalkInZones } from '../../../shared/seatingModes.js'
+import { CapacityMeter } from './SeatMonitorStatus.tsx'
+import { capacityFromBookings } from '../utils/seatMonitor.ts'
+
+const MODE_TAG = { FREE_SEATING: 'Walk-in', HYBRID: 'Hybrid' }
 
 /**
  * `live` is the building's opening status right now (shared/hours.js liveStatus).
@@ -18,6 +23,7 @@ export default function VenuePhotoCard({ space, onChoose, live = null }) {
   const facilities = spaceFacilities(space)
   const icons = facilities.slice(0, 4)
   const more = facilities.length - icons.length
+  const mode = seatingModeOf(space)
 
   return (
     <article className="card flex h-full flex-col overflow-hidden transition-shadow hover:shadow-raised">
@@ -32,6 +38,7 @@ export default function VenuePhotoCard({ space, onChoose, live = null }) {
         </span>
         <span className="absolute top-3 right-3 rounded-pill bg-surface/95 px-2.5 py-0.5 text-xs font-semibold text-ink-muted shadow-xs">
           {categoryLabel(space.category)}
+          {MODE_TAG[mode] && ` · ${MODE_TAG[mode]}`}
         </span>
       </div>
 
@@ -51,6 +58,12 @@ export default function VenuePhotoCard({ space, onChoose, live = null }) {
             </span>
             <span className="shrink-0 font-medium tabular">{space.capacity} ที่นั่ง</span>
           </p>
+        ) : usesWalkInZones(mode) ? (
+          // Walk-in places: live booked / capacity, the same meter staff see on the monitor.
+          <div className="space-y-1.5">
+            {live?.state === 'closing_soon' && <p className="text-sm font-medium text-warning">ใกล้ปิด · {live.detail}</p>}
+            <CapacityMeter summary={capacityFromBookings(space.capacity, free)} title="ตอนนี้" />
+          </div>
         ) : (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm">

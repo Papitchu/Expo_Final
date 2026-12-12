@@ -23,9 +23,9 @@ export interface AdminSpaceConfigProps {
 }
 
 const MODES: Array<{ id: SeatingMode; title: string; body: string; icon: ComponentType<{ className?: string }> }> = [
-  { id: 'FIXED_SEAT', title: 'ที่นั่งตามหมายเลข', body: 'ผู้ใช้เลือกที่นั่ง เช่น A01 · มอนิเตอร์แสดงผังที่นั่ง', icon: Grid3x3 },
-  { id: 'FREE_SEATING', title: 'นั่งอิสระ', body: 'นั่งตรงไหนก็ได้ในโซน · มอนิเตอร์แสดงจำนวน เช่น 42/100', icon: Users },
-  { id: 'HYBRID', title: 'แบบผสม', body: 'มีทั้งโซนที่นั่งตามหมายเลขและพื้นที่นั่งอิสระ', icon: Shuffle },
+  { id: 'FIXED_SEAT', title: 'จองระบุที่นั่ง (FIXED_SEAT)', body: 'ผู้ใช้เลือกที่นั่ง เช่น A01 · มอนิเตอร์แสดงผังที่นั่ง', icon: Grid3x3 },
+  { id: 'FREE_SEATING', title: 'Walk-in / นั่งอิสระ (FREE_SEATING)', body: 'ไม่มีหมายเลขที่นั่ง · มอนิเตอร์แสดงจำนวน เช่น 42/100', icon: Users },
+  { id: 'HYBRID', title: 'Hybrid / ผสม (HYBRID)', body: 'โซนที่นั่งตามหมายเลข + โซน Walk-in ที่มีความจุของตัวเอง', icon: Shuffle },
 ]
 
 const inputClass = (invalid: boolean) =>
@@ -220,24 +220,18 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
           })}
         </ul>
 
-        {config.mode !== 'FREE_SEATING' && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
+          {config.mode !== 'FREE_SEATING' && (
             <button type="button" onClick={() => patch({ areas: [...config.areas.filter((x) => x.kind === 'FIXED'), fixedArea(nextPrefix(), `โซน ${nextPrefix()}`), ...config.areas.filter((x) => x.kind === 'FREE')] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
               <Plus className="size-4" aria-hidden="true" /> เพิ่มโซนที่นั่ง
             </button>
-            {config.mode === 'HYBRID' && (
-              <button type="button" onClick={() => patch({ areas: [...config.areas, freeArea(`พื้นที่นั่งอิสระ ${freeCount + 1}`)] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
-                <Plus className="size-4" aria-hidden="true" /> เพิ่มพื้นที่นั่งอิสระ
-              </button>
-            )}
-          </div>
-        )}
-
-        {config.mode === 'HYBRID' && (
-          <p className="rounded-control bg-warning-soft p-3 text-sm text-warning">
-            พื้นที่นั่งอิสระในโหมดผสมจะแสดงบนมอนิเตอร์ได้ แต่เซิร์ฟเวอร์ยังไม่มีที่เก็บความจุของโซน จึงยังไม่ถูกบันทึก · โซนที่นั่งตามหมายเลขบันทึกได้ตามปกติ
-          </p>
-        )}
+          )}
+          {config.mode !== 'FIXED_SEAT' && (
+            <button type="button" onClick={() => patch({ areas: [...config.areas, freeArea(`โซน Walk-in ${freeCount + 1}`)] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
+              <Plus className="size-4" aria-hidden="true" /> เพิ่มโซน Walk-in
+            </button>
+          )}
+        </div>
         <MonitorLegend />
       </section>
 
@@ -248,7 +242,7 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
         <p role="status" aria-live="polite" className="mr-auto text-sm text-success">
-          {saved ? `บันทึกแล้ว · ${totals.capacity} ที่${saved.notSaved.length ? ` (ยังไม่บันทึกพื้นที่นั่งอิสระ ${saved.notSaved.length} โซน)` : ''}` : ''}
+          {saved ? `บันทึกแล้ว · ${totals.capacity} ที่` : ''}
         </p>
         {onCancel && (
           <button type="button" onClick={onCancel} className="inline-flex min-h-tap items-center rounded-control px-5 font-semibold text-ink-muted hover:bg-surface-2 hover:text-ink">ยกเลิก</button>

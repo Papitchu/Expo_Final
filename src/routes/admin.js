@@ -14,6 +14,8 @@ import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
 import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 import { requireRole } from '../session.js';
+import { assertNoLiveBookings, readSeatingMode, readZoneLayout, syncCapacity } from '../services/spaceLayout.js';
+import { defaultSeatingMode, seatingModeOf, usesSeats } from '../../shared/seatingModes.js';
 
 export const adminRouter = Router();
 const db = { query };
@@ -52,14 +54,6 @@ const newId = (prefix) => `${prefix}-${randomBytes(3).toString('hex')}`;
 const SPACE_PREFIX = { library: 'lib', coworking: 'cow', meeting: 'meet' };
 const SEAT_LABEL = /^[A-Za-z0-9-]{1,12}$/;
 
-/** Library capacity always equals its number of active seats. */
-async function syncLibraryCapacity(client, spaceId) {
-  await client.query(
-    `UPDATE spaces SET capacity = GREATEST(1, (SELECT COUNT(*) FROM seats WHERE space_id = $1 AND retired_at IS NULL))
-     WHERE id = $1 AND category = 'library'`,
-    [spaceId],
-  );
-}
 
 async function requireSpace(client, id) {
   const { rows } = await client.query('SELECT * FROM spaces WHERE id = $1 AND archived_at IS NULL', [id]);
@@ -157,11 +151,12 @@ adminRouter.get('/catalog', adminOnly, wrap(async (req, res) => {
       imageUrl: imageUrl(b.image_id), spaceCount: b.space_count, hours: schedules.get(b.id),
     })),
     spaces: spaces.rows.map((s) => ({
-      id: s.id, name: s.name, category: s.category, buildingId: s.building_id, building: s.building,
+      id: s.id, name: s.name, category: s.category, seatingMode: seatingModeOf(s), buildingId: s.building_id, building: s.building,
       floor: s.floor, lat: s.lat, lng: s.lng, capacity: s.capacity, minGroupSize: s.min_group_size,
       amenities: s.amenities, rules: s.rules, description: s.description, imageUrl: imageUrl(s.image_id),
       zones: zones.rows.filter((z) => z.space_id === s.id).map((z) => ({
         id: z.id, name: z.name, description: z.description, sortOrder: z.sort_order, imageUrl: imageUrl(z.image_id),
+        seatingMode: z.seating_mode, capacity: z.capacity,
       })),
       seats: seats.rows.filter((st) => st.space_id === s.id).map((st) => ({ id: st.id, label: st.label, zoneId: st.zone_id })),
     })),
@@ -436,10 +431,17 @@ adminRouter.post('/buildings/maintenance', adminOnly, wrap(async (req, res) => {
 
 // ---------- reading areas (spaces) ----------
 
+/** A new space's category: as sent, or from its seating mode (walk-in → co-working). */
+const categoryFor = (body) => body.category ?? (body.seatingMode === 'FREE_SEATING' ? 'coworking' : body.seatingMode ? 'library' : undefined);
+
 function spaceFields(body, current, building) {
   const pick = (key, read) => (has(body, key) || !current ? read(body[key]) : current[key]);
-  const category = current?.category ?? body.category;
+  const category = current?.category ?? categoryFor(body);
   if (!SPACE_PREFIX[category]) throw new HttpError(400, 'ประเภทพื้นที่ไม่ถูกต้อง');
+  // Meeting rooms are booked whole: no seating mode.
+  const seatingMode = category === 'meeting'
+    ? null
+    : has(body, 'seatingMode') || !current ? readSeatingMode(body.seatingMode ?? defaultSeatingMode(category)) : seatingModeOf(current);
   const fields = {
     name: pick('name', (v) => text(v, 'ชื่อพื้นที่')),
     floor: pick('floor', (v) => text(v, 'ชั้น', { max: 40 })),
@@ -450,8 +452,14 @@ function spaceFields(body, current, building) {
     lng: has(body, 'lng') || !current ? number(body.lng ?? building?.lng, 'ลองจิจูด', { min: -180, max: 180 }) : current.lng,
     capacity: current?.capacity ?? 1,
     min_group_size: current?.min_group_size ?? null,
+    seating_mode: seatingMode,
+    category,
   };
-  if (category !== 'library' && (has(body, 'capacity') || !current)) {
+  // Typed capacity: meeting rooms and walk-in spaces. Seats and walk-in zones set it otherwise
+  // (syncCapacity), so a walk-in space built from zones may leave it out.
+  const typed = category === 'meeting' || seatingMode === 'FREE_SEATING';
+  const fromZones = !current && Array.isArray(body.zones) && body.zones.length > 0;
+  if (typed && (has(body, 'capacity') || (!current && !fromZones))) {
     fields.capacity = number(body.capacity, 'ความจุ', { min: 1, max: 500, integer: true });
   }
   if (category === 'meeting' && (has(body, 'minGroupSize') || !current)) {
@@ -488,7 +496,6 @@ async function addSeats(client, spaceId, labels, zoneId) {
       [spaceId, label, zoneId],
     );
   }
-  await syncLibraryCapacity(client, spaceId);
 }
 
 adminRouter.post('/spaces', adminOnly, wrap(async (req, res) => {
@@ -496,16 +503,40 @@ adminRouter.post('/spaces', adminOnly, wrap(async (req, res) => {
   const id = await transaction(async (client) => {
     const building = await requireBuilding(client, String(body.buildingId ?? ''));
     const f = spaceFields(body, null, building);
-    const spaceId = newId(SPACE_PREFIX[body.category]);
-    const labels = body.category === 'library' ? seatLabels(body.seats ?? {}) : [];
+    const spaceId = newId(SPACE_PREFIX[f.category]);
+    // Layout in one request: `zones` [{ name, seatingMode, capacity | seats }] and/or `seats`
+    // (numbered seats outside any zone, the older single-zone form).
+    const zones = Array.isArray(body.zones) ? body.zones : [];
+    if (zones.length > 30) throw new HttpError(400, 'โซนมากเกินไป (สูงสุด 30)');
+    const looseSeats = usesSeats(f.seating_mode) && (body.seats || !zones.length) ? seatLabels(body.seats ?? {}) : [];
     await client.query(
       `INSERT INTO spaces (id, name, category, building, building_id, floor, lat, lng, capacity, min_group_size,
-                           amenities, rules, description)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-      [spaceId, f.name, body.category, building.name, building.id, f.floor, f.lat, f.lng,
-        labels.length || f.capacity, f.min_group_size, f.amenities, f.rules, f.description],
+                           amenities, rules, description, seating_mode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [spaceId, f.name, f.category, building.name, building.id, f.floor, f.lat, f.lng,
+        f.capacity, f.min_group_size, f.amenities, f.rules, f.description, f.seating_mode],
     );
-    if (labels.length) await addSeats(client, spaceId, labels, null);
+    if (f.category !== 'meeting') {
+      const used = new Set(looseSeats);
+      for (const [i, z] of zones.entries()) {
+        const layout = readZoneLayout(z, f.seating_mode);
+        const { rows } = await client.query(
+          `INSERT INTO zones (space_id, name, description, sort_order, seating_mode, capacity)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [spaceId, text(z.name, 'ชื่อโซน', { max: 80 }), text(z.description, 'คำอธิบาย', { max: 500, required: false }),
+            i, layout.seatingMode, layout.capacity],
+        ).catch(uniqueViolation('ชื่อโซนซ้ำกันในพื้นที่นี้'));
+        if (layout.seatingMode === 'FIXED_SEAT') {
+          const labels = seatLabels(z.seats ?? {});
+          const dup = labels.find((l) => used.has(l));
+          if (dup) throw new HttpError(400, `รหัสที่นั่ง ${dup} ซ้ำกันระหว่างโซน เปลี่ยนอักษรนำหรือเลขเริ่ม`);
+          labels.forEach((l) => used.add(l));
+          await addSeats(client, spaceId, labels, rows[0].id);
+        }
+      }
+      if (looseSeats.length) await addSeats(client, spaceId, looseSeats, null);
+      await syncCapacity(client, spaceId);
+    }
     return spaceId;
   });
   res.status(201).json({ id });
@@ -517,14 +548,17 @@ adminRouter.patch('/spaces/:id', adminOnly, wrap(async (req, res) => {
     const current = await requireSpace(client, req.params.id);
     const building = has(body, 'buildingId') ? await requireBuilding(client, String(body.buildingId)) : null;
     const f = spaceFields(body, current, building);
+    // Switching the seating mode re-shapes what bookings hold, so only with no live bookings.
+    if (f.seating_mode !== seatingModeOf(current)) await assertNoLiveBookings(client, current.id);
     await client.query(
       `UPDATE spaces SET name = $2, floor = $3, lat = $4, lng = $5, capacity = $6, min_group_size = $7,
          amenities = $8, rules = $9, description = $10,
-         building_id = COALESCE($11, building_id), building = COALESCE($12, building)
+         building_id = COALESCE($11, building_id), building = COALESCE($12, building), seating_mode = $13
        WHERE id = $1`,
       [current.id, f.name, f.floor, f.lat, f.lng, f.capacity, f.min_group_size, f.amenities, f.rules, f.description,
-        building?.id ?? null, building?.name ?? null],
+        building?.id ?? null, building?.name ?? null, f.seating_mode],
     );
+    if (current.category !== 'meeting') await syncCapacity(client, current.id);
   });
   res.json({ ok: true });
 }));
@@ -545,12 +579,15 @@ adminRouter.post('/spaces/:id/zones', adminOnly, wrap(async (req, res) => {
   const body = req.body ?? {};
   const id = await transaction(async (client) => {
     const space = await requireSpace(client, req.params.id);
-    if (space.category !== 'library') throw new HttpError(400, 'โซนใช้ได้เฉพาะพื้นที่อ่านหนังสือที่มีที่นั่ง');
+    if (space.category === 'meeting') throw new HttpError(400, 'ห้องประชุมไม่มีโซน');
+    const layout = readZoneLayout(body, seatingModeOf(space));
     const { rows } = await client.query(
-      `INSERT INTO zones (space_id, name, description, sort_order)
-       VALUES ($1, $2, $3, (SELECT COALESCE(MAX(sort_order) + 1, 0) FROM zones WHERE space_id = $1)) RETURNING id`,
-      [space.id, text(body.name, 'ชื่อโซน', { max: 80 }), text(body.description, 'คำอธิบาย', { max: 500, required: false })],
+      `INSERT INTO zones (space_id, name, description, sort_order, seating_mode, capacity)
+       VALUES ($1, $2, $3, (SELECT COALESCE(MAX(sort_order) + 1, 0) FROM zones WHERE space_id = $1), $4, $5) RETURNING id`,
+      [space.id, text(body.name, 'ชื่อโซน', { max: 80 }), text(body.description, 'คำอธิบาย', { max: 500, required: false }),
+        layout.seatingMode, layout.capacity],
     ).catch(uniqueViolation('มีโซนชื่อนี้ในพื้นที่นี้แล้ว'));
+    await syncCapacity(client, space.id);
     return rows[0].id;
   });
   res.status(201).json({ id });
@@ -564,21 +601,38 @@ async function requireZone(client, id) {
 
 adminRouter.patch('/zones/:id', adminOnly, wrap(async (req, res) => {
   const body = req.body ?? {};
-  const zone = await requireZone(db, req.params.id);
-  await query('UPDATE zones SET name = $2, description = $3, sort_order = $4 WHERE id = $1', [
-    zone.id,
-    has(body, 'name') ? text(body.name, 'ชื่อโซน', { max: 80 }) : zone.name,
-    has(body, 'description') ? text(body.description, 'คำอธิบาย', { max: 500, required: false }) : zone.description,
-    has(body, 'sortOrder') ? number(body.sortOrder, 'ลำดับ', { min: 0, max: 999, integer: true }) : zone.sort_order,
-  ]).catch(uniqueViolation('มีโซนชื่อนี้ในพื้นที่นี้แล้ว'));
+  await transaction(async (client) => {
+    const zone = await requireZone(client, req.params.id);
+    const space = await requireSpace(client, zone.space_id);
+    const layout = has(body, 'seatingMode') || has(body, 'capacity')
+      ? readZoneLayout(body, seatingModeOf(space), zone)
+      : { seatingMode: zone.seating_mode, capacity: zone.capacity };
+    if (layout.seatingMode !== zone.seating_mode) {
+      await assertNoLiveBookings(client, space.id, { zoneId: zone.id, message: 'โซนนี้ยังมีการจองที่ใช้งานอยู่ เปลี่ยนรูปแบบโซนได้เมื่อไม่มีการจองค้าง' });
+    }
+    await client.query('UPDATE zones SET name = $2, description = $3, sort_order = $4, seating_mode = $5, capacity = $6 WHERE id = $1', [
+      zone.id,
+      has(body, 'name') ? text(body.name, 'ชื่อโซน', { max: 80 }) : zone.name,
+      has(body, 'description') ? text(body.description, 'คำอธิบาย', { max: 500, required: false }) : zone.description,
+      has(body, 'sortOrder') ? number(body.sortOrder, 'ลำดับ', { min: 0, max: 999, integer: true }) : zone.sort_order,
+      layout.seatingMode,
+      layout.capacity,
+    ]).catch(uniqueViolation('มีโซนชื่อนี้ในพื้นที่นี้แล้ว'));
+    await syncCapacity(client, space.id);
+  });
   res.json({ ok: true });
 }));
 
 adminRouter.delete('/zones/:id', adminOnly, wrap(async (req, res) => {
   await transaction(async (client) => {
     const zone = await requireZone(client, req.params.id);
+    const live = await client.query(
+      `SELECT 1 FROM bookings WHERE zone_id = $1 AND status IN ('pending_group', 'confirmed', 'checked_in') LIMIT 1`, [zone.id],
+    );
+    if (live.rowCount) throw new HttpError(409, 'โซน Walk-in นี้ยังมีการจองที่ใช้งานอยู่');
     await client.query('DELETE FROM zones WHERE id = $1', [zone.id]); // its seats become "no zone"
     await deleteImage(client, zone.image_id);
+    await syncCapacity(client, zone.space_id);
   });
   res.json({ ok: true });
 }));
@@ -589,6 +643,7 @@ async function zoneForSpace(client, spaceId, zoneId) {
   if (zoneId === null || zoneId === undefined || zoneId === '') return null;
   const zone = await requireZone(client, zoneId);
   if (zone.space_id !== spaceId) throw new HttpError(400, 'โซนนี้ไม่ได้อยู่ในพื้นที่เดียวกัน');
+  if (zone.seating_mode === 'FREE_SEATING') throw new HttpError(400, 'โซน Walk-in ไม่มีที่นั่งตามหมายเลข');
   return zone.id;
 }
 
@@ -596,9 +651,10 @@ adminRouter.post('/spaces/:id/seats', adminOnly, wrap(async (req, res) => {
   const body = req.body ?? {};
   await transaction(async (client) => {
     const space = await requireSpace(client, req.params.id);
-    if (space.category !== 'library') throw new HttpError(400, 'เพิ่มที่นั่งได้เฉพาะพื้นที่อ่านหนังสือ (พื้นที่อื่นใช้ความจุ)');
+    if (!usesSeats(seatingModeOf(space))) throw new HttpError(400, 'พื้นที่นี้ไม่มีที่นั่งตามหมายเลข (ห้องประชุมหรือ Walk-in ใช้ความจุ)');
     const zoneId = await zoneForSpace(client, space.id, body.zoneId);
     await addSeats(client, space.id, seatLabels(body), zoneId);
+    await syncCapacity(client, space.id);
   });
   res.status(201).json({ ok: true });
 }));
@@ -620,6 +676,7 @@ adminRouter.patch('/seats/:id', adminOnly, wrap(async (req, res) => {
       if (used.rowCount) throw new HttpError(409, 'ที่นั่งนี้มีประวัติการจองแล้ว เปลี่ยนรหัสไม่ได้ ให้เพิ่มที่นั่งใหม่แทน');
     }
     await client.query('UPDATE seats SET label = $2, zone_id = $3 WHERE id = $1', [seat.id, label, zoneId]);
+    await syncCapacity(client, seat.space_id);
   }).catch(uniqueViolation('มีรหัสที่นั่งนี้แล้ว'));
   res.json({ ok: true });
 }));
@@ -627,11 +684,6 @@ adminRouter.patch('/seats/:id', adminOnly, wrap(async (req, res) => {
 adminRouter.delete('/seats/:id', adminOnly, wrap(async (req, res) => {
   const result = await transaction(async (client) => {
     const seat = await requireSeat(client, req.params.id);
-    const { rows } = await client.query(
-      'SELECT COUNT(*)::int AS n FROM seats WHERE space_id = $1 AND retired_at IS NULL',
-      [seat.space_id],
-    );
-    if (rows[0].n <= 1) throw new HttpError(409, 'พื้นที่ต้องมีอย่างน้อย 1 ที่นั่ง ลบพื้นที่แทนหากไม่ใช้แล้ว');
     const active = await client.query(
       `SELECT 1 FROM bookings WHERE seat_id = $1 AND status IN ('pending_group', 'confirmed', 'checked_in') LIMIT 1`,
       [seat.id],
@@ -640,7 +692,10 @@ adminRouter.delete('/seats/:id', adminOnly, wrap(async (req, res) => {
     const history = await client.query('SELECT 1 FROM bookings WHERE seat_id = $1 LIMIT 1', [seat.id]);
     if (history.rowCount) await client.query('UPDATE seats SET retired_at = now() WHERE id = $1', [seat.id]);
     else await client.query('DELETE FROM seats WHERE id = $1', [seat.id]);
-    await syncLibraryCapacity(client, seat.space_id);
+    // Throws (and rolls back) when this was the last seat of a fixed-seat space.
+    await syncCapacity(client, seat.space_id).catch((error) => {
+      throw error.status === 400 ? new HttpError(409, 'พื้นที่ต้องมีอย่างน้อย 1 ที่นั่ง ลบพื้นที่แทนหากไม่ใช้แล้ว') : error;
+    });
     return { retired: history.rowCount > 0 };
   });
   res.json({ ok: true, ...result });

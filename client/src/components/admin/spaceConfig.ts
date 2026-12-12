@@ -3,14 +3,9 @@
 //   FREE_SEATING — sit anywhere; the monitor shows live aggregate capacity ("42/100 ที่นั่ง").
 //   HYBRID       — numbered-seat zones plus free-seating areas in the same space.
 //
-// Saving uses the existing admin API only (services/admin.js → /api/admin/*):
-//   FIXED_SEAT   → POST /spaces {category:'library', seats}, then one zone per area
-//                  (POST /spaces/:id/zones, POST /spaces/:id/seats, PATCH /seats/:id for the first area)
-//   FREE_SEATING → POST /spaces {category:'coworking', capacity}
-//   HYBRID       → the numbered areas as FIXED_SEAT. Free-seating areas inside a seated space have
-//                  no column on the server yet (zones carry no capacity), so they are returned in
-//                  `notSaved` and shown to the admin instead of being silently dropped.
-import { addSeats, createSpace, createZone, getCatalog, updateSeat } from '../../services/admin.js'
+// Saving is one request (POST /api/admin/spaces with `seatingMode` and `zones`), so the space,
+// its zones (numbered-seat or walk-in with a capacity) and its seats are created together.
+import { createSpace } from '../../services/admin.js'
 
 /* ------------------------------------------------------------------ types */
 
@@ -52,8 +47,6 @@ export interface SpaceConfigTotals {
 
 export interface SaveResult {
   spaceId: string
-  /** Areas the current server cannot store (HYBRID free-seating areas). */
-  notSaved: FreeArea[]
 }
 
 /* ------------------------------------------------------------------ pure helpers */
@@ -63,7 +56,7 @@ let keySeq = 0
 const newKey = () => `area-${Date.now().toString(36)}-${keySeq++}`
 
 export const fixedArea = (prefix = 'A', name = 'โซน A'): FixedArea => ({ kind: 'FIXED', key: newKey(), name, prefix, count: 12, start: 1 })
-export const freeArea = (name = 'พื้นที่นั่งอิสระ'): FreeArea => ({ kind: 'FREE', key: newKey(), name, capacity: 40 })
+export const freeArea = (name = 'โซน Walk-in'): FreeArea => ({ kind: 'FREE', key: newKey(), name, capacity: 40 })
 
 /** The labels the server will create: same rule as seatLabels() in src/routes/admin.js. */
 export const seatLabelsOf = (a: FixedArea): string[] =>
@@ -80,7 +73,7 @@ export function areasForMode(mode: SeatingMode, areas: SeatingArea[]): SeatingAr
   const fixed = areas.filter((a): a is FixedArea => a.kind === 'FIXED')
   const free = areas.filter((a): a is FreeArea => a.kind === 'FREE')
   if (mode === 'FIXED_SEAT') return fixed.length ? fixed : [fixedArea()]
-  if (mode === 'FREE_SEATING') return [free[0] ?? freeArea()]
+  if (mode === 'FREE_SEATING') return free.length ? free : [freeArea()]
   return [...(fixed.length ? fixed : [fixedArea()]), ...(free.length ? free : [freeArea()])]
 }
 
@@ -110,29 +103,32 @@ export function validateConfig(config: SpaceConfig): Record<string, string> {
 
 const seatsBody = (a: FixedArea) => ({ prefix: a.prefix.trim().toUpperCase(), count: a.count, start: a.start })
 
-/** Creates the space through the existing admin endpoints. Throws the API's Thai error message. */
+/** The POST /api/admin/spaces body for a config (exported for tests). */
+export function spaceBody(config: SpaceConfig) {
+  const base = {
+    buildingId: config.buildingId,
+    name: config.name.trim(),
+    floor: config.floor.trim(),
+    description: config.description.trim(),
+    seatingMode: config.mode,
+    category: config.mode === 'FREE_SEATING' ? 'coworking' : 'library',
+  }
+  const areas = areasForMode(config.mode, config.areas)
+  // One area needs no zone: the whole space is it (A01… seats, or one walk-in capacity).
+  if (areas.length === 1 && config.mode !== 'HYBRID') {
+    const [only] = areas
+    return only.kind === 'FIXED' ? { ...base, seats: seatsBody(only) } : { ...base, capacity: only.capacity }
+  }
+  return {
+    ...base,
+    zones: areas.map((a) => (a.kind === 'FIXED'
+      ? { name: a.name.trim(), seatingMode: 'FIXED_SEAT', seats: seatsBody(a) }
+      : { name: a.name.trim(), seatingMode: 'FREE_SEATING', capacity: a.capacity })),
+  }
+}
+
+/** Creates the space, its zones and seats in one request. Throws the API's Thai error message. */
 export async function applySpaceConfig(config: SpaceConfig): Promise<SaveResult> {
-  const base = { buildingId: config.buildingId, name: config.name.trim(), floor: config.floor.trim(), description: config.description.trim() }
-  const fixed = config.areas.filter((a): a is FixedArea => a.kind === 'FIXED')
-  const free = config.areas.filter((a): a is FreeArea => a.kind === 'FREE')
-
-  if (config.mode === 'FREE_SEATING') {
-    const { id } = await createSpace({ ...base, category: 'coworking', capacity: free[0]?.capacity ?? 1 })
-    return { spaceId: id, notSaved: [] }
-  }
-
-  const [first, ...rest] = fixed
-  const { id } = await createSpace({ ...base, category: 'library', seats: seatsBody(first) })
-  // One area needs no zones. Several: every area becomes a zone, including the first one's seats.
-  if (fixed.length > 1 || config.mode === 'HYBRID') {
-    const firstZone = await createZone(id, { name: first.name.trim() })
-    const catalog = await getCatalog()
-    const created = catalog.spaces.find((s: { id: string }) => s.id === id)?.seats ?? []
-    await Promise.all(created.map((seat: { id: number }) => updateSeat(seat.id, { zoneId: firstZone.id })))
-    for (const area of rest) {
-      const zone = await createZone(id, { name: area.name.trim() })
-      await addSeats(id, { ...seatsBody(area), zoneId: zone.id })
-    }
-  }
-  return { spaceId: id, notSaved: config.mode === 'HYBRID' ? free : [] }
+  const { id } = await createSpace(spaceBody(config))
+  return { spaceId: id }
 }

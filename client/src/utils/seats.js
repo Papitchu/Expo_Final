@@ -1,3 +1,4 @@
+import { seatingModeOf } from '../../../shared/seatingModes.js'
 // Seat attributes and zones. The database stores only seat labels today (PRODUCT.md › Evidence),
 // so attributes are derived deterministically from the label so every seat keeps the same attributes.
 // Swap `seatAttributes` for real data once the seats table carries it.
@@ -34,15 +35,29 @@ export function fullSeatId(space, label) {
 }
 
 /**
- * Zones inside one space, as set up in the admin portal (each may have a photo). Seats not
- * in any zone form one extra zone. Spaces without zones are a single zone.
+ * What a person can pick inside one space, by its seating mode (shared/seatingModes.js):
+ *   kind 'seats'  — numbered seats (FIXED_SEAT zones; seats in no zone form one extra zone)
+ *   kind 'walkin' — a walk-in zone with its own capacity; id 'all' = the whole walk-in space
+ *   kind 'room'   — a meeting room, booked whole
  */
 export function zonesFor(space) {
-  const whole = { id: 'all', name: space.category === 'meeting' ? 'ทั้งห้อง' : 'ทั้งพื้นที่', seats: space.seats ?? [] }
-  if (space.category !== 'library' || !space.zones?.length) return [whole]
-  const zones = space.zones.filter((z) => z.seats.length).map((z) => ({ ...z, id: String(z.id) }))
-  const zoned = new Set(zones.flatMap((z) => z.seats))
+  if (space.category === 'meeting') return [{ id: 'all', kind: 'room', name: 'ทั้งห้อง', seats: [] }]
+  const mode = seatingModeOf(space)
+  const walkIn = (space.walkInZones ?? []).map((z) => ({
+    ...(space.zones?.find((x) => x.id === z.id) ?? {}),
+    ...z,
+    id: String(z.id),
+    kind: 'walkin',
+    seats: [],
+  }))
+  if (mode === 'FREE_SEATING') {
+    return walkIn.length ? walkIn : [{ id: 'all', kind: 'walkin', name: 'ทั้งพื้นที่ (Walk-in)', capacity: space.capacity, seats: [] }]
+  }
+  const fixed = (space.zones ?? [])
+    .filter((z) => z.seatingMode !== 'FREE_SEATING' && z.seats.length)
+    .map((z) => ({ ...z, id: String(z.id), kind: 'seats' }))
+  const zoned = new Set(fixed.flatMap((z) => z.seats))
   const rest = (space.seats ?? []).filter((label) => !zoned.has(label))
-  if (rest.length) zones.push({ id: 'rest', name: zones.length ? 'ที่นั่งอื่น' : whole.name, seats: rest })
-  return zones.length ? zones : [whole]
+  if (rest.length) fixed.push({ id: fixed.length ? 'rest' : 'all', kind: 'seats', name: fixed.length ? 'ที่นั่งอื่น' : 'ทั้งพื้นที่', seats: rest })
+  return mode === 'HYBRID' ? [...fixed, ...walkIn] : fixed
 }

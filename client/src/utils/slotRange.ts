@@ -8,6 +8,8 @@ export interface SlotAvailability {
   remaining: number
   past?: boolean
   takenSeats?: string[]
+  /** Walk-in zones (FREE_SEATING / HYBRID spaces): places left in each. */
+  zones?: Array<{ id: number; capacity: number; remaining: number }>
 }
 
 export const SLOT_MIN = 60
@@ -66,8 +68,8 @@ export function rangeBookable(range: TimeRange | null, slots: ReadonlyArray<Slot
 }
 
 /**
- * One availability row for a multi-hour range: the fewest places left in any hour, and every
- * seat taken in any hour (a library seat must be free for the whole range).
+ * One availability row for a multi-hour range: the fewest places left in any hour (space and
+ * each walk-in zone), and every seat taken in any hour (a seat must be free for the whole range).
  */
 export function mergeSlots(slots: ReadonlyArray<SlotAvailability>, chosen: ReadonlyArray<string>): SlotAvailability | undefined {
   const rows = chosen.map((c) => slots.find((s) => s.slot === c))
@@ -78,5 +80,11 @@ export function mergeSlots(slots: ReadonlyArray<SlotAvailability>, chosen: Reado
     remaining: Math.min(...present.map((r) => r.remaining)),
     past: present.some((r) => r.past),
     takenSeats: [...new Set(present.flatMap((r) => r.takenSeats ?? []))],
+    ...(present[0].zones && {
+      zones: present[0].zones.map((z) => ({
+        ...z,
+        remaining: Math.min(...present.map((r) => r.zones?.find((x) => x.id === z.id)?.remaining ?? 0)),
+      })),
+    }),
   }
 }

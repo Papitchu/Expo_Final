@@ -282,3 +282,22 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS break_used BOOLEAN NOT NULL DEFAUL
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ;
 -- CHECKED_OUT, TIME_UP, ENDED_ON_BREAK, NO_SHOW, OVERTIME_BREAK. NULL on older rows.
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS end_reason TEXT;
+
+-- ---------------------------------------------------------------------------------------
+-- Seating modes (added 2026-12-13). Additive and idempotent; see shared/seatingModes.js.
+--   spaces.seating_mode  FIXED_SEAT | FREE_SEATING | HYBRID (NULL for meeting rooms)
+--   zones.seating_mode   FIXED_SEAT (numbered seats) | FREE_SEATING (walk-in, zones.capacity)
+--   bookings.zone_id     the walk-in zone a seatless booking counts against
+-- ---------------------------------------------------------------------------------------
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS seating_mode TEXT
+  CHECK (seating_mode IS NULL OR seating_mode IN ('FIXED_SEAT', 'FREE_SEATING', 'HYBRID'));
+-- Spaces from before seating modes keep behaving as their category did.
+UPDATE spaces SET seating_mode = CASE category WHEN 'coworking' THEN 'FREE_SEATING' ELSE 'FIXED_SEAT' END
+  WHERE seating_mode IS NULL AND category <> 'meeting';
+
+ALTER TABLE zones ADD COLUMN IF NOT EXISTS seating_mode TEXT NOT NULL DEFAULT 'FIXED_SEAT'
+  CHECK (seating_mode IN ('FIXED_SEAT', 'FREE_SEATING'));
+ALTER TABLE zones ADD COLUMN IF NOT EXISTS capacity INTEGER CHECK (capacity IS NULL OR capacity > 0);
+
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS zone_id INTEGER REFERENCES zones(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS bookings_zone_slot_idx ON bookings (zone_id, booking_date, slot) WHERE zone_id IS NOT NULL;

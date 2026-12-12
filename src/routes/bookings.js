@@ -100,7 +100,7 @@ async function enforceCredit(client, userId, date) {
 
 bookingsRouter.post('/', wrap(async (req, res) => {
   const userId = currentUserId(req);
-  const { spaceId, date, slot, seatId } = req.body ?? {};
+  const { spaceId, date, slot, seatId, zoneId } = req.body ?? {};
   validateDateAndSlot(date, slot);
 
   const booking = await transaction(async (client) => {
@@ -113,11 +113,12 @@ bookingsRouter.post('/', wrap(async (req, res) => {
     if (await userHasBookingInSlot(client, userId, date, slot)) {
       throw new HttpError(409, 'คุณมีการจองอื่นในช่วงเวลานี้แล้ว');
     }
-    validateCapacity(space, await takenInSlot(client, space.id, date, slot), seatId);
+    // seatId: a numbered seat (FIXED_SEAT / HYBRID). zoneId: a walk-in zone (FREE_SEATING / HYBRID).
+    const held = validateCapacity(space, await takenInSlot(client, space.id, date, slot), seatId || null, zoneId);
 
     let seatRowId = null;
-    if (space.category === 'library') {
-      const seat = await client.query('SELECT id FROM seats WHERE space_id = $1 AND label = $2 AND retired_at IS NULL', [space.id, seatId]);
+    if (held.seatLabel) {
+      const seat = await client.query('SELECT id FROM seats WHERE space_id = $1 AND label = $2 AND retired_at IS NULL', [space.id, held.seatLabel]);
       seatRowId = seat.rows[0].id;
     }
     // Meeting rooms wait for their group via a QR invite, unless the admin set no minimum.
@@ -125,14 +126,15 @@ bookingsRouter.post('/', wrap(async (req, res) => {
     const id = newBookingId();
     await client.query(
       `INSERT INTO bookings (id, owner_id, space_id, seat_id, booking_date, slot, status, invite_token, invite_expires_at,
-                             checkin_code, expected_members)
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, 1)`,
+                             checkin_code, expected_members, zone_id)
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, 1, $11)`,
       [
         id, userId, space.id, seatRowId, date, slot,
         isMeeting ? 'pending_group' : 'confirmed',
         isMeeting ? randomBytes(12).toString('base64url') : null,
         isMeeting ? inviteDeadline(date, slot) : null,
         newCheckinCode(),
+        held.zoneId ?? null,
       ],
     );
     await client.query('INSERT INTO booking_participants (booking_id, user_id) VALUES ($1, $2)', [id, userId]);

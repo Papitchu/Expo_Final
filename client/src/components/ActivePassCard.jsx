@@ -188,6 +188,12 @@ function PassBody({ booking, onChanged, onEnded, embedded }) {
                 <span className="font-mono text-lg font-bold">{seat}</span>
               </p>
             )}
+            {!seat && booking.walkInZoneId && (
+              <p className="mt-3 inline-flex items-center gap-2 rounded-control bg-surface-2 px-3 py-1.5">
+                <span className="text-sm text-ink-muted">Walk-in</span>
+                <span className="text-lg font-bold">{booking.zoneName}</span>
+              </p>
+            )}
           </div>
           )}
 

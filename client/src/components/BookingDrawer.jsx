@@ -200,8 +200,66 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
 
 /* ---------------- Step 2 ---------------- */
 
+/** Places left and capacity of one pickable zone for the chosen time (utils/seats.js zonesFor). */
+function zoneAvailability(z, space, selectedSlot) {
+  const remaining = selectedSlot?.remaining ?? 0
+  if (z.kind === 'room') return { free: remaining, cap: 1 }
+  if (z.kind === 'seats') {
+    const taken = selectedSlot?.takenSeats ?? []
+    return { free: Math.min(remaining, z.seats.filter((x) => !taken.includes(x)).length), cap: z.seats.length }
+  }
+  if (z.id === 'all') return { free: remaining, cap: space.capacity }
+  const row = selectedSlot?.zones?.find((x) => String(x.id) === z.id)
+  return { free: row?.remaining ?? 0, cap: z.capacity }
+}
+
+function ZoneOption({ z, space, active, selectedSlot, onZone }) {
+  const { free, cap } = zoneAvailability(z, space, selectedSlot)
+  const density = cap ? 1 - free / cap : 1
+  const text = z.kind === 'room'
+    ? (free > 0 ? 'ห้องว่างในรอบนี้' : 'ห้องถูกจองแล้ว')
+    : z.kind === 'walkin' ? `Walk-in · ว่าง ${free} จาก ${cap} ที่ · ไม่ต้องเลือกที่นั่ง` : `ว่าง ${free} จาก ${cap} ที่นั่ง`
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      aria-label={`${z.name} · ${text}`}
+      disabled={free <= 0}
+      onClick={() => onZone(z.id)}
+      className={`flex w-full items-center gap-4 rounded-card border p-4 text-left transition-colors disabled:opacity-50 ${
+        active ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border bg-surface hover:border-border-strong'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? 'border-primary' : 'border-border-strong'}`}
+      >
+        {active && <span className="size-2.5 rounded-full bg-primary" />}
+      </span>
+      {z.imageUrl && (
+        <img src={z.imageUrl} alt="" loading="lazy" width="80" height="50" className="aspect-[16/10] w-20 shrink-0 rounded-[8px] object-cover ring-1 ring-border" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{z.name}</span>
+        {z.description && <span className="block text-sm text-ink-muted">{z.description}</span>}
+        <span className="block text-sm text-ink-muted tabular">{text}</span>
+      </span>
+      <CrowdBadge density={density} />
+    </button>
+  )
+}
+
 function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
-  const taken = selectedSlot?.takenSeats ?? []
+  const fixed = zones.filter((z) => z.kind === 'seats')
+  const walkIn = zones.filter((z) => z.kind === 'walkin')
+  // Hybrid spaces: two clearly labelled groups, so the choice is "a numbered seat" or "walk-in".
+  const groups = fixed.length && walkIn.length
+    ? [
+        { id: 'fixed', title: 'จองระบุที่นั่ง', hint: 'เลือกโซน แล้วเลือกที่นั่งตามหมายเลขในขั้นถัดไป', items: fixed },
+        { id: 'walkin', title: 'Walk-in / นั่งอิสระ', hint: 'ไม่ต้องเลือกที่นั่ง นั่งที่ว่างในโซนได้เลย', items: walkIn },
+      ]
+    : [{ id: 'all', items: zones }]
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -211,52 +269,24 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
       {space.category !== 'meeting' && selectedSlot && (
         <CapacityMeter
           title="ช่วงเวลาที่เลือก"
-          summary={capacityFromBookings(
-            space.category === 'library' ? zones.reduce((n, z) => n + z.seats.length, 0) : space.capacity,
-            space.category === 'library' ? zones.reduce((n, z) => n + z.seats.filter((x) => !taken.includes(x)).length, 0) : selectedSlot.remaining,
-          )}
+          summary={capacityFromBookings(space.capacity, selectedSlot.remaining)}
           className="rounded-card border border-border bg-surface p-4"
         />
       )}
-      <div className="space-y-3" role="radiogroup" aria-label="โซน">
-        {zones.map((z) => {
-          const free = space.category === 'library' ? z.seats.filter((s) => !taken.includes(s)).length : selectedSlot?.remaining ?? 0
-          const cap = space.category === 'library' ? z.seats.length : space.category === 'meeting' ? 1 : space.capacity
-          const density = cap ? 1 - free / cap : 1
-          const active = zone === z.id
-          return (
-            <button
-              key={z.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={`${z.name} · ${space.category === 'meeting' ? (free > 0 ? 'ห้องว่าง' : 'ถูกจองแล้ว') : `ว่าง ${free} จาก ${cap} ที่`}`}
-              disabled={free <= 0}
-              onClick={() => onZone(z.id)}
-              className={`flex w-full items-center gap-4 rounded-card border p-4 text-left transition-colors disabled:opacity-50 ${
-                active ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border bg-surface hover:border-border-strong'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? 'border-primary' : 'border-border-strong'}`}
-              >
-                {active && <span className="size-2.5 rounded-full bg-primary" />}
-              </span>
-              {z.imageUrl && (
-                <img src={z.imageUrl} alt="" loading="lazy" width="80" height="50" className="aspect-[16/10] w-20 shrink-0 rounded-[8px] object-cover ring-1 ring-border" />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{z.name}</span>
-                {z.description && <span className="block text-sm text-ink-muted">{z.description}</span>}
-                <span className="block text-sm text-ink-muted tabular">
-                  {space.category === 'meeting' ? (free > 0 ? 'ห้องว่างในรอบนี้' : 'ห้องถูกจองแล้ว') : `ว่าง ${free} จาก ${cap} ที่`}
-                </span>
-              </span>
-              <CrowdBadge density={density} />
-            </button>
-          )
-        })}
+      <div className="space-y-5" role="radiogroup" aria-label="โซน">
+        {groups.map((g) => (
+          <div key={g.id} className="space-y-3">
+            {g.title && (
+              <div>
+                <p className="font-semibold">{g.title}</p>
+                <p className="text-sm text-ink-muted">{g.hint}</p>
+              </div>
+            )}
+            {g.items.map((z) => (
+              <ZoneOption key={z.id} z={z} space={space} active={zone === z.id} selectedSlot={selectedSlot} onZone={onZone} />
+            ))}
+          </div>
+        ))}
       </div>
       <p className="text-xs text-ink-subtle">ความหนาแน่นในขั้นนี้คำนวณจากการจองในรอบที่เลือก ไม่ใช่จำนวนคนตอนนี้</p>
     </div>
@@ -265,14 +295,15 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
 
 /* ---------------- Step 3 ---------------- */
 
-function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, onAttr }) {
-  if (space.category === 'coworking') {
+function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attrFilter, onAttr }) {
+  if (zoneInfo?.kind === 'walkin') {
+    const { free, cap } = zoneAvailability(zoneInfo, space, selectedSlot)
     return (
       <div className="space-y-4">
-        <Callout tone="neutral" icon={Users} title="Co-working ไม่ต้องเลือกที่นั่ง">
-          เลือกที่ว่างได้ตามสะดวกเมื่อมาถึง พื้นที่รับได้สูงสุด {space.capacity} คน ช่วงที่เลือกเหลือ {selectedSlot?.remaining ?? 0} ที่
+        <Callout tone="neutral" icon={Users} title="Walk-in · ไม่ต้องเลือกที่นั่ง">
+          นั่งที่ว่างใน{zoneInfo.id === 'all' ? 'พื้นที่' : zoneInfo.name}ได้ตามสะดวกเมื่อมาถึง รับได้สูงสุด {cap} คน ช่วงที่เลือกเหลือ {free} ที่
         </Callout>
-        <CapacityMeter summary={capacityFromBookings(space.capacity, selectedSlot?.remaining ?? 0)} title="ที่นั่งอิสระ" />
+        <CapacityMeter summary={capacityFromBookings(cap, free)} title={zoneInfo.id === 'all' ? 'ที่นั่งอิสระ' : zoneInfo.name} />
       </div>
     )
   }
@@ -368,12 +399,14 @@ export default function BookingDrawer({ space, onClose }) {
           ? 'คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง'
           : ''
   const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
-  const isLibrary = space.category === 'library'
+  const zoneInfo = zones.find((z) => z.id === zone)
+  // A numbered seat is needed only in a fixed-seat zone; walk-in zones and rooms take none.
+  const needsSeat = zoneInfo?.kind === 'seats'
   const isMeeting = space.category === 'meeting'
 
   const timeOk = chosen.length > 0 && !rangeError
   const canNext = step === 1 ? timeOk : step === 2 ? Boolean(zone) : false
-  const ready = timeOk && zone && (!isLibrary || seat)
+  const ready = timeOk && zone && (!needsSeat || seat)
 
   function changeDate(value) {
     setDate(value)
@@ -401,7 +434,13 @@ export default function BookingDrawer({ space, onClose }) {
     const made = []
     try {
       for (const hour of chosen) {
-        made.push(await createBooking({ spaceId: space.id, date, slot: hour, seatId: isLibrary ? seat : undefined }))
+        made.push(await createBooking({
+          spaceId: space.id,
+          date,
+          slot: hour,
+          seatId: needsSeat ? seat : undefined,
+          zoneId: zoneInfo?.kind === 'walkin' && zoneInfo.id !== 'all' ? Number(zoneInfo.id) : undefined,
+        }))
       }
       const booking = made[0]
       myBookings.refresh()
@@ -534,6 +573,7 @@ export default function BookingDrawer({ space, onClose }) {
       {step === 3 && (
         <SeatStep
           space={space}
+          zoneInfo={zoneInfo}
           zoneSeats={zoneSeats}
           selectedSlot={selectedSlot}
           seat={seat}

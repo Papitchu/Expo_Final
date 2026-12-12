@@ -1,20 +1,24 @@
 // Booking rules per space category. Pure functions: callers load the data.
 import { HttpError } from '../http.js';
 import { groupMinimum, needsGroup, resolveRule, ruleVars } from '../../shared/spaceOptions.js';
+import { seatingModeOf } from '../../shared/seatingModes.js';
 import { hoursOn, overrideLabel, rangeLabel, slotsFor } from '../../shared/hours.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
 
 /** Human-readable rule summary shown on the space detail page. */
 export function describeRules(space) {
-  const byCategory = {
-    library: 'จองได้ 1 คนต่อ 1 ที่นั่ง ต้องเลือกที่นั่งก่อนยืนยัน',
-    coworking: 'จองแบบรายบุคคล ไม่ต้องเลือกที่นั่ง รับได้ตามความจุของพื้นที่',
-    meeting: needsGroup(space)
-      ? `ต้องมีผู้ใช้อย่างน้อย ${groupMinimum(space)} คน ผู้จองจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายในเวลาที่กำหนด`
-      : `จองได้ทันทีโดยไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ รับได้สูงสุด ${space.capacity} คน`,
+  const byMode = {
+    FIXED_SEAT: 'จองได้ 1 คนต่อ 1 ที่นั่ง ต้องเลือกที่นั่งก่อนยืนยัน',
+    FREE_SEATING: 'Walk-in: จองแบบรายบุคคล ไม่ต้องเลือกที่นั่ง รับได้ตามความจุของพื้นที่หรือโซน',
+    HYBRID: 'เลือกที่นั่งตามหมายเลข หรือเข้าโซน Walk-in ที่ไม่ต้องเลือกที่นั่ง',
   };
+  const first = space.category === 'meeting'
+    ? needsGroup(space)
+      ? `ต้องมีผู้ใช้อย่างน้อย ${groupMinimum(space)} คน ผู้จองจะได้ QR code ให้เพื่อนสแกนเข้าร่วมภายในเวลาที่กำหนด`
+      : `จองได้ทันทีโดยไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ รับได้สูงสุด ${space.capacity} คน`
+    : byMode[seatingModeOf(space)];
   // Preset rule keys (e.g. 'strict_silence') become their Thai wording; custom text stays as is.
-  return [byCategory[space.category], ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space)).label)];
+  return [first, ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space)).label)];
 }
 
 /** Date/slot checks that don't need the database. */
@@ -39,18 +43,39 @@ export function validateOpeningHours(space, date, slot) {
 }
 
 /**
- * Capacity checks for a new booking.
- * `taken` = active bookings in this space/slot, each { seatLabel }.
+ * Capacity checks for a new booking, by the space's seating mode (shared/seatingModes.js).
+ * `taken` = active bookings in this space/slot, each { seatLabel, zoneId }.
+ * Returns what the booking holds: { seatLabel } or { zoneId } (a walk-in zone) or {}.
  */
-export function validateCapacity(space, taken, seatLabel) {
-  if (space.category === 'library') {
-    if (!seatLabel || !space.seats.includes(seatLabel)) throw new HttpError(400, 'กรุณาเลือกที่นั่ง');
-    if (taken.some((b) => b.seatLabel === seatLabel)) throw new HttpError(409, 'ที่นั่งนี้ถูกจองแล้ว');
-  } else if (space.category === 'coworking') {
-    if (taken.length >= space.capacity) throw new HttpError(409, 'พื้นที่เต็มในช่วงเวลานี้');
-  } else if (space.category === 'meeting') {
+export function validateCapacity(space, taken, seatLabel, zoneId) {
+  if (space.category === 'meeting') {
     if (taken.length) throw new HttpError(409, 'ห้องถูกจองแล้วในช่วงเวลานี้');
+    return {};
   }
+  const mode = seatingModeOf(space);
+  const walkIn = space.walkInZones ?? [];
+  const full = () => {
+    if (taken.length >= space.capacity) throw new HttpError(409, 'พื้นที่เต็มในช่วงเวลานี้');
+  };
+  if (seatLabel) {
+    if (!space.seats.includes(seatLabel)) {
+      throw new HttpError(400, mode === 'FREE_SEATING' ? 'พื้นที่นี้เป็นแบบ Walk-in ไม่ต้องเลือกที่นั่ง' : 'ไม่พบที่นั่งนี้ กรุณาเลือกที่นั่งใหม่');
+    }
+    if (taken.some((b) => b.seatLabel === seatLabel)) throw new HttpError(409, 'ที่นั่งนี้ถูกจองแล้ว');
+    return { seatLabel };
+  }
+  if (zoneId !== undefined && zoneId !== null && zoneId !== '') {
+    const zone = walkIn.find((z) => String(z.id) === String(zoneId));
+    if (!zone) throw new HttpError(400, 'ไม่พบโซน Walk-in นี้');
+    if (taken.filter((b) => b.zoneId === zone.id).length >= zone.capacity) throw new HttpError(409, `${zone.name} เต็มในช่วงเวลานี้`);
+    full();
+    return { zoneId: zone.id };
+  }
+  if (mode === 'FIXED_SEAT') throw new HttpError(400, 'กรุณาเลือกที่นั่ง');
+  if (mode === 'HYBRID') throw new HttpError(400, 'กรุณาเลือกที่นั่ง หรือเลือกโซน Walk-in');
+  if (walkIn.length) throw new HttpError(400, 'กรุณาเลือกโซน Walk-in');
+  full();
+  return {};
 }
 
 /** Checks for joining a pending meeting-room group. */

@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, CalendarClock, ChevronRight, DoorOpen, ListChecks, Plus, Save, Trash2, Wrench, X } from 'lucide-react'
+import { Building2, CalendarClock, ChevronRight, DoorOpen, Grid3x3, ListChecks, Plus, Save, Shuffle, Trash2, Users, Wrench } from 'lucide-react'
 import { liveStatus } from '../../../../shared/hours.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AdminSpaceConfig from '../../components/admin/AdminSpaceConfig.tsx'
@@ -16,6 +16,7 @@ import { CATEGORIES, categoryLabel } from '../../utils/format.js'
 import { FACILITIES, RULES, facilityIcon, facilityLabel, ruleIcon, ruleLabel } from '../../utils/amenities.js'
 import { devEvent } from '../../utils/devMonitor.js'
 import { isLatLng, parseLatLng } from '../../utils/geo.js'
+import { SEATING_MODES, SEATING_MODE_TEXT, seatingModeOf, usesSeats, zoneModeOf } from '../../../../shared/seatingModes.js'
 
 /* ---------------- small form helpers ---------------- */
 
@@ -167,6 +168,11 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
 function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit, aside }) {
   const isNew = !space
   const [category, setCategory] = useState(space?.category ?? 'library')
+  const mode = space ? seatingModeOf(space) : null
+  const walkInZones = (space?.zones ?? []).filter((z) => zoneModeOf(z, mode) === 'FREE_SEATING' && z.capacity > 0)
+  // Typed capacity: meeting rooms, new co-working spaces, and walk-in spaces without walk-in zones.
+  // Otherwise it is the seats plus walk-in zone places (the server keeps it in sync).
+  const capacityTyped = isNew ? category !== 'library' : category === 'meeting' || (mode === 'FREE_SEATING' && !walkInZones.length)
   const [buildingId, setBuildingId] = useState(space?.buildingId ?? defaultBuildingId)
   const [coordError, setCoordError] = useState('')
   const building = buildings.find((b) => b.id === buildingId)
@@ -199,7 +205,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
       ...coords,
     }
     if (isNew) body.category = category
-    if (category !== 'library') body.capacity = Number(f.get('capacity'))
+    if (capacityTyped) body.capacity = Number(f.get('capacity'))
     if (category === 'meeting') body.minGroupSize = Number(f.get('minGroupSize'))
     if (isNew && category === 'library') {
       body.seats = { prefix: f.get('seatPrefix'), count: Number(f.get('seatCount')), start: 1 }
@@ -237,12 +243,12 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
             </Field>
           </div>
         )}
-        {category === 'library' && !isNew && (
-          <Field label="ความจุ" hint="เท่ากับจำนวนที่นั่งด้านล่าง">
-            <input value={`${space.seats.length} ที่นั่ง`} readOnly className={`${input} bg-surface-2 text-ink-muted`} />
+        {!isNew && !capacityTyped && (
+          <Field label="ความจุ" hint={mode === 'FIXED_SEAT' ? 'เท่ากับจำนวนที่นั่งด้านล่าง' : 'รวมที่นั่งตามหมายเลขและความจุโซน Walk-in ด้านล่าง'}>
+            <input value={`${space.capacity} ที่`} readOnly className={`${input} bg-surface-2 text-ink-muted`} />
           </Field>
         )}
-        {category !== 'library' && (
+        {capacityTyped && (
           <Field label={category === 'meeting' ? 'ความจุสูงสุด (คน)' : 'ความจุ (คน)'}>
             <input name="capacity" type="number" min={1} max={500} required defaultValue={space?.capacity ?? (category === 'meeting' ? 8 : 20)} className={input} />
           </Field>
@@ -289,47 +295,199 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
   )
 }
 
+const MODE_ICON = { FIXED_SEAT: Grid3x3, FREE_SEATING: Users, HYBRID: Shuffle }
+const MODE_SWITCH_NOTE = {
+  FIXED_SEAT: 'ผู้ใช้ต้องเลือกที่นั่งตามหมายเลข · ต้องมีที่นั่งอย่างน้อย 1 ที่ · โซน Walk-in จะไม่เปิดให้จอง (ข้อมูลโซนยังเก็บไว้)',
+  FREE_SEATING: 'ผู้ใช้จองตามความจุโดยไม่เลือกที่นั่ง · ที่นั่งตามหมายเลขจะไม่เปิดให้จอง (ข้อมูลที่นั่งยังเก็บไว้ เปลี่ยนกลับได้)',
+  HYBRID: 'กำหนดแต่ละโซนด้านล่างเป็นที่นั่งตามหมายเลขหรือ Walk-in พร้อมความจุของโซน',
+}
+
+/** Seating mode of an existing space: FIXED_SEAT / FREE_SEATING / HYBRID (PATCH /api/admin/spaces/:id). */
+function SeatingModeSection({ space, refresh, setFlash }) {
+  const { busy, error, run } = useAction(refresh, setFlash)
+  const current = seatingModeOf(space)
+  const [picked, setPicked] = useState(current)
+  // A walk-in space without walk-in zones books against one typed capacity.
+  const needsCapacity = picked === 'FREE_SEATING' && !space.zones.some((z) => z.capacity > 0)
+
+  async function apply(event) {
+    event.preventDefault()
+    const body = { seatingMode: picked }
+    if (needsCapacity) body.capacity = Number(new FormData(event.currentTarget).get('capacity'))
+    await run(() => adminApi.updateSpace(space.id, body), `เปลี่ยนเป็น${SEATING_MODE_TEXT[picked].label}แล้ว`)
+  }
+
+  return (
+    <section aria-labelledby="mode-title" className="space-y-4 border-t border-border pt-6">
+      <div>
+        <h3 id="mode-title" className="text-h3 font-semibold">รูปแบบที่นั่ง · Seating mode</h3>
+        <p className="text-sm text-ink-muted">กำหนดว่าผู้ใช้เลือกที่นั่งตามหมายเลข เข้าแบบ Walk-in หรือเลือกได้ทั้งสองแบบ</p>
+      </div>
+      <div role="radiogroup" aria-label="รูปแบบที่นั่ง" className="grid gap-3 md:grid-cols-3">
+        {SEATING_MODES.map((m) => {
+          const Icon = MODE_ICON[m]
+          const active = picked === m
+          return (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setPicked(m)}
+              className={`flex min-h-tap items-start gap-3 rounded-card border p-4 text-left transition-colors ${
+                active ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border bg-surface hover:border-border-strong'
+              }`}
+            >
+              <Icon className={`mt-0.5 size-5 shrink-0 ${active ? 'text-primary-ink' : 'text-ink-muted'}`} aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block font-semibold">{SEATING_MODE_TEXT[m].label}</span>
+                <span className="block font-mono text-xs text-ink-subtle">{m}{m === current ? ' · ใช้อยู่' : ''}</span>
+                <span className="mt-1 block text-sm text-ink-muted">{SEATING_MODE_TEXT[m].detail}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {picked !== current && (
+        <form onSubmit={apply} className="space-y-3 rounded-card border border-border bg-surface-2 p-4">
+          <p className="text-sm">
+            <span className="font-semibold">เปลี่ยนจาก{SEATING_MODE_TEXT[current].label}เป็น{SEATING_MODE_TEXT[picked].label}</span>
+            {' · '}{MODE_SWITCH_NOTE[picked]} · เปลี่ยนได้เมื่อไม่มีการจองค้างในพื้นที่นี้
+          </p>
+          {needsCapacity && (
+            <Field label="ความจุ Walk-in (คน)" className="max-w-[220px]">
+              <input name="capacity" type="number" min={1} max={500} required defaultValue={space.capacity} className={input} />
+            </Field>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" icon={Save} busy={busy}>บันทึกรูปแบบที่นั่ง</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setPicked(current)}>ยกเลิก</Button>
+          </div>
+        </form>
+      )}
+      {error && <ErrorState message={error} />}
+    </section>
+  )
+}
+
+/** One zone: name, and (walk-in capable spaces) its kind and walk-in capacity. */
+function ZoneCard({ zone, space, mode, busy, run, onDelete, refresh }) {
+  const [zoneMode, setZoneMode] = useState(zoneModeOf(zone, mode))
+  const seatCount = space.seats.filter((s) => s.zoneId === zone.id).length
+
+  function save(event) {
+    event.preventDefault()
+    const f = new FormData(event.currentTarget)
+    const body = { name: f.get('name') }
+    if (mode !== 'FIXED_SEAT') {
+      body.seatingMode = zoneMode
+      if (zoneMode === 'FREE_SEATING') body.capacity = Number(f.get('capacity'))
+    }
+    run(() => adminApi.updateZone(zone.id, body), `บันทึก ${body.name} แล้ว`)
+  }
+
+  return (
+    <li className="space-y-3 rounded-card border border-border p-4">
+      <form onSubmit={save} className="space-y-3">
+        <div className="flex gap-2">
+          <input name="name" defaultValue={zone.name} aria-label="ชื่อโซน" required maxLength={80} className={input} />
+          <Button type="submit" variant="secondary" icon={Save} disabled={busy} className="px-3" aria-label={`บันทึก ${zone.name}`} />
+          <Button variant="danger-ghost" icon={Trash2} disabled={busy} className="px-3" aria-label={`ลบ ${zone.name}`} onClick={() => onDelete(zone)} />
+        </div>
+        {mode === 'HYBRID' && (
+          <Segmented
+            label={`รูปแบบของ ${zone.name}`}
+            value={zoneMode}
+            onChange={setZoneMode}
+            options={[{ id: 'FIXED_SEAT', label: 'ที่นั่งตามหมายเลข' }, { id: 'FREE_SEATING', label: 'Walk-in' }]}
+            className="w-full"
+          />
+        )}
+        {zoneMode === 'FREE_SEATING' && (
+          <Field label="ความจุ Walk-in (คน)" hint={zone.capacity ? undefined : 'ใส่ความจุแล้วบันทึก เพื่อเปิดให้จองโซนนี้'}>
+            <input name="capacity" type="number" min={1} max={500} required defaultValue={zone.capacity ?? 20} className={input} />
+          </Field>
+        )}
+      </form>
+      <p className="text-xs text-ink-subtle">
+        {zoneModeOf(zone, mode) === 'FREE_SEATING'
+          ? zone.capacity ? `Walk-in · รับได้ ${zone.capacity} คน · ไม่มีหมายเลขที่นั่ง` : 'Walk-in · ยังไม่กำหนดความจุ (ยังไม่เปิดให้จอง)'
+          : `${seatCount} ที่นั่งในโซนนี้`}
+      </p>
+      <ImageUploader kind="zones" id={zone.id} imageUrl={zone.imageUrl} label="โซน" onChange={() => refresh()} />
+    </li>
+  )
+}
+
+const ZONE_TEXT = {
+  FIXED_SEAT: { title: 'โซนและรูปโซน', body: 'ผู้ใช้เลือกโซนก่อนเลือกที่นั่ง และเห็นรูปโซนก่อนยืนยันการจอง', empty: 'ยังไม่มีโซน ผู้ใช้จะเห็นทั้งพื้นที่เป็นโซนเดียว' },
+  FREE_SEATING: { title: 'โซน Walk-in', body: 'แต่ละโซนมีความจุของตัวเอง ไม่มีหมายเลขที่นั่ง ผู้ใช้เลือกโซนแล้วจองได้ทันที', empty: 'ยังไม่มีโซน ผู้ใช้จองตามความจุรวมของพื้นที่' },
+  HYBRID: { title: 'โซนที่นั่งและโซน Walk-in', body: 'โซนที่นั่งตามหมายเลขใช้ที่นั่งในตารางด้านล่าง โซน Walk-in ใช้ความจุของโซน', empty: 'ยังไม่มีโซน เพิ่มโซน Walk-in อย่างน้อย 1 โซนเพื่อให้ผู้ใช้เลือกเข้าแบบ Walk-in ได้' },
+}
+
 function ZonesSection({ space, refresh, setFlash }) {
   const { busy, error, run } = useAction(refresh, setFlash)
   const [deleting, setDeleting] = useState(null)
+  const mode = seatingModeOf(space)
+  const [pickMode, setPickMode] = useState('FREE_SEATING')
+  const newMode = mode === 'HYBRID' ? pickMode : mode
+  const text = ZONE_TEXT[mode]
 
   async function add(event) {
     event.preventDefault()
     const form = event.currentTarget
-    const name = new FormData(form).get('name')
-    const ok = await run(() => adminApi.createZone(space.id, { name }), 'เพิ่มโซนแล้ว')
+    const f = new FormData(form)
+    const body = { name: f.get('name'), seatingMode: newMode }
+    if (newMode === 'FREE_SEATING') body.capacity = Number(f.get('capacity'))
+    const ok = await run(() => adminApi.createZone(space.id, body), newMode === 'FREE_SEATING' ? 'เพิ่มโซน Walk-in แล้ว' : 'เพิ่มโซนแล้ว')
     if (ok) form.reset()
   }
 
   return (
     <section aria-labelledby="zones-title" className="space-y-4">
       <div>
-        <h3 id="zones-title" className="text-h3 font-semibold">โซนและรูปโซน</h3>
-        <p className="text-sm text-ink-muted">ผู้ใช้เลือกโซนก่อนเลือกที่นั่ง และเห็นรูปโซนก่อนยืนยันการจอง</p>
+        <h3 id="zones-title" className="text-h3 font-semibold">{text.title}</h3>
+        <p className="text-sm text-ink-muted">{text.body}</p>
       </div>
-      {space.zones.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มีโซน ผู้ใช้จะเห็นทั้งพื้นที่เป็นโซนเดียว</p>}
+      {space.zones.length === 0 && <p className="text-sm text-ink-muted">{text.empty}</p>}
       <ul className="grid gap-4 md:grid-cols-2">
         {space.zones.map((zone) => (
-          <li key={zone.id} className="space-y-3 rounded-card border border-border p-4">
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                run(() => adminApi.updateZone(zone.id, { name: new FormData(e.currentTarget).get('name') }), 'บันทึกชื่อโซนแล้ว')
-              }}
-            >
-              <input name="name" defaultValue={zone.name} aria-label="ชื่อโซน" required maxLength={80} className={input} />
-              <Button type="submit" variant="secondary" icon={Save} disabled={busy} className="px-3" aria-label={`บันทึกชื่อ ${zone.name}`} />
-              <Button variant="danger-ghost" icon={Trash2} disabled={busy} className="px-3" aria-label={`ลบ ${zone.name}`} onClick={() => setDeleting(zone)} />
-            </form>
-            <p className="text-xs text-ink-subtle">{space.seats.filter((s) => s.zoneId === zone.id).length} ที่นั่งในโซนนี้</p>
-            <ImageUploader kind="zones" id={zone.id} imageUrl={zone.imageUrl} label="โซน" onChange={() => refresh()} />
-          </li>
+          <ZoneCard
+            key={`${zone.id}:${zone.seatingMode}:${zone.capacity}:${mode}`}
+            zone={zone}
+            space={space}
+            mode={mode}
+            busy={busy}
+            run={run}
+            onDelete={setDeleting}
+            refresh={refresh}
+          />
         ))}
       </ul>
-      <form onSubmit={add} className="flex max-w-md gap-2">
-        <input name="name" placeholder="ชื่อโซนใหม่ เช่น โซน C · ริมสวน" aria-label="ชื่อโซนใหม่" required maxLength={80} className={input} />
-        <Button type="submit" variant="secondary" icon={Plus} busy={busy} className="shrink-0 px-4">เพิ่มโซน</Button>
+      <form onSubmit={add} className="flex max-w-2xl flex-wrap items-end gap-2">
+        {mode === 'HYBRID' && (
+          <Segmented
+            label="รูปแบบโซนใหม่"
+            value={pickMode}
+            onChange={setPickMode}
+            options={[{ id: 'FIXED_SEAT', label: 'ที่นั่งตามหมายเลข' }, { id: 'FREE_SEATING', label: 'Walk-in' }]}
+            className="w-full sm:w-auto"
+          />
+        )}
+        <input
+          name="name"
+          placeholder={newMode === 'FREE_SEATING' ? 'ชื่อโซน Walk-in เช่น ลานริมสวน' : 'ชื่อโซนใหม่ เช่น โซน C · ริมหน้าต่าง'}
+          aria-label="ชื่อโซนใหม่"
+          required
+          maxLength={80}
+          className={`${input} min-w-0 flex-1 basis-56`}
+        />
+        {newMode === 'FREE_SEATING' && (
+          <input name="capacity" type="number" min={1} max={500} required defaultValue={20} aria-label="ความจุ Walk-in (คน)" className={`${input} w-28`} />
+        )}
+        <Button type="submit" variant="secondary" icon={Plus} busy={busy} className="shrink-0 px-4">
+          {newMode === 'FREE_SEATING' ? 'เพิ่มโซน Walk-in' : 'เพิ่มโซน'}
+        </Button>
       </form>
       {error && <ErrorState message={error} />}
       {deleting && (
@@ -343,7 +501,9 @@ function ZonesSection({ space, refresh, setFlash }) {
             setDeleting(null)
           }}
         >
-          ที่นั่งในโซนนี้จะยังอยู่ แต่จะไม่มีโซน รูปโซนจะถูกลบด้วย
+          {zoneModeOf(deleting, mode) === 'FREE_SEATING'
+            ? 'ความจุ Walk-in ของโซนนี้จะถูกนำออกจากความจุของพื้นที่ รูปโซนจะถูกลบด้วย'
+            : 'ที่นั่งในโซนนี้จะยังอยู่ แต่จะไม่มีโซน รูปโซนจะถูกลบด้วย'}
         </ConfirmDialog>
       )}
     </section>
@@ -352,6 +512,9 @@ function ZonesSection({ space, refresh, setFlash }) {
 
 function SeatsSection({ space, refresh, setFlash }) {
   const { busy, error, run } = useAction(refresh, setFlash)
+  const mode = seatingModeOf(space)
+  // Numbered seats belong to fixed-seat zones (or no zone); walk-in zones have none.
+  const seatZones = space.zones.filter((z) => zoneModeOf(z, mode) === 'FIXED_SEAT')
   const zoneName = (id) => space.zones.find((z) => z.id === id)?.name ?? 'ไม่มีโซน'
 
   async function add(event) {
@@ -373,7 +536,7 @@ function SeatsSection({ space, refresh, setFlash }) {
   return (
     <section aria-labelledby="seats-title" className="space-y-4">
       <div>
-        <h3 id="seats-title" className="text-h3 font-semibold">ที่นั่ง ({space.seats.length})</h3>
+        <h3 id="seats-title" className="text-h3 font-semibold">ที่นั่งตามหมายเลข ({space.seats.length})</h3>
         <p className="text-sm text-ink-muted">ที่นั่งที่มีประวัติการจองจะถูกเก็บถาวรแทนการลบ เพิ่มรหัสเดิมอีกครั้งเพื่อนำกลับมา</p>
       </div>
       <div className="overflow-x-auto rounded-card border border-border">
@@ -398,14 +561,17 @@ function SeatsSection({ space, refresh, setFlash }) {
                     className="min-h-10 rounded-control border border-border-input bg-surface px-2"
                   >
                     <option value="">ไม่มีโซน</option>
-                    {space.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                    {seatZones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                    {seat.zoneId && !seatZones.some((z) => z.id === seat.zoneId) && (
+                      <option value={seat.zoneId} disabled>{zoneName(seat.zoneId)} (Walk-in)</option>
+                    )}
                   </select>
                 </td>
                 <td className="px-2 py-1.5 text-right">
                   <Button
                     variant="danger-ghost"
                     icon={Trash2}
-                    disabled={busy || space.seats.length <= 1}
+                    disabled={busy || (mode === 'FIXED_SEAT' && space.seats.length <= 1)}
                     aria-label={`ลบที่นั่ง ${seat.label}`}
                     className="px-3"
                     onClick={() =>
@@ -425,7 +591,7 @@ function SeatsSection({ space, refresh, setFlash }) {
         <Field label="โซน">
           <select name="zoneId" className={input}>
             <option value="">ไม่มีโซน</option>
-            {space.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+            {seatZones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
           </select>
         </Field>
         <Button type="submit" variant="secondary" icon={Plus} busy={busy} className="col-span-2 px-4 sm:col-span-1">เพิ่ม</Button>
@@ -435,14 +601,7 @@ function SeatsSection({ space, refresh, setFlash }) {
   )
 }
 
-/** HYBRID free-seating areas the server could not store yet (no zone-capacity column). */
-function notSavedNotice(result) {
-  if (!result?.notSaved?.length) return null
-  const names = result.notSaved.map((a) => `${a.name || 'ไม่มีชื่อ'} (${a.capacity} ที่)`).join(', ')
-  return `บันทึกพื้นที่ที่นั่งประจำแล้ว แต่ยังไม่ได้บันทึกพื้นที่นั่งอิสระ: ${names} · ระบบยังไม่รองรับความจุแยกตามโซนในพื้นที่แบบผสม ต้องเพิ่มคอลัมน์ความจุของโซนในฐานข้อมูลก่อน ระหว่างนี้สร้างเป็นพื้นที่ Co-working แยกได้`
-}
-
-function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, setNotice, onCreated, onDeleted, onOpenBuilding }) {
+function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, onCreated, onDeleted, onOpenBuilding }) {
   const { busy, error, run } = useAction(refresh, setFlash)
   const [confirming, setConfirming] = useState(false)
   const isNew = !space
@@ -497,7 +656,6 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, s
             }
           }}
           onSaved={(result) => {
-            setNotice(notSavedNotice(result))
             setFlash('เพิ่มพื้นที่แล้ว · อัปโหลดรูปพื้นที่ได้เลย')
             onCreated(result.spaceId)
           }}
@@ -518,10 +676,11 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, s
         )}
       />
       )}
-      {!isNew && space.category === 'library' && (
+      {!isNew && space.category !== 'meeting' && (
         <>
+          <SeatingModeSection key={`${space.id}:${seatingModeOf(space)}`} space={space} refresh={refresh} setFlash={setFlash} />
           <ZonesSection space={space} refresh={refresh} setFlash={setFlash} />
-          <SeatsSection space={space} refresh={refresh} setFlash={setFlash} />
+          {usesSeats(seatingModeOf(space)) && <SeatsSection space={space} refresh={refresh} setFlash={setFlash} />}
         </>
       )}
       {!isNew && (
@@ -684,8 +843,6 @@ export default function ManageSpacesPage() {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null) // { type: 'building' | 'space' | 'new-building' | 'new-space', id }
   const [flash, setFlash] = useState('')
-  // Stays until dismissed: something the admin still has to act on (HYBRID free seating not saved).
-  const [notice, setNotice] = useState(null)
   const [filter, setFilter] = useState('all')
   const [bulk, setBulk] = useState(false)
   const [picked, setPicked] = useState([])
@@ -763,16 +920,6 @@ export default function ManageSpacesPage() {
       <p role="status" aria-live="polite" className={flash ? 'rounded-control bg-crowd-low-soft px-4 py-3 text-sm font-medium text-crowd-low-ink' : 'sr-only'}>
         {flash}
       </p>
-      {notice && (
-        <Callout tone="warning" icon={AlertTriangle} title="บันทึกได้บางส่วน">
-          <div className="flex items-start gap-3">
-            <p className="min-w-0 flex-1">{notice}</p>
-            <button type="button" aria-label="ปิดข้อความ" onClick={() => setNotice(null)} className="grid size-tap shrink-0 place-items-center rounded-control hover:bg-surface-2">
-              <X className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-        </Callout>
-      )}
       {loadError && <ErrorState message={loadError} onRetry={refresh} />}
 
       {!catalog && !loadError ? (
@@ -844,7 +991,6 @@ export default function ManageSpacesPage() {
                 defaultBuildingId={space?.buildingId ?? current.id}
                 refresh={refresh}
                 setFlash={setFlash}
-                setNotice={setNotice}
                 onCreated={(id) => setSelected({ type: 'space', id })}
                 onDeleted={() => setSelected(null)}
                 onOpenBuilding={(id) => setSelected({ type: 'building', id })}

@@ -4,6 +4,7 @@ import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/
 import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
 import { SESSION_RULES } from './session.js';
+import { seatingModeOf, usesSeats, zoneModeOf } from '../../shared/seatingModes.js';
 
 /** Statuses that hold a seat/room for their slot. */
 export const BLOCKING = ['pending_group', 'confirmed', 'checked_in'];
@@ -34,6 +35,7 @@ export async function sweepStatuses(db, { at = new Date(), checkinWindowMin = SE
        AND EXISTS (
          SELECT 1 FROM bookings p
          WHERE p.owner_id = b.owner_id AND p.space_id = b.space_id AND p.seat_id IS NOT DISTINCT FROM b.seat_id
+           AND p.zone_id IS NOT DISTINCT FROM b.zone_id
            AND p.booking_date = b.booking_date AND p.slot::time + interval '1 hour' = b.slot::time
            AND p.checked_in_at IS NOT NULL AND p.checked_out_at IS NULL AND p.break_until IS NULL
            AND (p.status = 'checked_in' OR (p.status = 'completed' AND p.end_reason = 'TIME_UP')))`,
@@ -128,6 +130,7 @@ const SPACE_SQL = `
     SELECT z.space_id,
            json_agg(json_build_object(
              'id', z.id, 'name', z.name, 'description', z.description, 'imageId', z.image_id,
+             'seatingMode', z.seating_mode, 'capacity', z.capacity,
              'seats', COALESCE((SELECT array_agg(s.label ORDER BY s.label) FROM seats s
                                 WHERE s.zone_id = z.id AND s.retired_at IS NULL), '{}'::text[])
            ) ORDER BY z.sort_order, z.id) AS zones
@@ -142,6 +145,16 @@ const SPACE_SQL = `
   WHERE sp.archived_at IS NULL`;
 
 function toSpace(row, schedules) {
+  const seatingMode = seatingModeOf(row);
+  const zones = row.zone_list.map((z) => ({
+    id: z.id, name: z.name, description: z.description, imageUrl: imageUrl(z.imageId), seats: z.seats,
+    seatingMode: zoneModeOf(z, seatingMode), capacity: z.capacity ?? null,
+  }));
+  // Walk-in zones people can book into: FREE_SEATING zones with a capacity.
+  const walkInZones = zones.filter((z) => z.seatingMode === 'FREE_SEATING' && z.capacity > 0);
+  // Bookable numbered seats: none in a walk-in space, and none inside a walk-in zone.
+  const walkInSeats = new Set(zones.filter((z) => z.seatingMode === 'FREE_SEATING').flatMap((z) => z.seats));
+  const seats = usesSeats(seatingMode) ? row.seat_labels.filter((label) => !walkInSeats.has(label)) : [];
   const space = {
     id: row.id,
     name: row.name,
@@ -155,15 +168,15 @@ function toSpace(row, schedules) {
     buildingImageUrl: imageUrl(row.building_image_id),
     description: row.description,
     imageUrl: imageUrl(row.image_id),
-    zones: row.zone_list.map((z) => ({
-      id: z.id, name: z.name, description: z.description, imageUrl: imageUrl(z.imageId), seats: z.seats,
-    })),
+    seatingMode,
+    zones: zones.map((z) => (z.seatingMode === 'FREE_SEATING' ? { ...z, seats: [] } : z)),
+    walkInZones: walkInZones.map((z) => ({ id: z.id, name: z.name, capacity: z.capacity })),
     floor: row.floor,
     lat: row.lat,
     lng: row.lng,
     capacity: row.capacity,
     minGroupSize: row.min_group_size,
-    seats: row.seat_labels,
+    seats,
     amenities: row.amenities,
     rules: row.rules,
     activeCount: row.active_count,
@@ -195,10 +208,10 @@ export async function findSpace(db, id, { lock = false } = {}) {
   return toSpace(rows[0], schedules);
 }
 
-/** Active bookings in one space/slot: [{ id, seatLabel }]. */
+/** Active bookings in one space/slot: [{ id, seatLabel, zoneId }]. */
 export async function takenInSlot(db, spaceId, date, slot) {
   const { rows } = await db.query(
-    `SELECT b.id, st.label AS "seatLabel"
+    `SELECT b.id, st.label AS "seatLabel", b.zone_id AS "zoneId"
      FROM bookings b LEFT JOIN seats st ON st.id = b.seat_id
      WHERE b.space_id = $1 AND b.booking_date = $2::date AND b.slot = $3 AND b.status = ANY($4::text[])`,
     [spaceId, date, slot, BLOCKING],
@@ -213,7 +226,7 @@ export async function takenInSlot(db, spaceId, date, slot) {
 export async function slotAvailability(db, space, date, now = new Date()) {
   const day = hoursOn(space.hours, date);
   const { rows } = await db.query(
-    `SELECT b.slot, st.label AS "seatLabel"
+    `SELECT b.slot, st.label AS "seatLabel", b.zone_id AS "zoneId"
      FROM bookings b LEFT JOIN seats st ON st.id = b.seat_id
      WHERE b.space_id = $1 AND b.booking_date = $2::date AND b.status = ANY($3::text[])`,
     [space.id, date, BLOCKING],
@@ -221,12 +234,18 @@ export async function slotAvailability(db, space, date, now = new Date()) {
   const slots = slotsFor(day).map((slot) => {
     const taken = rows.filter((r) => r.slot === slot);
     const past = slotEnd(date, slot) <= now;
-    if (space.category === 'library') {
-      const takenSeats = taken.map((r) => r.seatLabel);
-      return { slot, past, remaining: space.capacity - takenSeats.length, takenSeats };
+    if (space.category === 'meeting') return { slot, past, remaining: taken.length ? 0 : 1 };
+    // Seats, walk-in zones and seatless bookings all count against the space's capacity.
+    const out = { slot, past, remaining: Math.max(0, space.capacity - taken.length) };
+    if (usesSeats(space.seatingMode)) out.takenSeats = taken.map((r) => r.seatLabel).filter(Boolean);
+    if (space.walkInZones.length) {
+      out.zones = space.walkInZones.map((z) => ({
+        id: z.id,
+        capacity: z.capacity,
+        remaining: Math.max(0, Math.min(out.remaining, z.capacity - taken.filter((r) => r.zoneId === z.id).length)),
+      }));
     }
-    if (space.category === 'coworking') return { slot, past, remaining: space.capacity - taken.length };
-    return { slot, past, remaining: taken.length ? 0 : 1 };
+    return out;
   });
   return { day, slots };
 }
@@ -239,7 +258,7 @@ const BOOKING_SQL = `
          b.break_started_at, b.break_until, b.break_used, b.checked_out_at, b.end_reason,
          b.checkin_code, b.expected_members, b.checked_in_count,
          to_char(b.booking_date, 'YYYY-MM-DD') AS date,
-         st.label AS seat_label, z.name AS zone_name, z.image_id AS zone_image_id,
+         st.label AS seat_label, z.name AS zone_name, b.zone_id, z.image_id AS zone_image_id,
          sp.name, sp.category, sp.building, sp.floor, sp.capacity, sp.min_group_size,
          sp.image_id AS space_image_id, bd.image_id AS building_image_id,
          (SELECT json_agg(json_build_object('id', u.id, 'email', u.email) ORDER BY p.joined_at)
@@ -248,7 +267,7 @@ const BOOKING_SQL = `
   FROM bookings b
   JOIN spaces sp ON sp.id = b.space_id
   LEFT JOIN seats st ON st.id = b.seat_id
-  LEFT JOIN zones z ON z.id = st.zone_id
+  LEFT JOIN zones z ON z.id = COALESCE(st.zone_id, b.zone_id)
   LEFT JOIN buildings bd ON bd.id = sp.building_id`;
 
 function toBooking(row) {
@@ -274,6 +293,8 @@ function toBooking(row) {
     expectedMembers: row.expected_members,
     checkedInCount: row.checked_in_count,
     zoneName: row.zone_name,
+    // A walk-in booking: counts against this zone's capacity, no seat number.
+    walkInZoneId: row.zone_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     participants: people.map((p) => p.id),

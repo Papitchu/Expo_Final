@@ -13,7 +13,7 @@ import {
   takenInSlot,
   userHasBookingInSlot,
 } from '../services/data.js';
-import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHours } from '../services/rules.js';
+import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHours, validateStillBookable } from '../services/rules.js';
 import { groupMinimum, needsGroup } from '../../shared/spaceOptions.js';
 import { CREDIT_POLICY, creditFor } from '../services/credit.js';
 import { isCreditScoreEnabled } from '../services/settings.js';
@@ -109,6 +109,7 @@ bookingsRouter.post('/', wrap(async (req, res) => {
     const space = await findSpace(client, String(spaceId ?? ''), { lock: true });
     if (!space) throw new HttpError(404, 'ไม่พบพื้นที่');
     validateOpeningHours(space, date, slot);
+    validateStillBookable(space, date, slot);
     await enforceCredit(client, userId, date);
     if (await userHasBookingInSlot(client, userId, date, slot)) {
       throw new HttpError(409, 'คุณมีการจองอื่นในช่วงเวลานี้แล้ว');

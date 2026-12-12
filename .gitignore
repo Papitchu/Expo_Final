@@ -20,6 +20,9 @@ coverage/
 
 # Tool caches and browser-test artifacts
 .playwright-mcp/
+test-results/
+playwright-report/
+*.tsbuildinfo
 .impeccable/hook.cache.json
 client/.impeccable/
 

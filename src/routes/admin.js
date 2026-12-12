@@ -471,8 +471,9 @@ function spaceFields(body, current, building) {
   return fields;
 }
 
-/** Labels like A01…A12 from a prefix and a count, or an explicit list. */
-function seatLabels(body) {
+/** Labels like A01…A12 from a prefix and a count, or an explicit list (`{ labels }` or a bare array). */
+function seatLabels(input) {
+  const body = Array.isArray(input) ? { labels: input } : input;
   let labels = body.labels;
   if (!Array.isArray(labels)) {
     const prefix = typeof body.prefix === 'string' ? body.prefix.trim().toUpperCase() : '';

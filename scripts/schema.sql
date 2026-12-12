@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS spaces (
   floor TEXT NOT NULL,
   lat DOUBLE PRECISION NOT NULL,
   lng DOUBLE PRECISION NOT NULL,
-  capacity INTEGER NOT NULL CHECK (capacity > 0),  -- library: number of seats
+  capacity INTEGER NOT NULL CHECK (capacity > 0),  -- kept in sync with the layout (src/services/spaceLayout.js)
   min_group_size INTEGER,                           -- meeting rooms only
   amenities TEXT[] NOT NULL DEFAULT '{}',
   rules TEXT[] NOT NULL DEFAULT '{}'
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   id TEXT PRIMARY KEY,                               -- e.g. BK-1A2B3C4D
   owner_id INTEGER NOT NULL REFERENCES users(id),
   space_id TEXT NOT NULL REFERENCES spaces(id),
-  seat_id INTEGER REFERENCES seats(id),              -- library only
+  seat_id INTEGER REFERENCES seats(id),              -- numbered seat (FIXED_SEAT / HYBRID)
   booking_date DATE NOT NULL,
   slot TEXT NOT NULL,                                -- start time, e.g. '09:00'
   status TEXT NOT NULL

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import UndoToast from '../../components/UndoToast.jsx'
-import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
+import { Badge, Button, Callout, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import { usePolling } from '../../hooks/usePolling.js'
 import { getSettings, saveSettings, setFeatures, useCreditEnabled } from '../../services/features.js'
 import { ALERT_TEXT, alertsFrom, POLICY, SAMPLE_AUDIT, SAMPLE_RATES, sampleFloor, sampleHeatmap, SEAT_STATES } from '../../services/policy.js'
@@ -118,6 +118,18 @@ function AlertItem({ alert, onRelease, large = false, showSpace = true }) {
   )
 }
 
+/**
+ * These staff screens are a prototype: seat states, alerts and rates come from seeded sample
+ * data (services/policy.js), not from live bookings. Say so on screen so nobody acts on them.
+ */
+function SampleDataNotice({ children }) {
+  return (
+    <Callout tone="warning" icon={AlertTriangle} title="ข้อมูลตัวอย่าง · Prototype">
+      {children ?? 'หน้านี้แสดงข้อมูลจำลองเพื่อสาธิตหน้าจอ ยังไม่เชื่อมกับการจองจริง ใช้ "สแกนเช็กอิน" และ "จัดการพื้นที่" สำหรับงานจริง'}
+    </Callout>
+  )
+}
+
 /* ---------------- Live Floor Monitor ---------------- */
 
 export function FloorMonitorPage() {
@@ -159,6 +171,7 @@ export function FloorMonitorPage() {
           )
         }
       />
+      <SampleDataNotice />
       {error && <ErrorState message={error.message} onRetry={refresh} />}
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="สรุปสถานะที่นั่ง">
@@ -249,6 +262,7 @@ export function PatrolPage() {
         description={`เฉพาะที่นั่งที่เกินเวลาที่กำหนด (เช็กอิน ${POLICY.checkinGraceMin} นาที · พัก ${POLICY.breakPassMin} นาที) จัดกลุ่มตามอาคารและชั้น`}
         actions={<Badge tone={total ? 'danger' : 'success'}>{total} รายการ</Badge>}
       />
+      <SampleDataNotice />
       {error && <ErrorState message={error.message} onRetry={refresh} />}
       {groups.length ? (
         groups.map((g) => (
@@ -379,6 +393,7 @@ export function PoliciesPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ" />
+      <SampleDataNotice>ค่าในฟอร์มนี้เป็นต้นแบบ ยังไม่บันทึกไปยังเซิร์ฟเวอร์ · กติกาที่ระบบใช้จริง: เช็กอินภายใน 15 นาทีหลังเริ่ม พัก 30 นาที (ช่วงมื้ออาหาร 45 นาที) · สวิตช์คะแนนเครดิตด้านล่างบันทึกจริง</SampleDataNotice>
       <CreditScoreSwitch />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card as="form" className="space-y-6 p-5 md:p-6" noValidate onSubmit={(e) => { e.preventDefault(); if (hasErrors) return; setSaved(draft); setSavedAt(new Date()) }}>
@@ -482,6 +497,7 @@ export function AnalyticsPage() {
         description="ความหนาแน่นรายโซนรายชั่วโมง และอัตราการใช้งานผิดเงื่อนไข"
         actions={<Segmented label="ช่วงเวลา" value={range} onChange={setRange} options={[{ id: 'week', label: '7 วัน' }, { id: 'month', label: '30 วัน' }]} />}
       />
+      <SampleDataNotice />
       {error && <ErrorState message={error.message} onRetry={refresh} />}
 
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -61,7 +61,6 @@ export const resolveFacility = (value) => resolve(FACILITIES, FACILITY_BY_KEY, v
 export const resolveRule = (value, vars = {}) => resolve(RULES, RULE_BY_KEY, value, vars)
 
 export const isFacilityKey = (value) => Object.hasOwn(FACILITY_BY_KEY, value)
-export const isRuleKey = (value) => Object.hasOwn(RULE_BY_KEY, value)
 
 /**
  * People a meeting room needs before the booking is confirmed (spaces.min_group_size, set by

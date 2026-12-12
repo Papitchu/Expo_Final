@@ -16,4 +16,3 @@ export function crowdGlyphMarkup(level, size = 16) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${SHAPES[level]}</svg>`
 }
 
-export const CROWD_FILL = FILL

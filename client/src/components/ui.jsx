@@ -21,20 +21,6 @@ export function LinkButton({ variant = 'primary', icon: Icon, children, classNam
   )
 }
 
-export function IconButton({ label, icon: Icon, className = '', ...props }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={`grid size-11 shrink-0 place-items-center rounded-control text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink ${className}`}
-      {...props}
-    >
-      <Icon className="size-5" aria-hidden="true" />
-    </button>
-  )
-}
-
 export function Card({ as: Tag = 'div', className = '', children, ...props }) {
   return (
     <Tag className={`card ${className}`} {...props}>

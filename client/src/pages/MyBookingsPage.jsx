@@ -41,7 +41,7 @@ function BookingRow({ b, highlight }) {
           <p className="truncate font-semibold">{b.space?.name}</p>
           <p className="truncate text-sm text-ink-muted tabular">
             {formatDate(b.date)} · {slotLabel(b.slot)}
-            {b.seatId && ` · ${fullSeatId(b.space, b.seatId)}`}
+            {b.seatId ? ` · ${fullSeatId(b.space, b.seatId)}` : b.walkInZoneId ? ` · Walk-in ${b.zoneName}` : ''}
             {b.category === 'meeting' && ` · ${b.participants.length} คน`}
           </p>
         </div>

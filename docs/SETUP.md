@@ -5,13 +5,17 @@
 ```text
 client/            React app (Vite). `npm run build` writes it to the root public/.
 public/            build output only — what the browser may download. Not committed.
+shared/            plain JS used by client and server: hours.js, seatingModes.js, spaceOptions.js
 src/               Express server. Never public.
   index.js         Express app + local server (`npm start`)
-  routes/          auth.js, spaces.js, bookings.js
-  services/        rules.js (booking rules), data.js (SQL + status sweep)
+  routes/          auth.js, otp.js, spaces.js, bookings.js, admin.js, images.js
+  services/        rules.js (booking rules), data.js (SQL + status sweep), session.js (check-in,
+                   Break, check-out), credit.js, spaceLayout.js (seating modes + capacity),
+                   otp.js, mailer.js, staff.js, images.js, settings.js
   env.js           loads .env (if present) and checks required settings
-  db.js session.js dates.js http.js
+  db.js migrate.js session.js dates.js http.js
 scripts/           schema.sql, seed-data.js, setup-db.js, local-db.js (run by you, not served)
+tests/             node --test suites (npm test)
 api/index.js       Vercel function entry: loads the Express app for /api/*
 vercel.json        /api/* → api/index.js, every other path → index.html
 ```
@@ -65,7 +69,11 @@ npm run db:setup -- --reset
 
 1. Commit `package.json`, `package-lock.json` and `client/package-lock.json`. Never commit `.env`.
 2. Project Settings → Environment Variables: add `DATABASE_URL`, `SESSION_SECRET` and
-   `ADMIN_EMAILS` (optional: `STAFF_EMAILS`, `INVITE_TTL_MINUTES` default 15, `MAX_IMAGE_MB` default 3).
+   `ADMIN_EMAILS`; for email codes `SMTP_USER` (Mailjet API key), `SMTP_PASS` (Mailjet secret key),
+   `MAIL_FROM` (a sender validated in Mailjet) and `OTP_SECRET` (optional: `SMTP_HOST`, `SMTP_PORT`,
+   `STAFF_EMAILS`, `INVITE_TTL_MINUTES` default 15, `MAX_IMAGE_MB` default 3). Without SMTP settings
+   on Vercel, sign-up codes are not delivered (the server logs a warning).
+   For the Google Map, set `VITE_GOOGLE_MAPS_API_KEY` (build-time, referrer-restricted).
 3. Optional: run `npm run db:setup` once from your computer with `.env` pointing at the hosted
    database to load the sample buildings, spaces and seats. Tables and columns are created
    automatically on the first request, so a deploy never runs against an old schema.
@@ -91,6 +99,42 @@ Roles from the settings are applied when the person signs in (or reloads the app
 `UPDATE users SET role = 'admin' WHERE email = 'name@mail.kmutt.ac.th';`. Removing an email from
 the setting does not demote the account; set the role back to `student` in SQL. The server checks
 the role on every admin request, so the UI hiding a menu item is never the only protection.
+
+### Seating modes, zones and walk-in capacity
+
+Every library or co-working space has a **seating mode** (`spaces.seating_mode`; meeting rooms
+have none). The category stays as a display label; booking rules follow the mode.
+
+| Mode | Zones it can have | Students book | `spaces.capacity` |
+|---|---|---|---|
+| `FIXED_SEAT` · จองระบุที่นั่ง | Fixed zones with numbered seats | A seat (required) | Number of seats (≥ 1) |
+| `FREE_SEATING` · Walk-in / นั่งอิสระ | Walk-in zones with a capacity, or none | A walk-in zone, or just the space | Sum of walk-in zones, or the typed capacity |
+| `HYBRID` · ผสม | Both kinds | A seat **or** a walk-in zone | Seats + walk-in capacities |
+
+- **Create:** "เพิ่มพื้นที่" under a building opens the layout builder: name, floor, mode, then zones
+  (seat prefix, start number and count, or a walk-in capacity). One save creates everything.
+- **Edit:** pick the space in `/admin/spaces`. *รูปแบบที่นั่ง · Seating mode* switches the mode
+  (confirm, plus a capacity when switching to walk-in with no zones). Each zone card sets its name,
+  its kind (in Hybrid) and its walk-in capacity; the add-zone row creates fixed or walk-in zones.
+- Capacity is recalculated by the server after every layout change (`syncCapacity`).
+- Switching a space's mode, or a zone between fixed and walk-in, is refused (409) while it has
+  bookings for today or later. Seats are kept when a zone or space goes walk-in (hidden, not
+  deleted), so switching back restores them.
+- Walk-in bookings store the zone in `bookings.zone_id`; seat bookings store `bookings.seat_id`.
+
+### Self check-in, Break and check-out
+
+One-person bookings (library and co-working) are checked in by the student:
+
+- Check-in opens 10 minutes before the hour and closes 15 minutes after it starts. An hour can no
+  longer be booked once its check-in window has closed. Not checked in by then: the sweep ends the
+  booking as `NO_SHOW` (−10 credit) and frees the seat.
+- One Break per hour: 30 minutes, or 45 when it starts 11:30–13:30 or 17:00–19:00 (Bangkok time).
+  If the student is not back in time, the booking ends as `OVERTIME_BREAK` (−5).
+- Check-out ends the hour early with no penalty (`CHECKED_OUT`, counts as completed, +2); the
+  seat and the student's slot are free again at once.
+- These rules live in `SESSION_RULES` (`src/services/session.js`); the client mirrors them in
+  `SESSION_POLICY` (`client/src/hooks/useSeatSessionLogic.ts`) only for countdowns.
 
 ### Facilities and rules
 
@@ -152,8 +196,8 @@ Every booking gets an unguessable check-in code; its QR (on the pass card and bo
 QR (in-app camera, a phone camera that opens the link, or by typing the code), count the people
 present and confirm. The server accepts a headcount between the room's minimum group size and its
 capacity, inside the check-in window (10 minutes before the slot until it ends), and records the
-headcount and the staff member. One-person library and co-working bookings keep the self check-in
-button. The camera needs `https://` or `localhost`; on a phone over plain `http://` LAN, type the code.
+headcount and the staff member. One-person library and co-working bookings use self check-in
+(see above). The camera needs `https://` or `localhost`; on a phone over plain `http://` LAN, type the code.
 
 ## 4. Checks after the first deploy
 
@@ -166,8 +210,9 @@ curl -i https://YOUR-PREVIEW-URL/scripts/schema.sql    # must NOT return the sch
 curl -i https://YOUR-PREVIEW-URL/package.json          # must NOT return package.json
 ```
 
-Then in the browser: log in with an `@mail.kmutt.ac.th` address, refresh (you should stay logged in),
-book a library seat, open "My bookings", and try the same seat/slot from a second account (rejected).
+Then in the browser: sign up with an `@mail.kmutt.ac.th` address (the code arrives by email),
+refresh (you should stay logged in), book a library seat for two hours, open "My bookings", check in,
+start and end a Break, check out, and try the same seat/slot from a second account (rejected while held).
 For a meeting room, open the QR link from two other accounts — it becomes confirmed at 3 people.
 Sign in as an `ADMIN_EMAILS` account, upload a building photo in `/admin/spaces`, and check it shows
 in the booking drawer's last step; scan a confirmed meeting booking's QR in `/admin/scan`.
@@ -182,3 +227,5 @@ in the booking drawer's last step; scan a confirmed meeting booking's QR in `/ad
 | Hangs or errors with PGlite | Set `PG_POOL_MAX=1` (PGlite serves one connection). |
 | Logged out after a deploy | `SESSION_SECRET` changed; that signs everyone out. |
 | `process.loadEnvFile is not a function` | Node.js older than 20.12 — update Node. |
+| `Schema migration failed: Connection terminated unexpectedly` (local) | Another client held the single PGlite connection while the server started. Close other `psql`/scripts and restart `npm run dev`. |
+| Sign-up code never arrives | Check `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` (the server logs `[mailer]` hints for auth and sender errors). Locally without SMTP the code is printed to the console. |

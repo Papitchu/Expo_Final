@@ -4,6 +4,7 @@ import { groupMinimum, needsGroup, resolveRule, ruleVars } from '../../shared/sp
 import { seatingModeOf } from '../../shared/seatingModes.js';
 import { hoursOn, overrideLabel, rangeLabel, slotsFor } from '../../shared/hours.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
+import { SESSION_RULES, bookableUntil } from './session.js';
 
 /** Human-readable rule summary shown on the space detail page. */
 export function describeRules(space) {
@@ -29,6 +30,13 @@ export function validateDateAndSlot(date, slot, now = new Date()) {
     throw new HttpError(400, `จองล่วงหน้าได้ไม่เกิน ${BOOKING_WINDOW_DAYS} วัน`);
   }
   if (slotEnd(date, slot) <= now) throw new HttpError(400, 'ช่วงเวลานี้ผ่านไปแล้ว');
+}
+
+/** A self check-in hour can't be booked once its check-in window has closed (it would be a no-show at once). */
+export function validateStillBookable(space, date, slot, now = new Date()) {
+  if (bookableUntil(space, date, slot) <= now) {
+    throw new HttpError(409, `เลยเวลาเช็กอินของรอบนี้แล้ว (${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม) เลือกรอบถัดไป`);
+  }
 }
 
 /** The slot must fall inside the building's opening hours on that date (shared/hours.js). */

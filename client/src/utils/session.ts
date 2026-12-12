@@ -78,10 +78,13 @@ export function parseSeatScan(raw: string): string {
   }
 }
 
-/** True when a scanned value belongs to this booking: its own code, its seat, or (no seat) its space. */
+/**
+ * True when a scanned or typed value belongs to this booking: its QR code, the BK- id printed
+ * under that QR, its seat, or (no seat) its space.
+ */
 export function scanMatches(code: string, b: ServerBooking, fullSeat?: string | null): boolean {
   const c = code.trim().toUpperCase()
-  const candidates = [b.checkinCode, b.seatId, fullSeat, b.seatId ? null : b.spaceId]
+  const candidates = [b.checkinCode, b.id, b.seatId, fullSeat, b.seatId ? null : b.spaceId]
   return candidates.some((v) => v && String(v).toUpperCase() === c)
 }
 

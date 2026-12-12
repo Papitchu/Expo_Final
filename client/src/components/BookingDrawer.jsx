@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCredit, useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
-import { createBooking } from '../services/bookings.js'
+import { cancelBooking, createBooking } from '../services/bookings.js'
 import { POLICY } from '../services/policy.js'
 import { getAvailability } from '../services/spaces.js'
 import { crowdLevel } from '../utils/density.js'
@@ -18,7 +18,12 @@ import PlacePhotos from './PlacePhotos.jsx'
 import SeatMap, { SeatLegend } from './SeatMap.jsx'
 import { FacilityList, RuleList } from './SpaceFacts.jsx'
 import Stepper from './Stepper.jsx'
-import { Button, Callout, Chip, ErrorState, Skeleton } from './ui.jsx'
+import { Button, Callout, Chip, ErrorState, Segmented, Skeleton } from './ui.jsx'
+import InteractiveTimePicker from './InteractiveTimePicker.tsx'
+import { CapacityMeter } from './SeatMonitorStatus.tsx'
+import { capacityFromBookings } from '../utils/seatMonitor.ts'
+import { formatDuration, formatMinutes } from '../utils/timeRange.ts'
+import { busyRanges, firstFreeRange, mergeSlots, rangeBookable, slotBounds, slotsInRange, slotToMin } from '../utils/slotRange.ts'
 import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
 
 const BOOKING_WINDOW_DAYS = 7
@@ -45,7 +50,10 @@ function slotRemainingText(slot, category, held) {
 
 /* ---------------- Step 1 ---------------- */
 
-function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, now, held }) {
+function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange, mode, onMode, rangeError, maxDate, now, held }) {
+  const heldSet = new Set(held.keys())
+  const bounds = slots ? slotBounds(slots) : null
+  const busy = slots ? busyRanges(slots, heldSet) : []
   const today = toDateString()
   const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
   const closedDay = day && !day.open
@@ -91,7 +99,7 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
 
       <fieldset className="min-w-0">
         <legend className="mb-3 text-sm font-semibold">
-          ช่วงเวลา (1 ชั่วโมง){day?.open && <span className="ml-1 font-normal text-ink-muted">· เปิด {rangeLabel(day)}{day.note ? ` · ${day.note}` : ''}</span>}
+          ช่วงเวลา{day?.open && <span className="ml-1 font-normal text-ink-muted">· เปิด {rangeLabel(day)}{day.note ? ` · ${day.note}` : ''}</span>}
         </legend>
         {closedDay ? (
           <Callout tone="neutral" icon={CalendarX2} title={`${space.building} ปิดในวันที่เลือก`}>
@@ -105,11 +113,37 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
         ) : !slots ? (
           <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : (
+          <div className="space-y-4">
+          {bounds && !dayFull && (
+            <Segmented
+              label="วิธีเลือกเวลา"
+              value={mode}
+              onChange={onMode}
+              options={[{ id: 'dial', label: 'หน้าปัดเวลา' }, { id: 'slots', label: 'รายชั่วโมง' }]}
+            />
+          )}
+          {mode === 'dial' && bounds && !dayFull ? (
+            <>
+              <InteractiveTimePicker
+                value={range ?? { start: bounds.start, end: bounds.start + 60 }}
+                onChange={onRange}
+                min={bounds.start}
+                max={bounds.end}
+                step={60}
+                busy={busy}
+                label="ช่วงเวลาที่จะใช้"
+              />
+              {rangeError && <Callout tone="warning" icon={CalendarX2}>{rangeError}</Callout>}
+              {chosen.length > 1 && !rangeError && (
+                <p className="text-sm text-ink-muted">ระบบจะจอง {chosen.length} รอบต่อเนื่อง ({formatDuration(chosen.length * 60)}) ในที่นั่งเดียวกัน · เช็กอินครั้งเดียวที่รอบแรก</p>
+              )}
+            </>
+          ) : (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {slots.map((s) => {
               const mine = held.get(s.slot)
               const disabled = s.past || s.remaining <= 0 || Boolean(mine)
-              const active = slot === s.slot
+              const active = chosen.includes(s.slot)
               return (
                 <button
                   key={s.slot}
@@ -117,7 +151,7 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
                   disabled={disabled}
                   aria-pressed={active}
                   aria-label={`${slotLabel(s.slot)} · ${mine ? `คุณจองไว้แล้วที่ ${mine.space?.name ?? 'พื้นที่อื่น'}` : slotRemainingText(s, space.category)}`}
-                  onClick={() => onSlot(s.slot)}
+                  onClick={() => onRange({ start: slotToMin(s.slot), end: slotToMin(s.slot) + 60 })}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-control border px-1 transition-colors ${
                     active
                       ? 'border-primary bg-primary text-on-primary'
@@ -133,6 +167,8 @@ function DateTimeStep({ space, date, onDate, slots, day, slot, onSlot, maxDate, 
                 </button>
               )
             })}
+          </div>
+          )}
           </div>
         )}
         {held.size > 0 && (
@@ -172,6 +208,16 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
         <p className="text-sm font-semibold">{space.building} · {space.floor}</p>
       </div>
       {space.description && <p className="text-sm text-ink-muted">{space.description}</p>}
+      {space.category !== 'meeting' && selectedSlot && (
+        <CapacityMeter
+          title="ช่วงเวลาที่เลือก"
+          summary={capacityFromBookings(
+            space.category === 'library' ? zones.reduce((n, z) => n + z.seats.length, 0) : space.capacity,
+            space.category === 'library' ? zones.reduce((n, z) => n + z.seats.filter((x) => !taken.includes(x)).length, 0) : selectedSlot.remaining,
+          )}
+          className="rounded-card border border-border bg-surface p-4"
+        />
+      )}
       <div className="space-y-3" role="radiogroup" aria-label="โซน">
         {zones.map((z) => {
           const free = space.category === 'library' ? z.seats.filter((s) => !taken.includes(s)).length : selectedSlot?.remaining ?? 0
@@ -222,9 +268,12 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
 function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, onAttr }) {
   if (space.category === 'coworking') {
     return (
-      <Callout tone="neutral" icon={Users} title="Co-working ไม่ต้องเลือกที่นั่ง">
-        เลือกที่ว่างได้ตามสะดวกเมื่อมาถึง พื้นที่รับได้สูงสุด {space.capacity} คน รอบนี้เหลือ {selectedSlot?.remaining ?? 0} ที่
-      </Callout>
+      <div className="space-y-4">
+        <Callout tone="neutral" icon={Users} title="Co-working ไม่ต้องเลือกที่นั่ง">
+          เลือกที่ว่างได้ตามสะดวกเมื่อมาถึง พื้นที่รับได้สูงสุด {space.capacity} คน ช่วงที่เลือกเหลือ {selectedSlot?.remaining ?? 0} ที่
+        </Callout>
+        <CapacityMeter summary={capacityFromBookings(space.capacity, selectedSlot?.remaining ?? 0)} title="ที่นั่งอิสระ" />
+      </div>
     )
   }
   if (space.category === 'meeting' && !needsGroup(space)) {
@@ -274,7 +323,7 @@ function SeatStep({ space, zoneSeats, selectedSlot, seat, onSeat, attrFilter, on
 export default function BookingDrawer({ space, onClose }) {
   const navigate = useNavigate()
   const myBookings = useMyBookings()
-  const { enabled: creditOn } = useCredit()
+  const { enabled: creditOn, credit } = useCredit()
   const today = toDateString()
   const maxDate = addDays(today, BOOKING_WINDOW_DAYS)
 
@@ -286,7 +335,9 @@ export default function BookingDrawer({ space, onClose }) {
     const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
     return days.find((d) => slotsFor(hoursOn(space.hours, d)).some((s) => d > today || Number(s.slice(0, 2)) >= hourNow)) ?? today
   })
-  const [slot, setSlot] = useState('')
+  // Continuous range of whole hours (minutes since midnight); null = the first free hour.
+  const [range, setRange] = useState(null)
+  const [timeMode, setTimeMode] = useState('dial')
   const zones = useMemo(() => zonesFor(space), [space])
   const [zone, setZone] = useState(zones.length === 1 ? zones[0].id : '')
   const [seat, setSeat] = useState('')
@@ -302,17 +353,31 @@ export default function BookingDrawer({ space, onClose }) {
   )
 
   const slots = usePolling(() => getAvailability(space.id, date), 15_000, `${space.id}|${date}`)
-  const selectedSlot = slots.data?.slots.find((x) => x.slot === slot)
+  const daySlots = useMemo(() => slots.data?.slots ?? [], [slots.data])
+  const heldSet = useMemo(() => new Set(held.keys()), [held])
+  const timeRange = range ?? firstFreeRange(daySlots, heldSet)
+  const chosen = slotsInRange(timeRange)
+  const selectedSlot = mergeSlots(daySlots, chosen)
+  const rangeError = !timeRange || !daySlots.length
+    ? ''
+    : !rangeBookable(timeRange, daySlots, heldSet)
+      ? 'ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด'
+      : space.category === 'meeting' && chosen.length > 1
+        ? 'ห้องประชุมจองได้ครั้งละ 1 ชั่วโมง'
+        : creditOn && credit?.tier === 'limited' && chosen.length > 1
+          ? 'คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง'
+          : ''
   const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
   const isLibrary = space.category === 'library'
   const isMeeting = space.category === 'meeting'
 
-  const canNext = step === 1 ? Boolean(slot) : step === 2 ? Boolean(zone) : false
-  const ready = slot && zone && (!isLibrary || seat)
+  const timeOk = chosen.length > 0 && !rangeError
+  const canNext = step === 1 ? timeOk : step === 2 ? Boolean(zone) : false
+  const ready = timeOk && zone && (!isLibrary || seat)
 
   function changeDate(value) {
     setDate(value)
-    setSlot('')
+    setRange(null)
     setSeat('')
   }
   function toggleAttr(id) {
@@ -322,7 +387,7 @@ export default function BookingDrawer({ space, onClose }) {
   function pickAnotherTime() {
     setClash(null)
     setError('')
-    setSlot('')
+    setRange(null)
     setSeat('')
     setStep(1)
   }
@@ -331,31 +396,40 @@ export default function BookingDrawer({ space, onClose }) {
     setBusy(true)
     setError('')
     setClash(null)
+    // One POST per hour (the server books fixed 1-hour slots). If a later hour fails, the hours
+    // already booked are cancelled again, inside the server's no-penalty cancel grace.
+    const made = []
     try {
-      const booking = await createBooking({ spaceId: space.id, date, slot, seatId: isLibrary ? seat : undefined })
+      for (const hour of chosen) {
+        made.push(await createBooking({ spaceId: space.id, date, slot: hour, seatId: isLibrary ? seat : undefined }))
+      }
+      const booking = made[0]
       myBookings.refresh()
       if (isMeeting) {
         navigate(`/bookings/${booking.id}`, { state: { flash: 'ล็อกห้องไว้ให้แล้ว ชวนเพื่อนสแกน QR ให้ครบก่อนหมดเวลา' } })
       } else {
-        navigate('/my-bookings', { state: { flash: `จองสำเร็จ · ${booking.id}`, highlight: booking.id } })
+        const hours = made.length > 1 ? ` ${made.length} ชั่วโมง` : ''
+        navigate('/my-bookings', { state: { flash: `จองสำเร็จ${hours} · ${booking.id}`, highlight: booking.id } })
       }
     } catch (err) {
+      await Promise.allSettled(made.map((b) => cancelBooking(b.id)))
+      if (made.length) myBookings.refresh()
       setBusy(false)
       slots.refresh()
       if (err.status === 409) {
         // The slot clashes with one of the user's own bookings (e.g. made in another tab): say which, offer a way out.
         const list = (await myBookings.refresh()) ?? myBookings.data ?? []
-        const mine = list.find((b) => b.date === date && b.slot === slot && HOLDING.includes(b.status))
+        const mine = list.find((b) => b.date === date && chosen.includes(b.slot) && HOLDING.includes(b.status) && !made.some((m) => m.id === b.id))
         if (mine) return setClash(mine)
       }
       setError(err.message)
     }
   }
 
-  const when = slot ? `${formatDate(date)} · ${slotLabel(slot)}` : ''
+  const when = timeOk ? `${formatDate(date)} · ${formatMinutes(timeRange.start)}–${formatMinutes(timeRange.end)} น.` : ''
   const zoneName = zone && zones.length > 1 ? zones.find((z) => z.id === zone)?.name.split(' · ')[0] : ''
   const blocker =
-    step === 1 && !slot ? 'เลือกช่วงเวลาก่อน' : step === 2 && !zone ? 'เลือกโซนก่อน' : step === 3 && !ready ? 'เลือกที่นั่งบนผังก่อนยืนยัน' : ''
+    step === 1 && !timeOk ? (rangeError || 'เลือกช่วงเวลาก่อน') : step === 2 && !zone ? 'เลือกโซนก่อน' : step === 3 && !ready ? 'เลือกที่นั่งบนผังก่อนยืนยัน' : ''
 
   const { label: crowdText } = crowdLevel(space.density)
   const live = liveStatus(space.hours, now)
@@ -422,11 +496,15 @@ export default function BookingDrawer({ space, onClose }) {
           slots={slots.data?.slots}
           day={slots.data?.day}
           now={now}
-          slot={slot}
-          onSlot={(v) => {
-            setSlot(v)
+          range={timeRange}
+          chosen={chosen}
+          onRange={(v) => {
+            setRange(v)
             setSeat('')
           }}
+          mode={timeMode}
+          onMode={setTimeMode}
+          rangeError={rangeError}
           maxDate={maxDate}
           held={held}
         />
@@ -468,7 +546,7 @@ export default function BookingDrawer({ space, onClose }) {
       {step === 3 && (
         <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน" className="mt-5">
           เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show{creditOn && ` (${POLICY.points.noShow} คะแนน)`} และที่นั่งถูกปล่อยคืน ·
-          Break Pass ได้ 1 ครั้ง {POLICY.breakPassMin} นาที
+          พักได้ 1 ครั้ง 30 นาที (ช่วงมื้ออาหาร {POLICY.breakPassMin} นาที) · เช็กเอาต์ก่อนเวลาไม่เสียคะแนนและจองใหม่ได้ทันที
           {creditOn && ` · ยกเลิกก่อนเริ่ม ${POLICY.lateCancelMin} นาทีไม่เสียคะแนน`}
         </Callout>
       )}

@@ -2,7 +2,7 @@
 // Classes use the --color-status-* tokens in styles/app.css.
 import { AlertTriangle, CheckCircle2, Clock, Coffee, User } from 'lucide-react'
 import type { ComponentType } from 'react'
-import type { MonitorState } from '../hooks/useSeatSessionLogic.ts'
+import type { CapacitySummary, MonitorState } from '../hooks/useSeatSessionLogic.ts'
 
 type IconType = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
 
@@ -21,4 +21,20 @@ export function formatCountdown(ms: number): string {
   const m = Math.floor((total % 3600) / 60)
   const s = String(total % 60).padStart(2, '0')
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+/**
+ * Monitor summary for a free-seating area from booking availability: places booked for the
+ * chosen time count as RESERVED (they are bookings, not people detected on site).
+ */
+export function capacityFromBookings(capacity: number, remaining: number): CapacitySummary {
+  const inUse = Math.max(0, Math.min(capacity, capacity - remaining))
+  const available = capacity - inUse
+  return {
+    capacity,
+    counts: { AVAILABLE: available, RESERVED: inUse, OCCUPIED: 0, ON_BREAK: 0, WARNING: 0 },
+    inUse,
+    available,
+    label: `${inUse}/${capacity} ที่นั่ง`,
+  }
 }

@@ -1,6 +1,8 @@
-import { Building2, CalendarClock, ChevronRight, DoorOpen, ListChecks, Plus, Save, Trash2, Wrench } from 'lucide-react'
+import { AlertTriangle, Building2, CalendarClock, ChevronRight, DoorOpen, ListChecks, Plus, Save, Trash2, Wrench, X } from 'lucide-react'
 import { liveStatus } from '../../../../shared/hours.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AdminSpaceConfig from '../../components/admin/AdminSpaceConfig.tsx'
+import { applySpaceConfig } from '../../components/admin/spaceConfig.ts'
 import CoordinatePicker from '../../components/admin/CoordinatePicker.jsx'
 import ImageUploader from '../../components/admin/ImageUploader.jsx'
 import OperatingHours from '../../components/admin/OperatingHours.jsx'
@@ -8,7 +10,7 @@ import OptionPicker from '../../components/admin/OptionPicker.jsx'
 import { OpenStatusBadge } from '../../components/HoursBadge.jsx'
 import { useNow } from '../../hooks/useNow.js'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
-import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
+import { Badge, Button, Callout, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import * as adminApi from '../../services/admin.js'
 import { CATEGORIES, categoryLabel } from '../../utils/format.js'
 import { FACILITIES, RULES, facilityIcon, facilityLabel, ruleIcon, ruleLabel } from '../../utils/amenities.js'
@@ -433,10 +435,19 @@ function SeatsSection({ space, refresh, setFlash }) {
   )
 }
 
-function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, onCreated, onDeleted, onOpenBuilding }) {
+/** HYBRID free-seating areas the server could not store yet (no zone-capacity column). */
+function notSavedNotice(result) {
+  if (!result?.notSaved?.length) return null
+  const names = result.notSaved.map((a) => `${a.name || 'ไม่มีชื่อ'} (${a.capacity} ที่)`).join(', ')
+  return `บันทึกพื้นที่ที่นั่งประจำแล้ว แต่ยังไม่ได้บันทึกพื้นที่นั่งอิสระ: ${names} · ระบบยังไม่รองรับความจุแยกตามโซนในพื้นที่แบบผสม ต้องเพิ่มคอลัมน์ความจุของโซนในฐานข้อมูลก่อน ระหว่างนี้สร้างเป็นพื้นที่ Co-working แยกได้`
+}
+
+function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, setNotice, onCreated, onDeleted, onOpenBuilding }) {
   const { busy, error, run } = useAction(refresh, setFlash)
   const [confirming, setConfirming] = useState(false)
   const isNew = !space
+  // New areas: the classic form, or the seating-layout builder (fixed seats / free seating / hybrid).
+  const [createMode, setCreateMode] = useState('layout')
   const owner = buildings.find((b) => b.id === (space?.buildingId ?? defaultBuildingId))
   const live = owner?.hours ? liveStatus(owner.hours) : null
 
@@ -465,6 +476,33 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
           </button>
         </p>
       )}
+      {isNew && (
+        <Segmented
+          label="วิธีสร้างพื้นที่"
+          value={createMode}
+          onChange={setCreateMode}
+          options={[{ id: 'layout', label: 'ตั้งค่าที่นั่ง' }, { id: 'form', label: 'ฟอร์มพื้นฐาน' }]}
+        />
+      )}
+      {isNew && createMode === 'layout' ? (
+        <AdminSpaceConfig
+          key={defaultBuildingId}
+          buildingId={defaultBuildingId}
+          onSubmit={async (config) => {
+            // Partial saves (space made, a later zone failed) still show up in the tree.
+            try {
+              return await applySpaceConfig(config)
+            } finally {
+              refresh()
+            }
+          }}
+          onSaved={(result) => {
+            setNotice(notSavedNotice(result))
+            setFlash('เพิ่มพื้นที่แล้ว · อัปโหลดรูปพื้นที่ได้เลย')
+            onCreated(result.spaceId)
+          }}
+        />
+      ) : (
       <SpaceForm
         space={space}
         buildings={buildings}
@@ -479,6 +517,7 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
           </section>
         )}
       />
+      )}
       {!isNew && space.category === 'library' && (
         <>
           <ZonesSection space={space} refresh={refresh} setFlash={setFlash} />
@@ -645,6 +684,8 @@ export default function ManageSpacesPage() {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null) // { type: 'building' | 'space' | 'new-building' | 'new-space', id }
   const [flash, setFlash] = useState('')
+  // Stays until dismissed: something the admin still has to act on (HYBRID free seating not saved).
+  const [notice, setNotice] = useState(null)
   const [filter, setFilter] = useState('all')
   const [bulk, setBulk] = useState(false)
   const [picked, setPicked] = useState([])
@@ -722,6 +763,16 @@ export default function ManageSpacesPage() {
       <p role="status" aria-live="polite" className={flash ? 'rounded-control bg-crowd-low-soft px-4 py-3 text-sm font-medium text-crowd-low-ink' : 'sr-only'}>
         {flash}
       </p>
+      {notice && (
+        <Callout tone="warning" icon={AlertTriangle} title="บันทึกได้บางส่วน">
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 flex-1">{notice}</p>
+            <button type="button" aria-label="ปิดข้อความ" onClick={() => setNotice(null)} className="grid size-tap shrink-0 place-items-center rounded-control hover:bg-surface-2">
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </Callout>
+      )}
       {loadError && <ErrorState message={loadError} onRetry={refresh} />}
 
       {!catalog && !loadError ? (
@@ -793,6 +844,7 @@ export default function ManageSpacesPage() {
                 defaultBuildingId={space?.buildingId ?? current.id}
                 refresh={refresh}
                 setFlash={setFlash}
+                setNotice={setNotice}
                 onCreated={(id) => setSelected({ type: 'space', id })}
                 onDeleted={() => setSelected(null)}
                 onOpenBuilding={(id) => setSelected({ type: 'building', id })}

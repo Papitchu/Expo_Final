@@ -3,23 +3,61 @@ import { addDays, currentSlot, slotEnd, todayBangkok } from '../dates.js';
 import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/hours.js';
 import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
+import { SESSION_RULES } from './session.js';
 
 /** Statuses that hold a seat/room for their slot. */
 export const BLOCKING = ['pending_group', 'confirmed', 'checked_in'];
 
+const START_AT = `((b.booking_date + b.slot::time) AT TIME ZONE 'Asia/Bangkok')`;
+const END_AT = `((b.booking_date + b.slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok')`;
+const SELF_CHECKIN = `(SELECT category FROM spaces WHERE id = b.space_id) <> 'meeting'`;
+
 /**
- * Advance time-based statuses (no cron needed): unfilled meeting groups expire and
- * finished slots complete. Cheap enough to run before each API request.
+ * Advance time-based statuses (no cron needed). Cheap enough to run before each API request.
+ * Rules match src/services/session.js (SESSION_RULES); `end_reason` records why a booking ended.
+ *   1. Unfilled meeting groups expire.
+ *   2. Back-to-back hours: the next hour of the same seat is checked in automatically while the
+ *      previous hour was in use (not checked out, not on Break), so a 3-hour booking scans once.
+ *   3. No-show: a self check-in booking not checked in 15 minutes after it starts is released.
+ *   4. A Break that runs out before the hour ends releases the seat (credit penalty).
+ *   5. Finished hours complete.
  */
-export async function sweepStatuses(db) {
+export async function sweepStatuses(db, { at = new Date(), checkinWindowMin = SESSION_RULES.checkinWindowMin } = {}) {
   await db.query(
     `UPDATE bookings SET status = 'expired', invite_token = NULL, updated_at = now()
-     WHERE status = 'pending_group' AND invite_expires_at < now()`,
+     WHERE status = 'pending_group' AND invite_expires_at < $1`,
+    [at],
   );
   await db.query(
-    `UPDATE bookings SET status = 'completed', updated_at = now()
-     WHERE status IN ('confirmed', 'checked_in')
-       AND ((booking_date + slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok') < now()`,
+    `UPDATE bookings b SET status = 'checked_in', checked_in_at = $1, checked_in_count = 1, updated_at = now()
+     WHERE b.status = 'confirmed' AND ${START_AT} <= $1 AND ${END_AT} > $1 AND ${SELF_CHECKIN}
+       AND EXISTS (
+         SELECT 1 FROM bookings p
+         WHERE p.owner_id = b.owner_id AND p.space_id = b.space_id AND p.seat_id IS NOT DISTINCT FROM b.seat_id
+           AND p.booking_date = b.booking_date AND p.slot::time + interval '1 hour' = b.slot::time
+           AND p.checked_in_at IS NOT NULL AND p.checked_out_at IS NULL AND p.break_until IS NULL
+           AND (p.status = 'checked_in' OR (p.status = 'completed' AND p.end_reason = 'TIME_UP')))`,
+    [at],
+  );
+  await db.query(
+    `UPDATE bookings b SET status = 'completed', end_reason = 'NO_SHOW', updated_at = now()
+     WHERE b.status = 'confirmed' AND ${SELF_CHECKIN}
+       AND ${START_AT} + make_interval(mins => $2::int) <= $1`,
+    [at, checkinWindowMin],
+  );
+  await db.query(
+    `UPDATE bookings b SET status = 'completed', end_reason = 'OVERTIME_BREAK', updated_at = now()
+     WHERE b.status = 'checked_in' AND b.break_until IS NOT NULL AND b.break_until <= $1 AND b.break_until < ${END_AT}`,
+    [at],
+  );
+  await db.query(
+    `UPDATE bookings b SET status = 'completed', updated_at = now(),
+            end_reason = COALESCE(b.end_reason, CASE
+              WHEN b.status = 'confirmed' THEN 'NO_SHOW'
+              WHEN b.break_until IS NOT NULL THEN 'ENDED_ON_BREAK'
+              ELSE 'TIME_UP' END)
+     WHERE b.status IN ('confirmed', 'checked_in') AND ${END_AT} < $1`,
+    [at],
   );
 }
 
@@ -198,6 +236,7 @@ export async function slotAvailability(db, space, date, now = new Date()) {
 const BOOKING_SQL = `
   SELECT b.id, b.owner_id, b.space_id, b.slot, b.status, b.invite_token, b.invite_expires_at,
          b.checked_in_at, b.created_at, b.updated_at,
+         b.break_started_at, b.break_until, b.break_used, b.checked_out_at, b.end_reason,
          b.checkin_code, b.expected_members, b.checked_in_count,
          to_char(b.booking_date, 'YYYY-MM-DD') AS date,
          st.label AS seat_label, z.name AS zone_name, z.image_id AS zone_image_id,
@@ -226,6 +265,11 @@ function toBooking(row) {
     inviteToken: row.invite_token,
     inviteExpiresAt: row.invite_expires_at,
     checkedInAt: row.checked_in_at,
+    breakStartedAt: row.break_started_at ?? null,
+    breakUntil: row.break_until ?? null,
+    breakUsed: Boolean(row.break_used),
+    checkedOutAt: row.checked_out_at ?? null,
+    endReason: row.end_reason ?? null,
     checkinCode: row.checkin_code,
     expectedMembers: row.expected_members,
     checkedInCount: row.checked_in_count,

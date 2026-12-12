@@ -10,7 +10,8 @@ import { useCredit, useMyBookings } from '../context/bookings.js'
 import { categoryLabel, formatDate, slotLabel, UPCOMING_STATUSES } from '../utils/format.js'
 import { fullSeatId } from '../utils/seats.js'
 import { slotStartMs } from '../utils/time.js'
-import { CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, LogOut } from 'lucide-react'
+import { END_REASON_TEXT } from '../utils/session.ts'
 
 /** The booking to show on the pass: in progress first, else the next one coming up. */
 function pickActive(bookings) {
@@ -54,6 +55,8 @@ export default function MyBookingsPage() {
   const { state } = useLocation()
   const { data, error, loading, refresh } = useMyBookings()
   const [tab, setTab] = useState('upcoming')
+  // Why the last pass ended (check-out or a released seat): offers to book again right away.
+  const [ended, setEnded] = useState(null)
 
   const all = useMemo(() => data ?? [], [data])
   const active = useMemo(() => pickActive(all), [all])
@@ -66,7 +69,7 @@ export default function MyBookingsPage() {
     <div className="mx-auto max-w-content space-y-8 px-4 py-6 md:px-6 md:py-10 xl:px-8">
       <PageHeader
         title="การจองของฉัน"
-        description="บัตรผ่านเช็กอิน Break Pass และประวัติการจองทั้งหมด"
+        description="บัตรผ่าน เช็กอิน พัก เช็กเอาต์ และประวัติการจองทั้งหมด"
         actions={<LinkButton to="/book" icon={CalendarPlus} variant="secondary">จองเพิ่ม</LinkButton>}
       />
 
@@ -75,12 +78,22 @@ export default function MyBookingsPage() {
           <span role="status">{state.flash}</span>
         </Callout>
       )}
+      {ended && END_REASON_TEXT[ended] && (
+        <Callout
+          tone={END_REASON_TEXT[ended].penalty ? 'warning' : 'primary'}
+          icon={END_REASON_TEXT[ended].penalty ? AlertTriangle : LogOut}
+          title={END_REASON_TEXT[ended].title}
+        >
+          <span role="status">{END_REASON_TEXT[ended].detail}</span>
+          <Link to="/book" className="ml-2 font-semibold underline underline-offset-4">จองที่นั่งใหม่</Link>
+        </Callout>
+      )}
       {error && <ErrorState message={error.message} onRetry={refresh} />}
 
       {loading && !data ? (
         <Card className="p-6"><Skeleton className="h-48" /></Card>
       ) : active ? (
-        <ActivePassCard booking={active} onChanged={refresh} />
+        <ActivePassCard booking={active} onChanged={refresh} onEnded={setEnded} />
       ) : (
         data && (
           <Card>
@@ -95,7 +108,7 @@ export default function MyBookingsPage() {
         )
       )}
 
-      <div className={`grid items-start gap-6 ${creditOn ? 'lg:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
+      <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${creditOn ? 'lg:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
         <section aria-labelledby="list-title" className="card p-2 md:p-3">
           <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-3 md:px-3">
             <h2 id="list-title" className="text-h3 font-semibold">รายการจอง</h2>

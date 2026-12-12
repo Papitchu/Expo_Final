@@ -1,39 +1,41 @@
-import { ArrowRight, Coffee, LogIn, LogOut, MapPin, Undo2, Users } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Coffee, LogIn, LogOut, MapPin, QrCode, TimerReset, Undo2, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatClock, useNow } from '../hooks/useNow.js'
-import { checkInBooking } from '../services/bookings.js'
+import { SESSION_POLICY, useSeatSessionLogic } from '../hooks/useSeatSessionLogic.ts'
+import { checkInBooking, checkOutBooking, resumeBooking, startBreakBooking } from '../services/bookings.js'
 import { useCredit } from '../context/bookings.js'
-import { POLICY, usePassExtras } from '../services/policy.js'
+import { POLICY } from '../services/policy.js'
 import { fullSeatId } from '../utils/seats.js'
 import { formatDate, slotLabel } from '../utils/format.js'
-import { CHECKIN_EARLY_MIN, MIN, slotEndMs, slotStartMs } from '../utils/time.js'
+import { CHECKIN_EARLY_MIN, MIN } from '../utils/time.js'
+import { END_REASON_TEXT, parseSeatScan, scanActionsFor, scanMatches, sessionKey, toSeatSession } from '../utils/session.ts'
 import CheckinQR from './CheckinQR.jsx'
+import QRScannerModal from './QRScannerModal.tsx'
+import { SeatStatusPill } from './SeatMonitorStatus.tsx'
 import StatusBadge from './StatusBadge.jsx'
 import { Button, Callout, ErrorState, LinkButton } from './ui.jsx'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 
-/** Work out which timer the pass shows right now. Display only; the server owns the rules. */
-function phaseOf(booking, extras, now) {
-  const start = slotStartMs(booking.date, booking.slot)
-  const end = slotEndMs(booking.date, booking.slot)
-  const opens = start - CHECKIN_EARLY_MIN * MIN
-  const deadline = start + POLICY.checkinGraceMin * MIN
+// Meeting rooms are checked in by staff and are never released as a no-show by the server,
+// so the client countdown must not end them at minute 15 either.
+const MEETING_POLICY = { ...SESSION_POLICY, checkinWindowMin: 60 }
 
-  if (booking.status === 'pending_group') return { key: 'group' }
-  if (booking.status === 'confirmed') {
+/** Which timer the pass shows, from the live session. Display only; the server owns the rules. */
+function phaseOf(session, now, booking) {
+  if (!session) return { key: 'group' }
+  const opens = session.startAt - CHECKIN_EARLY_MIN * MIN
+  if (session.status === 'RESERVED') {
     if (now < opens) return { key: 'waiting', target: opens, total: Math.max(opens - new Date(booking.createdAt).getTime(), 1), label: 'เปิดเช็กอินใน' }
-    if (now < deadline) return { key: 'checkin', target: deadline, total: deadline - opens, label: 'เช็กอินภายใน' }
-    return { key: 'late', target: end, total: end - deadline, label: 'รอบนี้จบใน' }
+    const deadline = session.startAt + POLICY.checkinGraceMin * MIN
+    if (booking.category === 'meeting' && now >= deadline) return { key: 'late', target: session.endAt, total: session.endAt - deadline, label: 'รอบนี้จบใน' }
+    return { key: 'checkin', target: deadline, total: deadline - opens, label: 'เช็กอินภายใน' }
   }
-  if (booking.status === 'checked_in') {
-    if (extras.checkedOutAt) return { key: 'done' }
-    if (extras.breakStartedAt && !extras.breakEndedAt) {
-      const back = extras.breakStartedAt + POLICY.breakPassMin * MIN
-      return { key: 'break', target: back, total: POLICY.breakPassMin * MIN, label: now > back ? 'เกินเวลาพักแล้ว' : 'กลับมาภายใน', over: now > back }
-    }
-    return { key: 'inuse', target: end, total: 60 * MIN, label: 'เหลือเวลาใช้งาน' }
+  if (session.status === 'ON_BREAK') {
+    const back = session.breakEndsAt ?? now
+    return { key: 'break', target: back, total: Math.max(back - (session.breakStartedAt ?? now), 1), label: 'กลับมาภายใน' }
   }
+  if (session.status === 'CHECKED_IN') return { key: 'inuse', target: session.endAt, total: 60 * MIN, label: 'เหลือเวลาใช้งาน' }
   return { key: 'done' }
 }
 
@@ -75,42 +77,102 @@ function useCountdownAnnouncer(phase, remaining) {
   return message
 }
 
-export default function ActivePassCard({ booking, onChanged }) {
+/**
+ * The pass for the booking in use or coming up next. Re-seeded from the server whenever its
+ * status or Break changes; `onEnded(reason)` reports a booking that just ended (check-out, a
+ * released seat) so the page can offer to book again at once.
+ */
+export default function ActivePassCard({ booking, onChanged, onEnded, embedded = false }) {
+  return <PassBody key={sessionKey(booking)} booking={booking} onChanged={onChanged} onEnded={onEnded} embedded={embedded} />
+}
+
+/** `embedded`: inside the booking detail card, which already shows the place and time. */
+function PassBody({ booking, onChanged, onEnded, embedded }) {
   const now = useNow(1000)
-  const extras = usePassExtras(booking.id)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const phase = phaseOf(booking, extras, now)
-  const remaining = phase.target ? phase.target - now : 0
-  const announce = useCountdownAnnouncer(phase, remaining)
+  const [warning, setWarning] = useState('')
+  const [scanOpen, setScanOpen] = useState(false)
   const seat = booking.seatId ? fullSeatId(booking.space, booking.seatId) : null
-  const breakUsed = Boolean(extras.breakStartedAt)
   // Group bookings are checked in by staff scanning the QR and counting heads.
   const staffCheckin = booking.category === 'meeting'
   const { enabled: creditOn } = useCredit()
+  const seed = useMemo(() => toSeatSession(booking), [booking])
 
-  async function checkIn() {
-    setBusy(true)
+  const refresh = useRef(onChanged)
+  const ended = useRef(onEnded)
+  useEffect(() => {
+    refresh.current = onChanged
+    ended.current = onEnded
+  })
+  // A deadline the client saw pass: the server's sweep has already released the seat and scored
+  // it (credit is derived from booking history), so the client only reloads; it never adds a penalty.
+  const handleViolation = useCallback((code) => {
+    ended.current?.(code)
+    refresh.current?.()
+  }, [])
+  const handleWarning = useCallback((w) => {
+    setWarning(w.kind === 'OVERSTAY_SOON'
+      ? `อีก ${w.minutesLeft} นาทีหมดเวลา · เช็กเอาต์เพื่อคืนที่นั่ง หรือจองรอบถัดไปต่อ`
+      : `ไม่พบคุณที่ที่นั่ง · กดพักหรือกลับที่นั่งภายใน ${w.minutesLeft} นาที`)
+  }, [])
+  const { session, monitor } = useSeatSessionLogic({
+    session: seed,
+    onViolation: handleViolation,
+    onWarning: handleWarning,
+    policy: staffCheckin ? MEETING_POLICY : SESSION_POLICY,
+  })
+
+  const phase = phaseOf(session, now, booking)
+  const remaining = phase.target ? phase.target - now : 0
+  const announce = useCountdownAnnouncer(phase, remaining)
+  const actions = staffCheckin ? scanActionsFor(booking).filter((a) => a !== 'CHECK_IN') : scanActionsFor(booking)
+  const [scanAction, setScanAction] = useState(actions[0] ?? 'CHECK_IN')
+
+  const run = useCallback(async (action) => {
+    const call = { CHECK_IN: checkInBooking, BREAK: startBreakBooking, RESUME: resumeBooking, CHECK_OUT: checkOutBooking }[action]
+    const updated = await call(booking.id)
+    if (action === 'CHECK_OUT') ended.current?.('CHECKED_OUT')
+    await refresh.current?.()
+    return updated
+  }, [booking.id])
+
+  async function act(action) {
+    setBusy(action)
     setError('')
     try {
-      await checkInBooking(booking.id)
-      await onChanged()
+      await run(action)
     } catch (err) {
       setError(err.message)
     } finally {
-      setBusy(false)
+      setBusy('')
     }
   }
 
+  // Scanner: the code must belong to this booking (its QR code, its seat or its space).
+  const onScan = useCallback(async (code, action) => {
+    if (!scanMatches(code, booking, seat)) throw new Error('QR นี้ไม่ใช่ที่นั่งหรือบัตรผ่านของรายการนี้')
+    await run(action)
+  }, [booking, seat, run])
+
+  const opensLabel = phase.key === 'waiting'
+    ? new Date(phase.target).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+    : ''
+  const endText = phase.key === 'done' ? END_REASON_TEXT[session?.endReason ?? 'TIME_UP'] ?? END_REASON_TEXT.TIME_UP : null
+
   return (
-    <section aria-labelledby="pass-title" className="card overflow-hidden">
-      <div className="h-1.5 bg-brand" aria-hidden="true" />
-      <div className="grid gap-6 p-5 md:grid-cols-[1fr_auto] md:p-8">
+    <section aria-labelledby="pass-title" className={embedded ? 'rounded-card bg-surface-2' : 'card overflow-hidden'}>
+      {!embedded && <div className="h-1.5 bg-brand" aria-hidden="true" />}
+      <div className={`grid gap-6 md:grid-cols-[1fr_auto] ${embedded ? 'p-5' : 'p-5 md:p-8'}`}>
         <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={booking.status} />
-            {phase.key === 'break' && <span className="text-sm font-semibold text-primary-ink">กำลังพัก (Break Pass)</span>}
+            {/* Before check-in opens the ring counts to the opening; the pill drops its deadline countdown. */}
+            {session && <SeatStatusPill view={phase.key === 'waiting' ? { ...monitor, remainingMs: null } : monitor} name={seat ?? undefined} />}
           </div>
+          {embedded ? (
+            <h2 id="pass-title" className="text-h3 font-semibold">เช็กอิน พัก และเช็กเอาต์</h2>
+          ) : (
           <div>
             <p className="text-sm font-medium text-ink-muted">บัตรผ่านที่ใช้อยู่</p>
             <h2 id="pass-title" className="text-h1 font-bold tracking-[-0.01em]">{booking.space?.name}</h2>
@@ -127,6 +189,7 @@ export default function ActivePassCard({ booking, onChanged }) {
               </p>
             )}
           </div>
+          )}
 
           {phase.key === 'group' ? (
             <Callout tone="warning" icon={Users} title={`รอสมาชิก ${booking.participants.length}/${groupMinimum(booking.space)} คน`}>
@@ -134,53 +197,64 @@ export default function ActivePassCard({ booking, onChanged }) {
               <Link to={`/bookings/${booking.id}`} className="ml-2 font-semibold underline underline-offset-4">เปิด QR เชิญ</Link>
             </Callout>
           ) : phase.key === 'done' ? (
-            <Callout tone="neutral" icon={LogOut} title="เช็กเอาต์แล้ว">ขอบคุณที่คืนที่นั่งให้คนอื่นได้ใช้ต่อ ไม่มีการหักคะแนน</Callout>
+            <Callout tone={endText.penalty ? 'warning' : 'neutral'} icon={LogOut} title={endText.title}>{endText.detail}</Callout>
           ) : (
             <div className="flex items-center gap-5">
               <div className="relative grid size-28 shrink-0 place-items-center md:size-32">
-                <Ring fraction={phase.total ? remaining / phase.total : 0} over={phase.over} />
+                <Ring fraction={phase.total ? remaining / phase.total : 0} over={false} />
                 {/* h:mm:ss is wider than mm:ss: step the size down so it stays inside the ring. */}
-                <span className={`relative font-bold tabular ${(phase.over ? now - phase.target : remaining) >= 60 * MIN && remaining <= 24 * 60 * MIN ? 'text-lg md:text-xl' : 'text-2xl md:text-[28px]'} ${phase.over ? 'text-danger' : ''}`}>
-                  {remaining > 24 * 60 * MIN
-                    ? `${Math.floor(remaining / (24 * 60 * MIN))} วัน`
-                    : formatClock(phase.over ? now - phase.target : remaining)}
+                <span className={`relative font-bold tabular ${remaining >= 60 * MIN && remaining <= 24 * 60 * MIN ? 'text-lg md:text-xl' : 'text-2xl md:text-[28px]'}`}>
+                  {remaining > 24 * 60 * MIN ? `${Math.floor(remaining / (24 * 60 * MIN))} วัน` : formatClock(remaining)}
                 </span>
               </div>
               <div className="min-w-0 space-y-1">
                 <p className="font-semibold">{phase.label}</p>
                 <p className="text-sm text-ink-muted">
                   {phase.key === 'waiting' && `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MIN} นาทีก่อนเริ่มรอบ`}
-                  {phase.key === 'checkin' && `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show${creditOn ? ` (${POLICY.points.noShow} คะแนน)` : ''}`}
-                  {phase.key === 'late' && 'เลยเวลาเช็กอินตามนโยบายแล้ว ระบบยังรับเช็กอินจนจบรอบ'}
-                  {phase.key === 'inuse' && (breakUsed ? 'ใช้ Break Pass ของรอบนี้แล้ว' : `ออกไปพักได้ 1 ครั้ง ${POLICY.breakPassMin} นาที`)}
-                  {phase.key === 'break' && (phase.over ? 'เกินเวลาพักแล้ว กรุณากลับที่นั่ง' : 'ที่นั่งยังเป็นของคุณ')}
+                  {phase.key === 'checkin' && (staffCheckin
+                    ? 'ให้เจ้าหน้าที่สแกน QR ของกลุ่มที่เคาน์เตอร์'
+                    : `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show ที่นั่งถูกปล่อยคืน${creditOn ? ` (${POLICY.points.noShow} คะแนน)` : ''}`)}
+                  {phase.key === 'late' && 'เลยเวลาเช็กอินตามนโยบายแล้ว ติดต่อเจ้าหน้าที่'}
+                  {phase.key === 'inuse' && (booking.breakUsed ? 'ใช้สิทธิ์พักของรอบนี้แล้ว · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน' : 'พักได้ 1 ครั้ง 30 นาที (ช่วงมื้ออาหาร 45 นาที) · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน')}
+                  {phase.key === 'break' && `ที่นั่งยังเป็นของคุณ · กลับไม่ทันเวลา ระบบจะปล่อยที่นั่ง${creditOn ? ` (${POLICY.points.overtimeBreak} คะแนน)` : ''}`}
                 </p>
               </div>
             </div>
           )}
 
+          {warning && phase.key === 'inuse' && <Callout tone="warning" icon={TimerReset} title="ใกล้หมดเวลา">{warning}</Callout>}
           {error && <ErrorState message={error} />}
 
           <div className="flex flex-wrap gap-2">
-            {!staffCheckin && (phase.key === 'checkin' || phase.key === 'late' || phase.key === 'waiting') && (
-              <Button icon={LogIn} busy={busy} disabled={phase.key === 'waiting'} onClick={checkIn}>
-                {phase.key === 'waiting' ? `เปิดเช็กอิน ${new Date(phase.target).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })} น.` : 'เช็กอิน'}
+            {!staffCheckin && (phase.key === 'checkin' || phase.key === 'waiting') && (
+              <Button icon={LogIn} busy={busy === 'CHECK_IN'} disabled={phase.key === 'waiting' || Boolean(busy)} onClick={() => act('CHECK_IN')}>
+                {phase.key === 'waiting' ? `เปิดเช็กอิน ${opensLabel} น.` : 'เช็กอิน'}
               </Button>
             )}
             {phase.key === 'inuse' && (
               <>
-                <Button icon={Coffee} disabled={breakUsed} onClick={extras.startBreak}>
-                  {breakUsed ? 'ใช้ Break Pass แล้ว' : 'เริ่ม Break Pass'}
+                {!booking.breakUsed && (
+                  <Button icon={Coffee} busy={busy === 'BREAK'} disabled={Boolean(busy)} onClick={() => act('BREAK')}>เริ่มพัก</Button>
+                )}
+                <Button variant={booking.breakUsed ? 'primary' : 'secondary'} icon={LogOut} busy={busy === 'CHECK_OUT'} disabled={Boolean(busy)} onClick={() => act('CHECK_OUT')}>
+                  เช็กเอาต์
                 </Button>
-                <Button variant="secondary" icon={LogOut} onClick={extras.checkOut}>เช็กเอาต์ก่อนเวลา</Button>
               </>
             )}
             {phase.key === 'break' && (
-              <Button icon={Undo2} onClick={extras.endBreak}>กลับมาแล้ว</Button>
+              <>
+                <Button icon={Undo2} busy={busy === 'RESUME'} disabled={Boolean(busy)} onClick={() => act('RESUME')}>กลับมาแล้ว</Button>
+                <Button variant="secondary" icon={LogOut} busy={busy === 'CHECK_OUT'} disabled={Boolean(busy)} onClick={() => act('CHECK_OUT')}>เช็กเอาต์</Button>
+              </>
             )}
-            <LinkButton variant="ghost" to={`/bookings/${booking.id}`}>
-              รายละเอียด <ArrowRight className="size-4" aria-hidden="true" />
-            </LinkButton>
+            {actions.length > 0 && phase.key !== 'waiting' && phase.key !== 'done' && (
+              <Button variant="ghost" icon={QrCode} onClick={() => { setScanAction(actions[0]); setScanOpen(true) }}>สแกน QR ที่นั่ง</Button>
+            )}
+            {!embedded && (
+              <LinkButton variant="ghost" to={`/bookings/${booking.id}`}>
+                รายละเอียด <ArrowRight className="size-4" aria-hidden="true" />
+              </LinkButton>
+            )}
           </div>
         </div>
 
@@ -191,6 +265,16 @@ export default function ActivePassCard({ booking, onChanged }) {
         )}
       </div>
       <p role="status" aria-live="polite" className="sr-only">{announce}</p>
+      <QRScannerModal
+        open={scanOpen}
+        action={actions.includes(scanAction) ? scanAction : (actions[0] ?? 'CHECK_IN')}
+        actions={actions}
+        onActionChange={setScanAction}
+        onScan={onScan}
+        onClose={() => setScanOpen(false)}
+        sessionActive={actions.length > 0}
+        parse={parseSeatScan}
+      />
     </section>
   )
 }

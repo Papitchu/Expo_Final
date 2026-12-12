@@ -269,3 +269,16 @@ CREATE TABLE IF NOT EXISTS otp_send_log (
 );
 CREATE INDEX IF NOT EXISTS otp_send_log_email_idx ON otp_send_log (email, sent_at);
 CREATE INDEX IF NOT EXISTS otp_send_log_ip_idx ON otp_send_log (ip, sent_at);
+
+-- ---------------------------------------------------------------------------------------
+-- Seat sessions: Break, early check-out and the reason a booking ended (added 2026-12-12).
+-- Additive and idempotent. The status values are unchanged: a check-out ends a booking as
+-- 'completed', so the seat is free again at once (completed is not a blocking status).
+-- ---------------------------------------------------------------------------------------
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS break_started_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS break_until TIMESTAMPTZ;
+-- One Break per booking: set when a Break starts and never cleared.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS break_used BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ;
+-- CHECKED_OUT, TIME_UP, ENDED_ON_BREAK, NO_SHOW, OVERTIME_BREAK. NULL on older rows.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS end_reason TEXT;

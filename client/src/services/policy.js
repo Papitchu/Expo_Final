@@ -1,64 +1,18 @@
-// Booking policy constants, Break Pass / early check-out state (kept on this device), and the
-// staff workspace floor data. The credit score itself comes from the server (/api/bookings/credit).
+// Booking policy constants and the staff workspace floor data. Break and check-out live on the
+// server (POST /api/bookings/:id/break|resume|checkout). The credit score itself comes from the server (/api/bookings/credit).
 
-import { useCallback, useSyncExternalStore } from 'react'
 import { fullSeatId } from '../utils/seats.js'
 
 /* ---------------- Policy defaults (PRODUCT.md › Credit score) ---------------- */
 
 export const POLICY = {
   checkinGraceMin: 15,
-  breakPassMin: 45,
+  breakPassMin: 45, // meal-time Break; 30 minutes otherwise (src/services/session.js)
   // Mirrors src/services/credit.js (CREDIT_POLICY): the only events the server scores.
-  points: { noShow: -10, lateCancel: -3, completed: +2 },
+  points: { noShow: -10, lateCancel: -3, completed: +2, overtimeBreak: -5 },
   thresholds: { limited: 70, suspended: 40 },
   lateCancelMin: 30,
 }
-
-/* ---------------- Break Pass / check-out (per booking, this device) ---------------- */
-
-const PASS_KEY = 'seatsense-pass-v1'
-const listeners = new Set()
-
-function readPasses() {
-  try {
-    return JSON.parse(localStorage.getItem(PASS_KEY) || '{}')
-  } catch {
-    return {}
-  }
-}
-let passes = typeof window === 'undefined' ? {} : readPasses()
-
-function writePasses(next) {
-  passes = next
-  try {
-    localStorage.setItem(PASS_KEY, JSON.stringify(next))
-  } catch {
-    /* storage blocked: state lasts for this page only */
-  }
-  for (const l of listeners) l()
-}
-
-const subscribe = (l) => {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
-
-/** { breakStartedAt, breakEndedAt, checkedOutAt } for one booking, plus actions. */
-export function usePassExtras(bookingId) {
-  const extras = useSyncExternalStore(subscribe, () => passes[bookingId] ?? EMPTY)
-  const patch = useCallback(
-    (fields) => writePasses({ ...passes, [bookingId]: { ...(passes[bookingId] ?? {}), ...fields } }),
-    [bookingId],
-  )
-  return {
-    ...extras,
-    startBreak: () => patch({ breakStartedAt: Date.now() }),
-    endBreak: () => patch({ breakEndedAt: Date.now() }),
-    checkOut: () => patch({ checkedOutAt: Date.now() }),
-  }
-}
-const EMPTY = {}
 
 /* ---------------- Credit score ---------------- */
 

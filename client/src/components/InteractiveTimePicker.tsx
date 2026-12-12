@@ -156,12 +156,13 @@ export default function InteractiveTimePicker({
   }
 
   return (
-    <fieldset className={`space-y-4 ${className}`}>
+    // Container query: the dial sits beside the controls only when the picker itself is wide (not in a drawer).
+    <fieldset className={`@container space-y-4 ${className}`}>
       <legend className="mb-2 flex items-center gap-2 font-semibold">
         <Clock className="size-[18px] text-ink-muted" aria-hidden="true" /> {label}
       </legend>
 
-      <div className="flex flex-col items-center gap-5 md:flex-row md:items-start md:gap-8">
+      <div className="flex flex-col items-center gap-5 @xl:flex-row @xl:items-start @xl:gap-8">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}

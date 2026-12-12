@@ -17,6 +17,7 @@ import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHou
 import { groupMinimum, needsGroup } from '../../shared/spaceOptions.js';
 import { CREDIT_POLICY, creditFor } from '../services/credit.js';
 import { isCreditScoreEnabled } from '../services/settings.js';
+import { SESSION_RULES, checkOut, checkinClosesAt, resumeBreak, startBreak } from '../services/session.js';
 
 export const bookingsRouter = Router();
 bookingsRouter.use(requireLogin);
@@ -155,7 +156,9 @@ bookingsRouter.post('/:id/cancel', wrap(async (req, res) => {
     if (current.ownerId !== userId) throw new HttpError(403, 'เฉพาะผู้จองเท่านั้นที่ยกเลิกได้');
     if (!['pending_group', 'confirmed'].includes(current.status)) throw new HttpError(409, 'ยกเลิกรายการนี้ไม่ได้');
     // Late cancel (a credit penalty): inside the window before the slot starts.
-    const late = Date.now() >= slotStart(current.date, current.slot).getTime() - CREDIT_POLICY.lateCancelMinutes * 60_000;
+    // A cancel within the grace after booking (a typo, or a multi-hour booking rolled back) is never late.
+    const fresh = Date.now() - new Date(current.createdAt).getTime() < CREDIT_POLICY.cancelGraceMinutes * 60_000;
+    const late = !fresh && Date.now() >= slotStart(current.date, current.slot).getTime() - CREDIT_POLICY.lateCancelMinutes * 60_000;
     await client.query(
       `UPDATE bookings SET status = 'cancelled', invite_token = NULL, late_cancel = $2, updated_at = now() WHERE id = $1`,
       [current.id, late],
@@ -177,8 +180,9 @@ bookingsRouter.post('/:id/checkin', wrap(async (req, res) => {
     }
     const now = Date.now();
     const opens = slotStart(current.date, current.slot).getTime() - CHECKIN_EARLY_MINUTES * 60 * 1000;
-    if (now < opens || now >= slotEnd(current.date, current.slot).getTime()) {
-      throw new HttpError(409, `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MINUTES} นาทีก่อนเริ่มจนจบช่วงเวลา`);
+    const closes = Math.min(checkinClosesAt(current.date, current.slot).getTime(), slotEnd(current.date, current.slot).getTime());
+    if (now < opens || now >= closes) {
+      throw new HttpError(409, `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MINUTES} นาทีก่อนเริ่มถึง ${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม`);
     }
     await client.query(
       `UPDATE bookings SET status = 'checked_in', checked_in_at = now(), checked_in_count = 1, updated_at = now()
@@ -189,3 +193,22 @@ bookingsRouter.post('/:id/checkin', wrap(async (req, res) => {
   });
   res.json({ booking });
 }));
+
+// Break, back from Break and early check-out for the owner's checked-in booking. Additive:
+// clients that never call them keep the old behaviour (the hour simply runs out).
+function sessionAction(action) {
+  return wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const booking = await transaction(async (client) => {
+      const current = await requireOwnBooking(client, req.params.id, userId, { lock: true });
+      if (current.ownerId !== userId) throw new HttpError(403, 'เฉพาะผู้จองเท่านั้น');
+      await action(client, current.id);
+      return findBookingForUser(client, current.id, userId);
+    });
+    res.json({ booking });
+  });
+}
+
+bookingsRouter.post('/:id/break', sessionAction((client, id) => startBreak(client, id)));
+bookingsRouter.post('/:id/resume', sessionAction((client, id) => resumeBreak(client, id)));
+bookingsRouter.post('/:id/checkout', sessionAction((client, id) => checkOut(client, id)));

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@yudiel/react-qr-scanner": "^2.6.0",
@@ -25,6 +26,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
     "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
     "vite": "^8.3.6"
   }
 }

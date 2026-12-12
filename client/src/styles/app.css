@@ -51,6 +51,23 @@
   --color-seat-occupied: #E4E4E7;
   --color-seat-alert: #DC2626;
 
+  /* Live seat-session monitor (useSeatSessionLogic): dot / soft fill / AA text on the fill. */
+  --color-status-available: #16A34A;
+  --color-status-available-soft: #DCFCE7;
+  --color-status-available-ink: #166534;
+  --color-status-reserved: #2563EB;
+  --color-status-reserved-soft: #DBEAFE;
+  --color-status-reserved-ink: #1E40AF;
+  --color-status-occupied: #DC2626;
+  --color-status-occupied-soft: #FEE2E2;
+  --color-status-occupied-ink: #991B1B;
+  --color-status-break: #EA580C;
+  --color-status-break-soft: #FFEDD5;
+  --color-status-break-ink: #9A3412;
+  --color-status-warning: #CA8A04;
+  --color-status-warning-soft: #FEF9C3;
+  --color-status-warning-ink: #854D0E;
+
   /* Analytics heatmap: sequential KMUTT orange; each step carries its own AA text colour. */
   --color-heat-0: #FFF7ED;
   --color-heat-0-ink: #7C2D12;
@@ -128,6 +145,21 @@
     --color-seat-reserved: #3A2A05;
     --color-seat-reserved-ink: #FBBF24;
     --color-seat-occupied: #27272A;
+    --color-status-available: #4ADE80;
+    --color-status-available-soft: #052E16;
+    --color-status-available-ink: #86EFAC;
+    --color-status-reserved: #60A5FA;
+    --color-status-reserved-soft: #0B1F45;
+    --color-status-reserved-ink: #93C5FD;
+    --color-status-occupied: #F87171;
+    --color-status-occupied-soft: #3B0D0D;
+    --color-status-occupied-ink: #FCA5A5;
+    --color-status-break: #FB923C;
+    --color-status-break-soft: #2A1406;
+    --color-status-break-ink: #FDBA74;
+    --color-status-warning: #FACC15;
+    --color-status-warning-soft: #2E2604;
+    --color-status-warning-ink: #FDE047;
     --color-heat-0: #1C1C21;
     --color-heat-0-ink: #D4D4D8;
     --color-heat-1: #431407;

@@ -6,6 +6,10 @@ import { requireEnv } from './env.js';
 export const pool = new pg.Pool({
   connectionString: requireEnv('DATABASE_URL'),
   max: Number(process.env.PG_POOL_MAX || 3),
+  // Fail fast instead of hanging when the DB is saturated; release idle sockets so scaled-out
+  // function instances do not hold connections (Neon connection limit) after traffic drops.
+  connectionTimeoutMillis: 8_000,
+  idleTimeoutMillis: 10_000,
 });
 
 export const query = (text, params) => pool.query(text, params);

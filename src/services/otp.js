@@ -9,7 +9,7 @@ export const OTP_POLICY = {
   cooldownSeconds: 60,
   maxAttempts: 5,
   maxSendsPerEmailPerHour: 5,
-  maxSendsPerIpPerHour: 20,
+  maxSendsPerIpPerHour: 100, // shared campus Wi-Fi: many users behind one NAT IP
 };
 
 export const PURPOSES = ['register', 'reset_password'];

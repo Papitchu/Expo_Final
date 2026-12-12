@@ -8,7 +8,7 @@ export interface SlotAvailability {
   remaining: number
   /** Can no longer be booked: the hour is over, or (self check-in spaces) its check-in window has closed. */
   past?: boolean
-  /** The hour has started and self check-in has closed (server: services/rules.js › checkinClosed). */
+  /** The hour has started and self check-in has closed (server: services/session.js › bookableUntil). */
   checkinClosed?: boolean
   takenSeats?: string[]
   /** Walk-in zones (FREE_SEATING / HYBRID spaces): places left in each. */

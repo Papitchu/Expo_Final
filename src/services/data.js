@@ -2,8 +2,8 @@
 import { addDays, currentSlot, slotEnd, todayBangkok } from '../dates.js';
 import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/hours.js';
 import { imageUrl } from './images.js';
-import { checkinClosed, describeRules } from './rules.js';
-import { SESSION_RULES } from './session.js';
+import { describeRules } from './rules.js';
+import { SESSION_RULES, bookableUntil } from './session.js';
 import { seatingModeOf, usesSeats, zoneModeOf } from '../../shared/seatingModes.js';
 
 /** Statuses that hold a seat/room for their slot. */
@@ -233,14 +233,13 @@ export async function slotAvailability(db, space, date, now = new Date()) {
   );
   const slots = slotsFor(day).map((slot) => {
     const taken = rows.filter((r) => r.slot === slot);
-    const past = slotEnd(date, slot) <= now;
+    // Past for booking: self check-in hours close with their check-in window.
+    const past = bookableUntil(space, date, slot) <= now;
     if (space.category === 'meeting') return { slot, past, remaining: taken.length ? 0 : 1 };
-    // A started hour whose self check-in has closed can't be booked either (rules.js › checkinClosed):
-    // `past` keeps every client check working; `checkinClosed` says why.
-    const closed = !past && checkinClosed(space, date, slot, now);
     // Seats, walk-in zones and seatless bookings all count against the space's capacity.
-    const out = { slot, past: past || closed, remaining: Math.max(0, space.capacity - taken.length) };
-    if (closed) out.checkinClosed = true;
+    const out = { slot, past, remaining: Math.max(0, space.capacity - taken.length) };
+    // Not bookable although the hour is still running: its check-in window closed (the drawer says so).
+    if (past && slotEnd(date, slot) > now) out.checkinClosed = true;
     if (usesSeats(space.seatingMode)) out.takenSeats = taken.map((r) => r.seatLabel).filter(Boolean);
     if (space.walkInZones.length) {
       out.zones = space.walkInZones.map((z) => ({

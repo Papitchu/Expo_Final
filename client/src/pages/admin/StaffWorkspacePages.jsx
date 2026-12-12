@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import UndoToast from '../../components/UndoToast.jsx'
-import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
+import { Badge, Button, Callout, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import { usePolling } from '../../hooks/usePolling.js'
 import { getAnalytics, getFloor, getFloors, setSeatCleared } from '../../services/admin.js'
 import { getSettings, saveSettings, setFeatures, useCreditEnabled } from '../../services/features.js'
@@ -112,6 +112,18 @@ function AlertItem({ alert, onClear, large = false, showSpace = true }) {
 }
 
 const slotLabel = (slot) => (slot ? `${slot}–${String(Number(slot.slice(0, 2)) + 1).padStart(2, '0')}:00` : '')
+
+/**
+ * For screens whose data is not saved on or read from the server yet (the Policies form):
+ * say so on screen so nobody acts on it. Floor, Patrol and Analytics read live bookings.
+ */
+function SampleDataNotice({ children }) {
+  return (
+    <Callout tone="warning" icon={AlertTriangle} title="ข้อมูลตัวอย่าง · Prototype">
+      {children}
+    </Callout>
+  )
+}
 
 /* ---------------- Live Floor Monitor ---------------- */
 
@@ -432,6 +444,7 @@ export function PoliciesPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ" />
+      <SampleDataNotice>ค่าในฟอร์มนี้เป็นต้นแบบ ยังไม่บันทึกไปยังเซิร์ฟเวอร์ · กติกาที่ระบบใช้จริง: เช็กอินภายใน 15 นาทีหลังเริ่ม พัก 30 นาที (ช่วงมื้ออาหาร 45 นาที) · สวิตช์คะแนนเครดิตด้านล่างบันทึกจริง</SampleDataNotice>
       <CreditScoreSwitch />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card as="form" className="space-y-6 p-5 md:p-6" noValidate onSubmit={(e) => { e.preventDefault(); if (hasErrors) return; setSaved(draft); setSavedAt(new Date()) }}>

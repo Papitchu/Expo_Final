@@ -12,8 +12,6 @@ export const OTP_POLICY = {
   maxSendsPerIpPerHour: 100, // shared campus Wi-Fi: many users behind one NAT IP
 };
 
-export const PURPOSES = ['register', 'reset_password'];
-
 export function otpSecret(env = process.env) {
   const secret = env.OTP_SECRET || env.SESSION_SECRET;
   if (!secret) throw new Error('OTP_SECRET (or SESSION_SECRET) is not set.');

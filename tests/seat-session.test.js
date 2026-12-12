@@ -122,3 +122,27 @@ test('no lockouts: refused actions leave the session unchanged and never block l
   assert.ok(r.error);
   assert.equal(transition(s, { type: 'CHECK_IN' }, at('09:06')).session.status, 'CHECKED_IN');
 });
+
+test('a self check-in hour stops being bookable when its check-in window closes', async () => {
+  const { bookableUntil } = await import('../src/services/session.js');
+  const { validateStillBookable } = await import('../src/services/rules.js');
+  const lib = { category: 'library' };
+  const room = { category: 'meeting' };
+  const at = (hhmm) => new Date(`2026-12-13T${hhmm}:00+07:00`);
+  assert.equal(bookableUntil(lib, '2026-12-13', '10:00').getTime(), at('10:15').getTime());
+  assert.equal(bookableUntil(room, '2026-12-13', '10:00').getTime(), at('11:00').getTime());
+  assert.doesNotThrow(() => validateStillBookable(lib, '2026-12-13', '10:00', at('10:14')));
+  assert.throws(() => validateStillBookable(lib, '2026-12-13', '10:00', at('10:15')), (e) => e.status === 409);
+  assert.doesNotThrow(() => validateStillBookable(room, '2026-12-13', '10:00', at('10:52')));
+});
+
+test('the scanner accepts the BK- id printed under the pass QR', async () => {
+  const { scanMatches } = await import('../client/src/utils/session.ts');
+  const b = { id: 'BK-8112E619', checkinCode: 'zLRmfeFH6-gcMxsP', seatId: 'F01', spaceId: 'lib-x' };
+  assert.equal(scanMatches('bk-8112e619 ', b), true);
+  assert.equal(scanMatches('zLRmfeFH6-gcMxsP', b), true);
+  assert.equal(scanMatches('F01', b, 'LIB-F3-F01'), true);
+  assert.equal(scanMatches('LIB-F3-F01', b, 'LIB-F3-F01'), true);
+  assert.equal(scanMatches('BK-00000000', b), false);
+  assert.equal(scanMatches('lib-x', b), false); // has a seat: the space code alone is not enough
+});

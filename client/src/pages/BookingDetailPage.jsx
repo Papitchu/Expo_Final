@@ -133,6 +133,7 @@ export default function BookingDetailPage() {
               ['รหัสการจอง', <span key="id" className="font-mono">{booking.id}</span>],
               ['สถานที่', `${booking.space?.building} · ${booking.space?.floor}`],
               booking.seatId && ['ที่นั่ง', <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
+              !booking.seatId && booking.walkInZoneId && ['โซน Walk-in', booking.zoneName],
               ['จองเมื่อ', formatTimestamp(booking.createdAt)],
               booking.checkedInAt && ['เช็กอินเมื่อ', formatTimestamp(booking.checkedInAt)],
               booking.checkedOutAt && ['เช็กเอาต์เมื่อ', formatTimestamp(booking.checkedOutAt)],

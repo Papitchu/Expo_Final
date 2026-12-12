@@ -30,6 +30,15 @@ export function checkinClosesAt(date, slot, rules = SESSION_RULES) {
   return new Date(slotStart(date, slot).getTime() + rules.checkinWindowMin * MIN);
 }
 
+/**
+ * Last moment an hour can still be booked. Self check-in hours close with their check-in window
+ * (booking later would be a no-show at once); meeting rooms are checked in by staff and stay
+ * bookable until the hour ends.
+ */
+export function bookableUntil(space, date, slot, rules = SESSION_RULES) {
+  return space.category === 'meeting' ? slotEnd(date, slot) : checkinClosesAt(date, slot, rules);
+}
+
 async function lockRow(db, id) {
   const { rows } = await db.query(
     `SELECT id, status, to_char(booking_date, 'YYYY-MM-DD') AS date, slot, break_started_at, break_until,

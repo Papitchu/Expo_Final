@@ -4,7 +4,7 @@ import { groupMinimum, needsGroup, resolveRule, ruleVars } from '../../shared/sp
 import { seatingModeOf } from '../../shared/seatingModes.js';
 import { hoursOn, overrideLabel, rangeLabel, slotsFor } from '../../shared/hours.js';
 import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok } from '../dates.js';
-import { SESSION_RULES, checkinClosesAt } from './session.js';
+import { SESSION_RULES, bookableUntil } from './session.js';
 
 /** Human-readable rule summary shown on the space detail page. */
 export function describeRules(space) {
@@ -32,20 +32,10 @@ export function validateDateAndSlot(date, slot, now = new Date()) {
   if (slotEnd(date, slot) <= now) throw new HttpError(400, 'ช่วงเวลานี้ผ่านไปแล้ว');
 }
 
-/**
- * Self check-in spaces (everything but meeting rooms) close self check-in
- * SESSION_RULES.checkinWindowMin minutes after the slot starts, and the sweep then ends a booking
- * that is not checked in as a no-show (a credit penalty). A booking made after that point could
- * never be checked in, so the slot can no longer be booked. Meeting rooms are checked in by staff
- * QR for the whole hour and keep the plain "not over yet" rule.
- */
-export function checkinClosed(space, date, slot, now = new Date()) {
-  return space.category !== 'meeting' && now >= checkinClosesAt(date, slot);
-}
-
-export function validateCheckinOpen(space, date, slot, now = new Date()) {
-  if (checkinClosed(space, date, slot, now)) {
-    throw new HttpError(409, `รอบนี้ปิดรับเช็กอินแล้ว (เช็กอินได้ถึง ${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม) · กรุณาจองรอบถัดไป`);
+/** A self check-in hour can't be booked once its check-in window has closed (it would be a no-show at once). */
+export function validateStillBookable(space, date, slot, now = new Date()) {
+  if (bookableUntil(space, date, slot) <= now) {
+    throw new HttpError(409, `เลยเวลาเช็กอินของรอบนี้แล้ว (${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม) เลือกรอบถัดไป`);
   }
 }
 

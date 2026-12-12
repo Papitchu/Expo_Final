@@ -351,7 +351,7 @@ function SeatingModeSection({ space, refresh, setFlash }) {
       {picked !== current && (
         <form onSubmit={apply} className="space-y-3 rounded-card border border-border bg-surface-2 p-4">
           <p className="text-sm">
-            <span className="font-semibold">เปลี่ยนจาก{SEATING_MODE_TEXT[current].label}เป็น{SEATING_MODE_TEXT[picked].label}</span>
+            <span className="font-semibold">เปลี่ยนจาก {SEATING_MODE_TEXT[current].label} เป็น {SEATING_MODE_TEXT[picked].label}</span>
             {' · '}{MODE_SWITCH_NOTE[picked]} · เปลี่ยนได้เมื่อไม่มีการจองค้างในพื้นที่นี้
           </p>
           {needsCapacity && (

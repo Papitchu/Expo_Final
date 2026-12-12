@@ -1,140 +1,133 @@
-# Seatsense · KMUTT Study Space Booking
+# Seatsense · seat.kmutt
 
-A web application for finding and booking library seats, co-working spaces, and meeting rooms across King Mongkut's University of Technology Thonburi (KMUTT).
+Find and book study seats, walk-in co-working space and group rooms across KMUTT Bang Mod, then actually use them: QR check-in, one Break, early check-out and a transparent credit score keep booked seats from sitting empty.
 
-Built with **React + Vite** on the frontend, **Node.js + Express** on the backend, and **PostgreSQL** for data storage. For detailed installation guides and Vercel deployment instructions, check out [docs/SETUP.md](docs/SETUP.md).
+- **Stack:** React 19 + Vite 8 + Tailwind v4 (`client/`) · Node.js + Express 5 (`src/`) · PostgreSQL (Neon in production, PGlite locally) · Mailjet SMTP for email codes · Google Maps (optional) · Vercel.
+- **Docs:** [docs/SETUP.md](docs/SETUP.md) (install, deploy, admin) · [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) (architecture, flows, ERD, state machines, API and role matrix) · [docs/DESIGN_ARCHITECTURE.md](docs/DESIGN_ARCHITECTURE.md) (where each piece of UI lives).
 
 ---
 
-## Quick Start
+## Quick start
 
-Make sure you have **Node.js 20.12+** installed before getting started.
+Node.js **20.12+**.
 
 ```sh
-npm run setup                 # Install dependencies for both server and client
-cp .env.example .env          # Set up your DATABASE_URL and SESSION_SECRET
-npm run db:setup              # Create database tables & seed sample spaces/seats (safe to re-run)
-npm run dev                   # Start API (:3000) + Frontend (http://localhost:5173)
-npm test                      # Run booking rule unit tests (no database required)
+npm run setup          # install server + client packages
+cp .env.example .env   # set DATABASE_URL and SESSION_SECRET (+ ADMIN_EMAILS for /admin)
+npm run db:setup       # create tables and load sample buildings/spaces/seats (safe to re-run)
+npm run dev            # API on :3000 + web on http://localhost:5173
 ```
 
-### Don't have PostgreSQL installed locally?
-No problem! Keep `npm run db:local` running in a separate terminal window. This spins up an embedded PGlite database inside the `.pglite/` folder. Then, add the following to your `.env` file:
+No Postgres installed? Run `npm run db:local` in another terminal (embedded PGlite on `127.0.0.1:5433`, data in `.pglite/`) and set:
 
 ```env
 DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
 PG_POOL_MAX=1
 ```
 
-### Signing Up & Logging In
-Register at `/register` using a `@mail.kmutt.ac.th` email address and verify your account with the 6-digit code sent to your inbox (powered by Mailjet SMTP—see the `SMTP_*` variables in `.env.example`). 
+Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` / `SMTP_PASS`, the 6-digit code is printed in the server console.
 
-> **Tip:** If you haven't configured SMTP yet, the 6-digit verification code will be printed directly in your server console. If you forget your password, click **"Forgot password?"** on the login screen.
-
----
-
-## Key Features
-
-- **7-Day Persistent Sessions**: Uses `httpOnly` session cookies so returning users land straight on the Home screen.
-- **Building-Grouped Dashboard**: The home page organizes spaces by building, displaying overall crowd density, distance from you, and available spaces inside.
-- **Live Crowd Density**: Calculated as `active users in current slot ÷ total capacity`, color-coded in **Green** (<50%), **Yellow** (50–80%), and **Red** (≥80%), updating automatically every 20 seconds.
-- **Nearest Spaces**: Uses GPS (`navigator.geolocation`) to find the closest buildings, with a manual selector fallback if location access is declined.
-- **Search & Filter**: Easily filter spaces by type (Library / Co-working / Meeting Room) or search by name.
-- **Server & Database-Enforced Booking Rules**:
-
-| Space Type | Booking Rules |
-| :--- | :--- |
-| **Library** | 1 person per seat per time slot. Specific seat selection is required. |
-| **Co-working** | Individual bookings, capped at the space's maximum capacity. |
-| **Meeting Room** | Full room reservation. Requires at least 3 members joining via a QR code or invite link (expires in 15 minutes). |
-
-- **Booking Limits**: Users can hold 1 active booking per time slot, book up to 7 days in advance, in 1-hour blocks (08:00–20:00 ICT).
-- **My Bookings**: View upcoming reservations, check statuses, cancel bookings, and check in (available from 10 minutes before the slot starts until it ends).
+| Command | What it does |
+|---|---|
+| `npm test` | Node test runner: booking rules, seating modes, sessions, credit, OTP, RBAC (in-memory PGlite, no server needed) |
+| `npm run typecheck` | `tsc` over the client (JS + TS) |
+| `npm run lint` | oxlint over the client |
+| `npm run build` | Production build of the client into the root `public/` |
+| `npm start` | Serve API + built client on :3000 |
 
 ---
 
-## Project Structure
+## Features
+
+### Students
+- **Email OTP sign-up and password reset**: `@mail.kmutt.ac.th` only. Codes last 10 minutes, allow 5 tries and can be resent after 60 s; the server stores only an HMAC of each code. Sessions are `httpOnly` cookies that last 7 days.
+- **Live density and map**: the home page groups spaces by building with live crowding (green < 50 %, amber 50–79 %, red ≥ 80 %, refreshed every 20 s), sorted by distance when GPS is allowed. A Google Map is shown when a key is set; otherwise a built-in SVG campus plan.
+- **Continuous interactive time picker**: drag the S/E handles on a 24-hour dial (or use the arrow keys, an hourly list, or the +1/+2/+3 h and "all day" presets) to book a multi-hour range in one go. The app books one 1-hour slot per hour and rolls the whole range back if any hour fails.
+- **Three seating modes**, set per space by admins:
+
+  | Mode | Student picks | Capacity |
+  |---|---|---|
+  | `FIXED_SEAT` · จองระบุที่นั่ง | A numbered seat on the seat map | Number of seats |
+  | `FREE_SEATING` · Walk-in / นั่งอิสระ | Nothing, or a walk-in zone | Space capacity, or the sum of its walk-in zones |
+  | `HYBRID` · ผสม | Either a numbered seat or a walk-in zone | Seats + walk-in zone capacities |
+
+  Walk-in spaces and zones show a live capacity meter (booked / capacity).
+- **Meeting rooms**: book the whole room for one hour, then invite friends by QR or link; the room is confirmed once the group minimum joins (default 3, set per room), otherwise the hold expires.
+- **Active pass** on My Bookings: the QR pass, a live countdown ring, and one-tap actions.
+  - **QR check-in**: opens 10 minutes before the hour, closes 15 minutes after it starts. Check in with the button, or scan the seat or space QR (or type the `BK-` code) in the in-app scanner. The camera stops (`MediaStreamTrack.stop()`) as soon as a scan succeeds or the scanner closes.
+  - **Break**: one per hour, 30 minutes (45 minutes when it starts 11:30–13:30 or 17:00–19:00). The seat stays yours until the Break runs out.
+  - **Resume**: back from Break before it ends.
+  - **Check-out**: leave early with no penalty. The seat, and your own time slot, are free to book again at once.
+  - **Back-to-back hours**: the next hour on the same seat checks itself in while you are still seated, so a 3-hour booking scans once.
+- **Credit score** (can be switched off in Policies): starts at 100.
+
+  | Event | Points |
+  |---|---|
+  | Hour completed after check-in (`TIME_UP` or `CHECKED_OUT`) | +2 |
+  | No-show: not checked in 15 min after start (`NO_SHOW`) | −10 |
+  | Break ran out before returning (`OVERTIME_BREAK`) | −5 |
+  | Cancelled less than 30 min before start (free within 5 min of booking) | −3 |
+
+  Below 70: one booking per day. Below 40: no bookings for 7 days, then the score resets to 50.
+
+### Staff
+- **Scan check-in** (`/admin/scan`): scan or type a group booking's code, count heads and confirm (between the room's minimum and its capacity, from 10 minutes before the hour until it ends).
+- **Floor monitor** (`/admin`): seat states and walk-in zone counts for the current hour, from live bookings.
+- **Patrol** (`/admin/patrol`): seats the system released (no-show, Break overrun), to check and mark clear.
+- **Analytics** (`/admin/analytics`): no-show and Break-overrun rates, average session and hourly density over 7 or 30 days.
+
+### Admins
+- **Spaces** (`/admin/spaces`): buildings, opening hours, holiday and maintenance overrides, map pins, photos, facilities and rules, and per-space **seating mode** with fixed zones, seats and walk-in zones.
+  - The layout builder ("เพิ่มพื้นที่") creates a space and its zones in one save.
+  - The edit panel switches modes and edits walk-in capacities on existing spaces.
+  - Capacity is recalculated from the layout. A mode switch is refused while the space has live or upcoming bookings.
+- **Staff access** (`/admin/staff`): grant or revoke the staff role by email, no redeploy needed.
+- **Policies**: the credit-score switch (saved); the other fields are a prototype.
+
+---
+
+## Project structure
 
 ```text
-client/                 React frontend (Vite) — builds into the root public/ folder
-  src/pages/            User views: Login, Onboarding, Home, Book, MyBookings, BookingDetail, JoinGroup
-  src/pages/admin/      Staff & Admin views: ManageSpaces, ManageStaff, ScanCheckin, StaffWorkspacePages
-  src/components/       Reusable UI components (ui.jsx, SeatMap, BookingDrawer, QRInvite, etc.) + admin/
-  src/context/          AuthContext (login state) and booking store
-  src/services/         API clients (auth, spaces, bookings, admin) + mock/demo data (demo.js)
-  src/hooks/ src/utils/ Custom hooks & helpers: usePolling, useGeolocation, useTheme, density, distance, format
-  src/styles/app.css    Design tokens and global styles (Tailwind v4)
-shared/                 Shared constants, amenities, and rules used by both frontend and API
-src/                    Express backend (not served directly to the browser)
-  index.js              Express app & local server entry point (npm start)
-  routes/               API endpoints: auth.js, spaces.js, bookings.js, admin.js, images.js
-  services/             Core logic: rules.js (booking validation), data.js (SQL queries), images.js, staff.js
-  env.js                Environment variable loader and validator
-  db.js migrate.js session.js dates.js http.js
-scripts/                Database utilities: schema.sql, seed-data.js, setup-db.js, local-db.js
-tests/                  Unit tests (npm test)
-docs/                   Documentation: SETUP.md, DESIGN_ARCHITECTURE.md, figma-handoff/
-public/                 Production build output from npm run build (git-ignored)
-api/index.js            Vercel serverless entry point (routes /api/* to Express)
-vercel.json             Vercel routing config (/api/* to backend, all other routes to React SPA)
-DESIGN.md PRODUCT.md    Design system & product decisions (kept at root for design tool integrations)
+client/                 React app (Vite) — builds into the root public/
+  src/pages/            Home, Book, MyBookings, BookingDetail, JoinGroup, Login, Register, Onboarding
+  src/pages/admin/      ManageSpaces, ManageStaff, ScanCheckin, StaffWorkspacePages (monitor, patrol, policies, analytics)
+  src/components/       BookingDrawer, InteractiveTimePicker, ActivePassCard, QRScannerModal, SeatMap, VenuePhotoCard, ui.jsx …
+  src/components/admin/ AdminSpaceConfig (layout builder), CoordinatePicker, ImageUploader, OperatingHours, OptionPicker
+  src/hooks/            useSeatSessionLogic, usePolling, useGeolocation, useGoogleMaps, useTheme, useNow
+  src/services/         API clients (auth, spaces, bookings, admin, features) + policy.js (shared client constants, alert queue helpers)
+  src/utils/            seats, slotRange, timeRange, session, seatMonitor, camera, density, format …
+  src/styles/app.css    Design tokens (Tailwind v4 @theme) and global styles
+shared/                 Plain JS used by both client and server: hours, seatingModes, spaceOptions
+src/                    Express API (never served to the browser)
+  index.js              App, session cookie, routers, static hosting for npm start
+  routes/               auth, otp, spaces, bookings, admin, images
+  services/             data (SQL + status sweep), rules, session (check-in/Break/check-out), credit,
+                        spaceLayout (seating modes + capacity), otp, mailer, emailTemplates, staff, images, settings
+  migrate.js            Applies scripts/schema.sql on the first request after a start/deploy
+scripts/                schema.sql (idempotent), seed-data.js, setup-db.js, local-db.js (PGlite)
+tests/                  node --test suites
+docs/                   SETUP, PROJECT_OVERVIEW, DESIGN_ARCHITECTURE, figma-handoff/
+api/index.js            Vercel function entry (all /api/*)
+vercel.json             /api/* → api/index.js, everything else → the SPA
+DESIGN.md PRODUCT.md    Design map and product brief (read by design tooling)
 ```
 
----
-
-## API Reference
-
-All endpoints except `/api/auth/*` and `/api/health` require an authenticated session.
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/auth/login` | Log in with a verified account `{ email, password }` |
-| `POST` | `/api/auth/register/request` | Request a 6-digit registration code `{ name, email, password }` |
-| `POST` | `/api/auth/register/verify` | Verify code, create account, and log in `{ email, code }` |
-| `POST` | `/api/auth/password/forgot` | Request a password reset code (returns identical response for all emails) `{ email }` |
-| `POST` | `/api/auth/password/reset` | Verify code, set new password, and log in `{ email, code, password }` |
-| `POST` | `/api/auth/logout` | End current session |
-| `GET` | `/api/auth/me` | Get current user profile (returns `401` if unauthenticated) |
-| `GET` | `/api/spaces` | List all spaces along with `activeCount` and `density` |
-| `GET` | `/api/spaces/:id` | Get detailed information for a specific space |
-| `GET` | `/api/spaces/:id/availability` | Get daily slot availability (`?date=YYYY-MM-DD`) |
-| `GET` | `/api/bookings` | List current user's bookings |
-| `POST` | `/api/bookings` | Create a new booking `{ spaceId, date, slot, seatId? }` |
-| `GET` | `/api/bookings/:id` | Get details for a specific booking |
-| `POST` | `/api/bookings/:id/cancel` | Cancel a booking (owner only) |
-| `POST` | `/api/bookings/:id/checkin` | Self check-in to a booking |
-| `GET` | `/api/bookings/invite/:token` | Preview a meeting room group invitation |
-| `POST` | `/api/bookings/join/:token` | Join a meeting room group booking |
-| `GET` | `/api/images/:id` | Fetch reference photos (public, cached for 1 year) |
-| `GET` / `POST` | `/api/admin/checkin/:code` | Look up booking via QR / confirm check-in `{ headcount }` *(staff, admin)* |
-| `GET` | `/api/admin/floor/:spaceId` | Seat and walk-in zone states for the current hour, derived from bookings *(staff, admin)* |
-| `GET` | `/api/admin/floor` | The same for every reading / co-working space (Patrol queue) *(staff, admin)* |
-| `POST` / `DELETE` | `/api/admin/floor/cleared/:bookingId` | Mark a seat the system released (no-show, Break overrun) as checked and clear / undo *(staff, admin)* |
-| `GET` | `/api/admin/analytics?days=7\|30` | No-show and Break-overrun rates, average session, hourly density *(staff, admin)* |
-| `GET` | `/api/admin/catalog` | Fetch full catalog of buildings, spaces, zones, and seats *(admin)* |
-| `POST` / `PATCH` / `DELETE` | `/api/admin/{buildings\|spaces\|zones\|seats}[/:id]` | Create, update, or delete campus spaces and seats *(admin)* |
-| `POST` | `/api/admin/spaces/:id/{zones\|seats}` | Add new zones or seats to a space *(admin)* |
-| `PUT` / `DELETE` | `/api/admin/{buildings\|spaces\|zones}/:id/image` | Upload, replace, or delete reference photos (binary image body) *(admin)* |
-
-For instructions on setting up admin roles, image storage, and uploading reference photos, see [docs/SETUP.md](docs/SETUP.md#admin-portal-reference-photos-and-qr-check-in).
+The full REST API, role matrix and diagrams are in [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
 ---
 
-## Customizing & Extending the App
+## Where to change things
 
-Want to tweak the design or adapt the booking logic? Here is where to start:
+- **Booking rules:** `src/services/rules.js`. Double bookings are also blocked by unique indexes in `scripts/schema.sql`.
+- **Check-in window, Break length, meal windows:** `SESSION_RULES` in `src/services/session.js`, with the client mirror `SESSION_POLICY` in `client/src/hooks/useSeatSessionLogic.ts`.
+- **Credit points and thresholds:** `CREDIT_POLICY` in `src/services/credit.js`.
+- **Seating modes and capacity sync:** `shared/seatingModes.js` and `src/services/spaceLayout.js`.
+- **Look and feel:** tokens in `client/src/styles/app.css`; see `docs/DESIGN_ARCHITECTURE.md`.
+- **Sample data:** `scripts/seed-data.js`, used only by `npm run db:setup`. Manage live data in `/admin/spaces`.
 
-1. **Map out user flows first**: Define who is using the app and their step-by-step journey (e.g., *Find space → Pick time slot → Confirm booking*) before jumping into code.
-2. **Wireframe layouts**: Sketch out content hierarchy and button placements on paper or Figma before styling.
-3. **Edit page layouts & copy**: Modify components inside `client/src/pages/` (e.g., `LoginPage.jsx`, `HomePage.jsx`).
-4. **Adjust styling**: Styles are modularized inside `client/src/styles/` (e.g., primary buttons are `.primary-action` in `auth.css`; density badges are `.density-*` in `spaces.css`).
-5. **Manage spaces & seats**: Log in as an admin and use `/admin/spaces` to add or edit buildings, zones, seats, and photos. *(Note: `scripts/seed-data.js` is only used for initializing fresh databases).*
-6. **Update booking rules**: Edit `src/services/rules.js`. Double-bookings are also prevented at the database level via unique indexes in `scripts/schema.sql`.
-7. **Swap the logo**: Replace `client/public/logo.svg` (and `favicon.svg`). All pages render the logo through the `<BrandMark>` component.
+## Known limitations
 
----
-
-## Current Limitations
-
-- **Demo Registration Mode**: Self-registration accepts any `@mail.kmutt.ac.th` email address (validated on both client and server) without strict university SSO enforcement.
-- **Lazy Status Updates**: Booking statuses like *"Expired"* or *"Completed"* are evaluated and updated dynamically whenever an API request is made, rather than via a background cron job.
+- Statuses (no-show, Break overrun, hour finished) are advanced by a sweep that runs before each API request, not by a background job.
+- Sign-up checks the `@mail.kmutt.ac.th` domain and email ownership by OTP; it is not university SSO.
+- The Policies form fields other than the credit switch are a prototype and are not saved.

@@ -21,7 +21,7 @@ Stack: React 19 + Vite 8 + React Router 7 + Tailwind CSS v4 (CSS-first config, n
 | Shared CSS classes | `app.css` → `@layer components` | `.card` (shadow in light, outline in dark), `.no-scrollbar`, `.hatch` (striped "unavailable" fill). |
 | Motion | `app.css` keyframes `sheet-in`, `drawer-in`, `fade-in`, `toast-in` + `prefers-reduced-motion` reset | Transitions are 150–200 ms. |
 | Button styling | `client/src/components/buttonClass.js` | Variants `primary`, `secondary`, `ghost`, `danger`, `danger-ghost`. Used by `<Button>`, `<LinkButton>` and plain links. |
-| UI primitives | `client/src/components/ui.jsx` | `Button`, `LinkButton`, `IconButton`, `Card`, `PageHeader`, `SectionTitle`, `Chip`, `Segmented`, `Badge`, `DemoTag`, `Callout`, `ErrorState`, `EmptyState`, `Skeleton`, `DetailList`. |
+| UI primitives | `client/src/components/ui.jsx` | `Button`, `LinkButton`, `Card`, `PageHeader`, `SectionTitle`, `Chip`, `Segmented`, `Badge`, `Callout`, `ErrorState`, `EmptyState`, `Skeleton`, `DetailList`. |
 
 ### Key colours (from `app.css`)
 
@@ -93,7 +93,7 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 |---|---|---|
 | Search, type tabs, amenity chips, sort, grid | `pages/BookPage.jsx` | Amenity filters in `utils/amenities.js`. |
 | Venue card | `components/VenuePhotoCard.jsx` + illustration `components/VenueThumb.jsx` | `featured` = filled CTA (first card only); `closed` hides crowd data. |
-| **BookingDrawer** (3 steps) | `components/BookingDrawer.jsx` | `DateTimeStep` (date strip + slot grid) → `ZoneStep` (zone radio cards with `CrowdBadge`) → `SeatStep` (attribute chips + seat map, or a co-working / meeting-room callout). The footer holds the rules callout (with pilot note), the summary line (date · time · zone + full seat ID in Plex Mono), the disabled-reason text and the confirm button. Calls `createBooking` → `POST /api/bookings`. |
+| **BookingDrawer** (3 steps) | `components/BookingDrawer.jsx` | `DateTimeStep` (date strip + `InteractiveTimePicker` dial, hourly list and presets for a multi-hour range) → `ZoneStep` (zone radio cards with `CrowdBadge`; in Hybrid spaces grouped into fixed-seat and walk-in zones, with a `CapacityMeter`) → `SeatStep` (attribute chips + seat map, or a walk-in / meeting-room callout). Zone kinds come from `utils/seats.js` → `zonesFor()` and the space's seating mode (`shared/seatingModes.js`). The footer holds the rules callout (with pilot note), the summary line (date · time · zone + full seat ID in Plex Mono), the disabled-reason text and the confirm button. Calls `createBooking` → `POST /api/bookings` once per hour (`seatId` or `zoneId`) and cancels the hours already made if one fails. |
 | Drawer container | `components/Drawer.jsx` | Right drawer ≥ 768, full-screen sheet on phones; focus trap, Esc, scroll lock. |
 | Stepper | `components/Stepper.jsx` | Clickable completed steps. |
 | Seat map & seat states | `components/SeatMap.jsx` | `STATE` table at the top = 7 seat looks (available, selected, unavailable, reserved, occupied, break, alert); `SeatTile`, `SeatLegend`, `SeatMap`. Seat IDs and attributes: `utils/seats.js` (`fullSeatId`, `seatAttributes`, `zonesFor`). |
@@ -103,18 +103,18 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 |---|---|---|
 | Page layout (pass, upcoming/history tabs, credit) | `pages/MyBookingsPage.jsx` | `pickActive()` picks the soonest live booking. |
 | **ActivePassCard** | `components/ActivePassCard.jsx` | `phaseOf()` decides the phase: `waiting` → `checkin` → `late` → `inuse` → `break` → `done` (+ `group` for meeting rooms). `Ring` = countdown ring in brand orange. One `role="status"` announcer at 5 min, 1 min and expiry. |
-| QR check-in | `ActivePassCard.jsx` (`QRCodeSVG value="seatsense:checkin:<bookingId>"`) | "เช็กอิน" calls `checkInBooking` → `POST /api/bookings/:id/checkin`. The server accepts check-in from 10 min before the slot until it ends. |
-| Break Pass / early check-out | `services/demo.js` → `usePassExtras()` | **Demo:** stored in this browser (`localStorage seatsense-pass-v1`), labelled โหมดสาธิต. |
+| QR check-in | `components/CheckinQR.jsx` (QR of the unguessable check-in code, `BK-` id printed below) + `components/QRScannerModal.tsx` | "เช็กอิน" or a scan of the seat/space QR (or the typed `BK-` code) calls `POST /api/bookings/:id/checkin`. Self check-in is accepted from 10 min before the hour until 15 min after it starts. The scanner stops all camera tracks on success and on close. |
+| Break / Resume / check-out | `ActivePassCard.jsx` + `hooks/useSeatSessionLogic.ts` (countdowns, `SESSION_POLICY`) | Real API: `POST /api/bookings/:id/break`, `/resume`, `/checkout`. The server (`src/services/session.js`) decides every outcome; the client only displays it. |
 | Meeting-room invite QR | `components/QRInvite.jsx` → `/join/:token` (`pages/JoinGroupPage.jsx`) | Real API (`/api/bookings/invite/:token`, `/join/:token`). |
-| Credit score gauge | `components/CreditScoreCard.jsx` | Score from `services/demo.js` → `creditFor()` (sample history + real completed bookings). |
+| Credit score gauge | `components/CreditScoreCard.jsx` | Score, tier and history from `GET /api/bookings/credit` (computed from finished bookings). Labels and points in `services/policy.js` (`POLICY`, `TIER_TEXT`). |
 | Booking detail + cancel | `pages/BookingDetailPage.jsx` + `components/ConfirmDialog.jsx` | The cancel dialog states the late-cancel penalty. |
 | Status pills | `components/StatusBadge.jsx` | |
 
 ### Admin controls (`/admin`)
-All four screens are in **`pages/admin/StaffWorkspacePages.jsx`**. Floor, Patrol and Analytics read real bookings from the API; the Policies form (except the credit-score switch) and its audit log are not saved on the server yet.
+The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSpaceConfig.tsx`, `ManageStaffPage.jsx`, `ScanCheckinPage.jsx`) use the real API. Of the four workspace screens in **`pages/admin/StaffWorkspacePages.jsx`**, Floor, Patrol and Analytics read real bookings from the API; the Policies form (except the credit-score switch) and its audit log are not saved on the server yet, so that page shows a `SampleDataNotice`.
 | Piece | Where |
 |---|---|
-| Policy constants (grace 15 min, Break Pass, penalties, thresholds) | `services/policy.js` → `POLICY` |
+| Policy constants (grace 15 min, meal Break 45 min, penalties, thresholds) | `services/policy.js` → `POLICY` (mirrors `src/services/credit.js` and `session.js`) |
 | Seat states for the current hour (available / reserved / occupied / break / alert) | `src/services/floor.js` → `seatState()`, `buildFloor()`; `GET /api/admin/floor[/:spaceId]` |
 | Alert queue | `services/policy.js` → `alertsFrom()`, `ALERT_TEXT` |
 | Clear flow (confirm → 5 s undo) for seats the system released | `StaffWorkspacePages.jsx` → `useClear()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx`; `POST`/`DELETE /api/admin/floor/cleared/:bookingId` |
@@ -130,7 +130,7 @@ All four screens are in **`pages/admin/StaffWorkspacePages.jsx`**. Floor, Patrol
 - **Change the orange CTA colour:** set `--color-primary` / `--color-primary-hover` in `app.css`, for both light and dark.
 - **Change a font:** update the Google Fonts `<link>` in `client/index.html` and `--font-sans` in `app.css`.
 - **Rename a label or Thai copy:** search the Thai string in `client/src`. Copy lives inside the components, with no i18n layer.
-- **Add a seat state:** add it to `STATE` in `SeatMap.jsx`, give it a label in `demo.js → SEAT_STATES`, and add a legend entry.
-- **Replace sample data with an API:** every function in `services/demo.js` is a stand-in. Swap it for a call in `services/*.js` and remove the `DemoTag` / banner.
-- **Turn penalties on:** once the server enforces them, set `POLICY.enforced = true` and the pilot notes disappear.
+- **Add a seat state:** add it to `STATE` in `SeatMap.jsx`, give it a label in `services/policy.js → SEAT_STATES`, and add a legend entry.
+- **Replace sample data with an API:** `sampleFloor()`, `sampleHeatmap()`, `SAMPLE_RATES` and `SAMPLE_AUDIT` in `services/policy.js` are stand-ins. Swap each for a call in `services/admin.js` and remove the page's `SampleDataNotice`.
+- **Turn penalties on or off:** Policies → credit-score switch (`app_settings.credit_score_enabled`).
 - **Use the live Google map:** put a key in `client/.env` (`VITE_GOOGLE_MAPS_API_KEY=…`, template in `client/.env.example`) and restart `npm run dev`. Without a key, the SVG plan is used.

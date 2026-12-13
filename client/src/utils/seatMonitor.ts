@@ -3,6 +3,7 @@
 import { AlertTriangle, CheckCircle2, Clock, Coffee, User } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { CapacitySummary, MonitorState } from '../hooks/useSeatSessionLogic.ts'
+import { t } from '../i18n/index.js'
 
 type IconType = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
 
@@ -35,6 +36,6 @@ export function capacityFromBookings(capacity: number, remaining: number): Capac
     counts: { AVAILABLE: available, RESERVED: inUse, OCCUPIED: 0, ON_BREAK: 0, WARNING: 0 },
     inUse,
     available,
-    label: `${inUse}/${capacity} ที่นั่ง`,
+    label: t`${inUse}/${capacity} ที่นั่ง`,
   }
 }

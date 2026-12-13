@@ -1,5 +1,6 @@
 import { crowdGlyphMarkup } from '../utils/crowdGlyph.js'
 import { crowdLevel } from '../utils/density.js'
+import { t } from '../i18n/index.js'
 
 /** Shape cue: circle (low), half-filled circle (moderate), diamond (high). */
 export function CrowdGlyph({ level, size = 16, className = '' }) {
@@ -46,12 +47,12 @@ export function CrowdMeter({ density, className = '' }) {
 
 export function CrowdLegend({ className = '' }) {
   const items = [
-    ['low', 'ว่าง < 50%'],
-    ['moderate', 'ปานกลาง 50–79%'],
-    ['high', 'หนาแน่น ≥ 80%'],
+    ['low', t('ว่าง < 50%')],
+    ['moderate', t('ปานกลาง 50–79%')],
+    ['high', t('หนาแน่น ≥ 80%')],
   ]
   return (
-    <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted ${className}`} aria-label="คำอธิบายสัญลักษณ์ความหนาแน่น">
+    <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted ${className}`} aria-label={t("คำอธิบายสัญลักษณ์ความหนาแน่น")}>
       {items.map(([level, text]) => (
         <li key={level} className="inline-flex items-center gap-1.5">
           <CrowdGlyph level={level} size={14} /> {text}

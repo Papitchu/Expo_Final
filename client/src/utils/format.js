@@ -1,18 +1,19 @@
+import { t, locale } from '../i18n/index.js'
 export const CATEGORIES = [
-  { id: 'library', label: 'ห้องสมุด' },
+  { id: 'library', get label() { return t('ห้องสมุด') } },
   { id: 'coworking', label: 'Co-working' },
-  { id: 'meeting', label: 'ห้องประชุม' },
+  { id: 'meeting', get label() { return t('ห้องประชุม') } },
 ]
 
 export const categoryLabel = (id) => CATEGORIES.find((c) => c.id === id)?.label ?? id
 
 export const STATUS_LABELS = {
-  pending_group: 'รอสมาชิกเข้าร่วม',
-  confirmed: 'ยืนยันแล้ว',
-  checked_in: 'เช็กอินแล้ว',
-  cancelled: 'ยกเลิกแล้ว',
-  expired: 'หมดอายุ',
-  completed: 'เสร็จสิ้น',
+  get pending_group() { return t('รอสมาชิกเข้าร่วม') },
+  get confirmed() { return t('ยืนยันแล้ว') },
+  get checked_in() { return t('เช็กอินแล้ว') },
+  get cancelled() { return t('ยกเลิกแล้ว') },
+  get expired() { return t('หมดอายุ') },
+  get completed() { return t('เสร็จสิ้น') },
 }
 
 export const UPCOMING_STATUSES = ['pending_group', 'confirmed', 'checked_in']
@@ -34,7 +35,7 @@ export function slotLabel(slot) {
 }
 
 export function formatDate(dateString) {
-  return new Date(`${dateString}T00:00:00`).toLocaleDateString('th-TH', {
+  return new Date(`${dateString}T00:00:00`).toLocaleDateString(locale(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -43,5 +44,5 @@ export function formatDate(dateString) {
 
 export function formatTimestamp(iso) {
   // Campus time, whatever the device's zone (footer: all times are UTC+7).
-  return new Date(iso).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
+  return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
 }

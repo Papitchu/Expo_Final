@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { currentPolicy } from '../services/features.js'
 import { FACILITIES, RULES, resolveFacility, resolveRule, ruleVars } from '../../../shared/spaceOptions.js'
+import { getLang } from '../i18n/index.js'
 
 // Presets live in shared/spaceOptions.js (the API uses the same list). This file adds icons
 // and the helpers the web app needs.
@@ -20,6 +21,9 @@ const RULE_ICONS = {
 // Custom text an admin typed: a few common words still get a fitting icon.
 const CUSTOM_ICONS = [[/กาแฟ|coffee/i, Coffee], [/พัดลม/, Fan], [/โคมไฟ/, Lamp]]
 
+/** A preset's text in the current language; custom text an admin typed stays as typed. */
+const localLabel = (item) => (getLang() === 'en' && item.en ? item.en : item.label)
+
 export const facilityIcon = (key) => FACILITY_ICONS[key] ?? CircleCheck
 export const ruleIcon = (key) => RULE_ICONS[key] ?? Info
 
@@ -28,7 +32,7 @@ export function spaceFacilities(space) {
   return (space?.amenities ?? []).map((value) => {
     const item = resolveFacility(value)
     const Icon = item.key ? FACILITY_ICONS[item.key] : CUSTOM_ICONS.find(([re]) => re.test(value))?.[1] ?? CircleCheck
-    return { ...item, Icon }
+    return { ...item, label: localLabel(item), Icon }
   })
 }
 
@@ -43,18 +47,26 @@ export function spaceRules(space) {
   const vars = policyVars(space)
   return (space?.rules ?? []).map((value) => {
     const item = resolveRule(value, vars)
-    return { ...item, Icon: ruleIcon(item.key) }
+    return { ...item, label: localLabel(item), Icon: ruleIcon(item.key) }
   })
 }
 
 /** Label for one stored value (admin chips). */
-export const facilityLabel = (value) => resolveFacility(value).label
-export const ruleLabel = (value, space) => resolveRule(value, policyVars(space)).label
+export const facilityLabel = (value) => localLabel(resolveFacility(value))
+export const ruleLabel = (value, space) => localLabel(resolveRule(value, policyVars(space)))
 
 /** Filter chips on /book: each matches a facility preset (legacy free text included). */
 export const AMENITY_FILTERS = ['outlet', 'wifi', 'ac', 'quiet_zone', 'tv_hdmi', 'group_table'].map((key) => {
   const preset = FACILITIES.find((f) => f.key === key)
-  return { id: key, label: preset.label.replace(' ความเร็วสูง', ''), icon: FACILITY_ICONS[key] }
+  return {
+    id: key,
+    get label() {
+      return getLang() === 'en'
+        ? preset.en.replace('High-speed ', '')
+        : preset.label.replace(' ความเร็วสูง', '') // i18n-ignore (Thai label trimmed for the chip)
+    },
+    icon: FACILITY_ICONS[key],
+  }
 })
 
 export function matchesAmenity(space, filterId) {

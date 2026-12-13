@@ -16,6 +16,7 @@ import LoginPage from './pages/LoginPage.jsx'
 import MyBookingsPage from './pages/MyBookingsPage.jsx'
 import OnboardingPage from './pages/OnboardingPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
+import { t, useLanguage } from './i18n/index.js'
 
 // Staff-only pages load on demand: the QR scanner alone is ~300 kB students never need.
 const ManageSpacesPage = lazy(() => import('./pages/admin/ManageSpacesPage.jsx'))
@@ -30,8 +31,8 @@ const lazyPage = (Page) => (
 function NotFound() {
   return (
     <div className="mx-auto max-w-lg px-4 py-16">
-      <EmptyState icon={Compass} title="ไม่พบหน้านี้" action={<LinkButton to="/">กลับหน้าหลัก</LinkButton>}>
-        ลิงก์อาจไม่ถูกต้องหรือหน้านี้ถูกย้ายไปแล้ว
+      <EmptyState icon={Compass} title={t("ไม่พบหน้านี้")} action={<LinkButton to="/">{t('กลับหน้าหลัก')}</LinkButton>}>
+        {t('ลิงก์อาจไม่ถูกต้องหรือหน้านี้ถูกย้ายไปแล้ว')}
       </EmptyState>
     </div>
   )
@@ -44,6 +45,9 @@ function SpaceRedirect() {
 }
 
 export default function App() {
+  // Subscribing here re-renders the whole tree in place when the language changes (no remount,
+  // so typed form values survive); components read the language through t().
+  useLanguage()
   return (
     <BrowserRouter>
       <AuthProvider>

@@ -7,21 +7,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_CLOSE, DEFAULT_OPEN, TIME_OPTIONS, WEEKDAYS, addDays, bangkokNow, hoursOn, isoWeekday,
   liveStatus, normalizeWeek, overrideLabel, rangeLabel, validateDay, validateOverride,
-} from '../../../../shared/hours.js'
+} from '../../i18n/shared.js'
 import * as adminApi from '../../services/admin.js'
 import { useNow } from '../../hooks/useNow.js'
 import { formatDate, slotLabel } from '../../utils/format.js'
 import ConfirmDialog from '../ConfirmDialog.jsx'
 import { OpenStatusBadge } from '../HoursBadge.jsx'
 import { Button, Callout, ErrorState, Segmented } from '../ui.jsx'
+import { t, tk, locale } from '../../i18n/index.js'
 
 const control =
   'min-h-tap rounded-control border border-border-input bg-surface px-2.5 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:bg-surface-2 disabled:text-ink-subtle'
 
 const MODES = [
-  { id: 'open', label: 'ตามเวลา' },
-  { id: '24h', label: '24 ชม.' },
-  { id: 'closed', label: 'ปิด' },
+  { id: 'open', get label() { return t('ตามเวลา') } },
+  { id: '24h', get label() { return t('24 ชม.') } },
+  { id: 'closed', get label() { return t('ปิด') } },
 ]
 
 const sameWeek = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -35,7 +36,7 @@ function TimeSelect({ value, onChange, label, from = 0, to = 24, invalid }) {
       onChange={(e) => onChange(e.target.value)}
       className={`${control} w-[92px] ${invalid ? 'border-danger' : ''}`}
     >
-      {TIME_OPTIONS.slice(from, to + 1).map((t) => <option key={t} value={t}>{t}</option>)}
+      {TIME_OPTIONS.slice(from, to + 1).map((tm) => <option key={tm} value={tm}>{tm}</option>)}
     </select>
   )
 }
@@ -47,7 +48,7 @@ function useImpact(buildingId, change, enabled) {
   useEffect(() => {
     if (!key) return undefined
     let live = true
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       adminApi.hoursImpact(buildingId, change).then(
         (impact) => live && setResult({ key, impact }),
         () => live && setResult({ key, impact: null }), // validation errors show next to the fields instead
@@ -55,7 +56,7 @@ function useImpact(buildingId, change, enabled) {
     }, 350)
     return () => {
       live = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
     // `key` already encodes `change`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,10 +72,10 @@ function ImpactList({ impact }) {
         <li key={b.id} className="flex flex-wrap gap-x-2">
           <span className="font-mono text-[13px]">{b.id}</span>
           <span className="tabular">{formatDate(b.date)} · {slotLabel(b.slot)}</span>
-          <span className="text-ink-muted">{b.spaceName} · {b.people} คน</span>
+          <span className="text-ink-muted">{t('{0} · {1} คน', b.spaceName, b.people)}</span>
         </li>
       ))}
-      {impact.total > impact.affected.length && <li className="text-ink-muted">และอีก {impact.total - impact.affected.length} รายการ</li>}
+      {impact.total > impact.affected.length && <li className="text-ink-muted">{t('และอีก {0} รายการ', impact.total - impact.affected.length)}</li>}
     </ul>
   )
 }
@@ -92,8 +93,8 @@ function useConflictGate() {
   }, [])
   const dialog = pending && (
     <ConfirmDialog
-      title={`มีการจอง ${pending.impact.total} รายการได้รับผลกระทบ`}
-      confirmLabel={cancelAffected ? 'บันทึกและยกเลิกการจอง' : 'บันทึกโดยคงการจองไว้'}
+      title={t`มีการจอง ${pending.impact.total} รายการได้รับผลกระทบ`}
+      confirmLabel={cancelAffected ? t('บันทึกและยกเลิกการจอง') : t('บันทึกโดยคงการจองไว้')}
       tone="primary"
       onClose={() => {
         pending.resolve(null)
@@ -104,11 +105,11 @@ function useConflictGate() {
         setPending(null)
       }}
     >
-      <p>รายการเหล่านี้จะอยู่นอกเวลาเปิดหลังบันทึก นักศึกษาจะเข้าใช้พื้นที่ไม่ได้ตามที่จองไว้</p>
+      <p>{t('รายการเหล่านี้จะอยู่นอกเวลาเปิดหลังบันทึก นักศึกษาจะเข้าใช้พื้นที่ไม่ได้ตามที่จองไว้')}</p>
       <ImpactList impact={pending.impact} />
       <label className="flex min-h-tap items-center gap-2 font-medium text-ink">
         <input type="checkbox" checked={cancelAffected} onChange={(e) => setCancelAffected(e.target.checked)} className="size-4 accent-primary" />
-        ยกเลิกการจองเหล่านี้ทันที (ไม่หักคะแนนผู้จอง)
+        {t('ยกเลิกการจองเหล่านี้ทันที (ไม่หักคะแนนผู้จอง)')}
       </label>
     </ConfirmDialog>
   )
@@ -145,11 +146,11 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
 
   const presets = [
     {
-      label: 'ใช้เวลาวันจันทร์กับ จ.–ศ.',
+      label: t('ใช้เวลาวันจันทร์กับ จ.–ศ.'),
       apply: () => setWeek((w) => w.map((d) => (d.weekday <= 5 ? { ...w[0], weekday: d.weekday } : d))),
     },
-    { label: 'สัปดาห์สอบ 24/7', apply: () => setWeek((w) => w.map((d) => ({ weekday: d.weekday, mode: '24h', open: null, close: null }))) },
-    { label: 'รีเซ็ตเป็น 08:00–20:00', apply: () => setWeek(normalizeWeek()) },
+    { label: t('สัปดาห์สอบ 24/7'), apply: () => setWeek((w) => w.map((d) => ({ weekday: d.weekday, mode: '24h', open: null, close: null }))) },
+    { label: t('รีเซ็ตเป็น 08:00–20:00'), apply: () => setWeek(normalizeWeek()) },
   ]
 
   async function save() {
@@ -163,7 +164,7 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
     try {
       const r = await adminApi.saveWeeklyHours(building.id, week, opts)
       await refresh()
-      setFlash(r.cancelled ? `บันทึกเวลาเปิด–ปิดแล้ว · ยกเลิกการจอง ${r.cancelled} รายการ` : 'บันทึกเวลาเปิด–ปิดแล้ว')
+      setFlash(r.cancelled ? t`บันทึกเวลาเปิด–ปิดแล้ว · ยกเลิกการจอง ${r.cancelled} รายการ` : t('บันทึกเวลาเปิด–ปิดแล้ว'))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -175,8 +176,8 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
     <section aria-labelledby="weekly-title" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h4 id="weekly-title" className="font-semibold">ตารางประจำสัปดาห์</h4>
-          <p className="text-sm text-ink-muted">นักศึกษาจองได้เฉพาะช่วงเวลาที่อยู่ในเวลาเปิด รอบละ 1 ชั่วโมง</p>
+          <h4 id="weekly-title" className="font-semibold">{t('ตารางประจำสัปดาห์')}</h4>
+          <p className="text-sm text-ink-muted">{t('นักศึกษาจองได้เฉพาะช่วงเวลาที่อยู่ในเวลาเปิด รอบละ 1 ชั่วโมง')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {presets.map((p) => (
@@ -192,7 +193,7 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
             <li key={d.weekday} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
               <span className="w-20 font-medium">{wd.label}</span>
               <Segmented
-                label={`รูปแบบวัน${wd.label}`}
+                label={t`รูปแบบวัน${wd.label}`}
                 options={MODES}
                 value={d.mode}
                 onChange={(mode) => setDay(d.weekday, { mode })}
@@ -200,12 +201,12 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
               />
               {d.mode === 'open' ? (
                 <span className="flex items-center gap-2">
-                  <TimeSelect label={`เวลาเปิดวัน${wd.label}`} value={d.open} to={23} invalid={Boolean(errors[i])} onChange={(open) => setDay(d.weekday, { open })} />
+                  <TimeSelect label={t`เวลาเปิดวัน${wd.label}`} value={d.open} to={23} invalid={Boolean(errors[i])} onChange={(open) => setDay(d.weekday, { open })} />
                   <span aria-hidden="true" className="text-ink-subtle">–</span>
-                  <TimeSelect label={`เวลาปิดวัน${wd.label}`} value={d.close} from={1} invalid={Boolean(errors[i])} onChange={(close) => setDay(d.weekday, { close })} />
+                  <TimeSelect label={t`เวลาปิดวัน${wd.label}`} value={d.close} from={1} invalid={Boolean(errors[i])} onChange={(close) => setDay(d.weekday, { close })} />
                 </span>
               ) : (
-                <span className="flex min-h-tap items-center text-sm text-ink-muted">{d.mode === '24h' ? 'เปิดตลอด 00:00–24:00' : 'ไม่รับจองทั้งวัน'}</span>
+                <span className="flex min-h-tap items-center text-sm text-ink-muted">{d.mode === '24h' ? t('เปิดตลอด 00:00–24:00') : t('ไม่รับจองทั้งวัน')}</span>
               )}
               {errors[i] && <span role="alert" className="w-full text-sm font-medium text-danger sm:w-auto">{errors[i]}</span>}
             </li>
@@ -214,14 +215,14 @@ function WeeklyEditor({ building, refresh, setFlash, gate }) {
       </ul>
 
       {impact?.total > 0 && (
-        <Callout tone="warning" icon={AlertTriangle} title={`กระทบการจอง ${impact.total} รายการใน 7 วันข้างหน้า`}>
-          ก่อนบันทึก ระบบจะแสดงรายการให้ตรวจ และเลือกได้ว่าจะยกเลิกการจองเหล่านั้นหรือไม่
+        <Callout tone="warning" icon={AlertTriangle} title={t`กระทบการจอง ${impact.total} รายการใน 7 วันข้างหน้า`}>
+          {t('ก่อนบันทึก ระบบจะแสดงรายการให้ตรวจ และเลือกได้ว่าจะยกเลิกการจองเหล่านั้นหรือไม่')}
         </Callout>
       )}
       {error && <ErrorState message={error} />}
       <div className="flex flex-wrap gap-2">
-        <Button icon={Save} busy={busy} disabled={!dirty || !valid} onClick={save}>บันทึกตารางประจำสัปดาห์</Button>
-        {dirty && <Button variant="ghost" icon={RotateCcw} onClick={() => setWeek(saved)}>ยกเลิกการแก้ไข</Button>}
+        <Button icon={Save} busy={busy} disabled={!dirty || !valid} onClick={save}>{t('บันทึกตารางประจำสัปดาห์')}</Button>
+        {dirty && <Button variant="ghost" icon={RotateCcw} onClick={() => setWeek(saved)}>{t('ยกเลิกการแก้ไข')}</Button>}
       </div>
     </section>
   )
@@ -256,14 +257,14 @@ const LEGEND_SWATCH = {
 }
 
 const LEGEND = [
-  { tone: 'regular', label: 'ตามตารางประจำสัปดาห์' },
-  { tone: 'extended', label: 'ขยายเวลา / 24 ชม.' },
-  { tone: 'special', label: 'เวลาพิเศษ' },
-  { tone: 'closed', label: 'ปิดทำการ' },
+  { tone: 'regular', get label() { return t('ตามตารางประจำสัปดาห์') } },
+  { tone: 'extended', get label() { return t('ขยายเวลา / 24 ชม.') } },
+  { tone: 'special', get label() { return t('เวลาพิเศษ') } },
+  { tone: 'closed', get label() { return t('ปิดทำการ') } },
 ]
 
 const monthTitle = (ym) =>
-  new Date(`${ym}-01T00:00:00`).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })
+  new Date(`${ym}-01T00:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
 
 function monthDays(ym) {
   const first = `${ym}-01`
@@ -273,19 +274,19 @@ function monthDays(ym) {
 }
 
 const shortRange = (day) => {
-  if (!day.open) return day.status === 'maintenance' ? 'ปรับปรุง' : 'ปิด'
-  if (day.from === '00:00' && day.to === '24:00') return '24 ชม.'
+  if (!day.open) return day.status === 'maintenance' ? t('ปรับปรุง') : t('ปิด')
+  if (day.from === '00:00' && day.to === '24:00') return t('24 ชม.')
   return `${day.from.slice(0, 2)}–${day.to.slice(0, 2)}`
 }
 
 const STATUS_OPTIONS = [
-  { id: 'weekly', label: 'ตามตาราง' },
-  { id: 'open', label: 'เวลาพิเศษ' },
-  { id: 'extended', label: 'ขยายเวลา' },
-  { id: 'closed', label: 'ปิด' },
+  { id: 'weekly', get label() { return t('ตามตาราง') } },
+  { id: 'open', get label() { return t('เวลาพิเศษ') } },
+  { id: 'extended', get label() { return t('ขยายเวลา') } },
+  { id: 'closed', get label() { return t('ปิด') } },
 ]
 
-const NOTE_PRESETS = ['วันหยุดราชการ', 'วันหยุดมหาวิทยาลัย', 'ปิดปรับปรุง', 'สัปดาห์สอบ']
+const NOTE_PRESETS = [tk('วันหยุดราชการ'), tk('วันหยุดมหาวิทยาลัย'), tk('ปิดปรับปรุง'), tk('สัปดาห์สอบ')]
 
 function DayEditor({ building, date, onClose, refresh, setFlash, gate }) {
   const schedule = building.hours
@@ -328,8 +329,8 @@ function DayEditor({ building, date, onClose, refresh, setFlash, gate }) {
         ? await adminApi.saveOverride(building.id, date, override, opts)
         : await adminApi.removeOverride(building.id, date, opts)
       await refresh()
-      const what = override ? `${overrideLabel(override.status)} ${formatDate(date)}` : `ใช้ตารางปกติ ${formatDate(date)}`
-      setFlash(`บันทึก${what} แล้ว${r.cancelled ? ` · ยกเลิกการจอง ${r.cancelled} รายการ` : ''}`)
+      const what = override ? `${overrideLabel(override.status)} ${formatDate(date)}` : t`ใช้ตารางปกติ ${formatDate(date)}`
+      setFlash(t`บันทึก${what} แล้ว${r.cancelled ? t` · ยกเลิกการจอง ${r.cancelled} รายการ` : ''}`)
       onClose()
     } catch (err) {
       setError(err.message)
@@ -343,33 +344,33 @@ function DayEditor({ building, date, onClose, refresh, setFlash, gate }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h5 ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">{formatDate(date)}</h5>
-          <p className="text-sm text-ink-muted">ตารางปกติ: {rangeLabel(weekly)}</p>
+          <p className="text-sm text-ink-muted">{t('ตารางปกติ: {0}', rangeLabel(weekly))}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="ปิดตัวแก้ไขวัน" className="grid size-9 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={t("ปิดตัวแก้ไขวัน")} className="grid size-9 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      <Segmented label="สถานะวันนี้" options={STATUS_OPTIONS} value={status} onChange={pickStatus} className="w-full" />
+      <Segmented label={t("สถานะวันนี้")} options={STATUS_OPTIONS} value={status} onChange={pickStatus} className="w-full" />
 
       {(status === 'open' || status === 'extended') && (
         <div className="flex flex-wrap items-center gap-2">
-          <TimeSelect label="เวลาเปิด" value={open} to={23} onChange={setOpen} invalid={Boolean(fieldError)} />
+          <TimeSelect label={t("เวลาเปิด")} value={open} to={23} onChange={setOpen} invalid={Boolean(fieldError)} />
           <span aria-hidden="true" className="text-ink-subtle">–</span>
-          <TimeSelect label="เวลาปิด" value={close} from={1} onChange={setClose} invalid={Boolean(fieldError)} />
+          <TimeSelect label={t("เวลาปิด")} value={close} from={1} onChange={setClose} invalid={Boolean(fieldError)} />
           {status === 'extended' && (
-            <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={() => { setOpen('00:00'); setClose('24:00') }}>ทั้งวัน 24 ชม.</Button>
+            <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={() => { setOpen('00:00'); setClose('24:00') }}>{t('ทั้งวัน 24 ชม.')}</Button>
           )}
         </div>
       )}
       {status !== 'weekly' && (
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium">เหตุผล (นักศึกษาเห็นข้อความนี้)</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="เช่น วันหยุดราชการ" className={`${control} w-full px-3`} />
+          <span className="text-sm font-medium">{t('เหตุผล (นักศึกษาเห็นข้อความนี้)')}</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t("เช่น วันหยุดราชการ")} className={`${control} w-full px-3`} />
           <span className="flex flex-wrap gap-1.5 pt-1">
             {NOTE_PRESETS.map((n) => (
-              <button key={n} type="button" onClick={() => setNote(n)} className="min-h-8 rounded-pill border border-border px-3 text-xs font-medium text-ink-muted hover:border-border-strong hover:text-ink">
-                {n}
+              <button key={n} type="button" onClick={() => setNote(t(n))} className="min-h-8 rounded-pill border border-border px-3 text-xs font-medium text-ink-muted hover:border-border-strong hover:text-ink">
+                {t(n)}
               </button>
             ))}
           </span>
@@ -378,20 +379,20 @@ function DayEditor({ building, date, onClose, refresh, setFlash, gate }) {
       {fieldError && <p role="alert" className="text-sm font-medium text-danger">{fieldError}</p>}
 
       <p className="text-sm">
-        หลังบันทึก: <span className="font-semibold tabular">{rangeLabel(preview)}</span>
-        {schedule.maintenance && <span className="text-danger"> · อาคารปิดปรับปรุงอยู่ จึงยังจองไม่ได้</span>}
+        {t('หลังบันทึก:')} <span className="font-semibold tabular">{rangeLabel(preview)}</span>
+        {schedule.maintenance && <span className="text-danger"> {t('· อาคารปิดปรับปรุงอยู่ จึงยังจองไม่ได้')}</span>}
       </p>
       {impact?.total > 0 && (
-        <Callout tone="warning" icon={AlertTriangle} title={`มีการจอง ${impact.total} รายการในวันนี้ที่จะอยู่นอกเวลาเปิด`}>
+        <Callout tone="warning" icon={AlertTriangle} title={t`มีการจอง ${impact.total} รายการในวันนี้ที่จะอยู่นอกเวลาเปิด`}>
           <ImpactList impact={impact} />
         </Callout>
       )}
       {error && <ErrorState message={error} />}
       <div className="flex flex-wrap gap-2">
         <Button icon={status === 'weekly' && current ? Trash2 : Save} busy={busy} disabled={Boolean(fieldError) || unchanged} onClick={save}>
-          {status === 'weekly' && current ? 'ลบวันพิเศษ ใช้ตารางปกติ' : 'บันทึกวันนี้'}
+          {status === 'weekly' && current ? t('ลบวันพิเศษ ใช้ตารางปกติ') : t('บันทึกวันนี้')}
         </Button>
-        <Button variant="ghost" onClick={onClose}>ปิด</Button>
+        <Button variant="ghost" onClick={onClose}>{t('ปิด')}</Button>
       </div>
     </div>
   )
@@ -426,15 +427,15 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
     <section aria-labelledby="calendar-title" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h4 id="calendar-title" className="font-semibold">ปฏิทินวันพิเศษ</h4>
-          <p className="text-sm text-ink-muted">คลิกวันที่เพื่อตั้งวันหยุด ปิดปรับปรุง หรือขยายเวลาช่วงสอบ</p>
+          <h4 id="calendar-title" className="font-semibold">{t('ปฏิทินวันพิเศษ')}</h4>
+          <p className="text-sm text-ink-muted">{t('คลิกวันที่เพื่อตั้งวันหยุด ปิดปรับปรุง หรือขยายเวลาช่วงสอบ')}</p>
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => shift(-1)} aria-label="เดือนก่อนหน้า" disabled={month <= today.slice(0, 7)} className="grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-40">
+          <button type="button" onClick={() => shift(-1)} aria-label={t("เดือนก่อนหน้า")} disabled={month <= today.slice(0, 7)} className="grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-40">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
           <p className="w-36 text-center font-semibold" aria-live="polite">{monthTitle(month)}</p>
-          <button type="button" onClick={() => shift(1)} aria-label="เดือนถัดไป" className="grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
+          <button type="button" onClick={() => shift(1)} aria-label={t("เดือนถัดไป")} className="grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
             <ChevronRight className="size-5" aria-hidden="true" />
           </button>
         </div>
@@ -445,7 +446,7 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
           <div className="grid grid-cols-7 gap-1 pb-1 text-center text-xs font-semibold text-ink-muted" aria-hidden="true">
             {WEEKDAYS.map((w) => <span key={w.key}>{w.short}</span>)}
           </div>
-          <div role="group" aria-label={`ปฏิทิน ${monthTitle(month)}`} className="grid grid-cols-7 gap-1">
+          <div role="group" aria-label={t`ปฏิทิน ${monthTitle(month)}`} className="grid grid-cols-7 gap-1">
             {days.map((date) => {
               const day = hoursOn(schedule, date)
               const tone = dayTone(day)
@@ -453,7 +454,7 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
               const past = date < today
               const bookings = load[date] ?? 0
               const isSelected = selected === date
-              const label = `${formatDate(date)} · ${rangeLabel(day)}${day.source === 'override' ? ` · ${overrideLabel(day.status)}${day.note ? ` ${day.note}` : ''}` : ''}${bookings ? ` · มีการจอง ${bookings} รายการ` : ''}`
+              const label = `${formatDate(date)} · ${rangeLabel(day)}${day.source === 'override' ? ` · ${overrideLabel(day.status)}${day.note ? ` ${day.note}` : ''}` : ''}${bookings ? t` · มีการจอง ${bookings} รายการ` : ''}`
               return (
                 <button
                   key={date}
@@ -490,7 +491,7 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
             ))}
             <li className="flex items-center gap-1.5">
               <span aria-hidden="true" className="min-w-5 rounded-pill bg-ink px-1 text-center text-[11px] leading-5 font-semibold text-surface">2</span>
-              จำนวนการจอง
+              {t('จำนวนการจอง')}
             </li>
           </ul>
         </div>
@@ -499,8 +500,8 @@ function HoursCalendar({ building, refresh, setFlash, gate }) {
         ) : (
           <div className="flex flex-col items-start gap-2 rounded-card border border-dashed border-border-strong p-4 text-sm text-ink-muted">
             <CalendarDays className="size-5" aria-hidden="true" />
-            <p className="font-medium text-ink">เลือกวันบนปฏิทิน</p>
-            <p>ตั้งวันหยุดราชการ ปิดปรับปรุง หรือเปิด 24 ชม. ช่วงสอบ ระบบจะเตือนถ้ามีนักศึกษาจองไว้แล้ว</p>
+            <p className="font-medium text-ink">{t('เลือกวันบนปฏิทิน')}</p>
+            <p>{t('ตั้งวันหยุดราชการ ปิดปรับปรุง หรือเปิด 24 ชม. ช่วงสอบ ระบบจะเตือนถ้ามีนักศึกษาจองไว้แล้ว')}</p>
           </div>
         )}
       </div>
@@ -519,11 +520,11 @@ export default function OperatingHours({ building, refresh, setFlash }) {
     <section aria-labelledby="hours-section-title" className="space-y-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 id="hours-section-title" className="text-h3 font-semibold">เวลาเปิด–ปิด</h3>
-          <p className="text-sm text-ink-muted">ใช้กับทุกพื้นที่ในอาคารนี้ ทั้งหมุดบนแผนที่ หน้าจอง และช่วงเวลาที่จองได้</p>
+          <h3 id="hours-section-title" className="text-h3 font-semibold">{t('เวลาเปิด–ปิด')}</h3>
+          <p className="text-sm text-ink-muted">{t('ใช้กับทุกพื้นที่ในอาคารนี้ ทั้งหมุดบนแผนที่ หน้าจอง และช่วงเวลาที่จองได้')}</p>
         </div>
         <div className="flex items-center gap-2 text-sm text-ink-muted">
-          ตอนนี้ <OpenStatusBadge live={live} />
+          {t('ตอนนี้')} <OpenStatusBadge live={live} />
         </div>
       </div>
       <WeeklyEditor key={JSON.stringify(building.hours?.weekly)} building={building} refresh={refresh} setFlash={setFlash} gate={gate} />

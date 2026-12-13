@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './ui.jsx'
+import { t } from '../i18n/index.js'
 
 /**
  * Small centred alertdialog for a consequential, hard-to-undo action.
  * Escape and the scrim cancel; focus starts on the safe choice and returns to the trigger on close.
  */
-export default function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'ยกเลิก', tone = 'danger', busy = false, onConfirm, onClose }) {
+export default function ConfirmDialog({ title, children, confirmLabel, cancelLabel = t('ยกเลิก'), tone = 'danger', busy = false, onConfirm, onClose }) {
   const titleId = useId()
   const bodyId = useId()
   const boxRef = useRef(null)

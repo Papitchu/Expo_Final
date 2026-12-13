@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 // Server booking ⇄ client seat session (hooks/useSeatSessionLogic.ts). The server owns every rule
 // (src/services/session.js); the hook only counts down and raises warnings between refreshes.
 import type { EndReason, SeatSession, SessionStatus } from '../hooks/useSeatSessionLogic.ts'
@@ -89,9 +90,9 @@ export function scanMatches(code: string, b: ServerBooking, fullSeat?: string | 
 }
 
 export const END_REASON_TEXT: Record<string, { title: string; detail: string; penalty: boolean }> = {
-  CHECKED_OUT: { title: 'เช็กเอาต์แล้ว', detail: 'คืนที่นั่งให้คนอื่นแล้ว ไม่มีการหักคะแนน · จองใหม่ได้ทันที', penalty: false },
-  TIME_UP: { title: 'ใช้งานครบเวลา', detail: 'จองรอบถัดไปได้ทันที', penalty: false },
-  ENDED_ON_BREAK: { title: 'หมดเวลาระหว่างพัก', detail: 'รอบจบระหว่างพัก ไม่มีการหักคะแนน', penalty: false },
-  NO_SHOW: { title: 'ไม่ได้เช็กอิน (No-show)', detail: 'ระบบปล่อยที่นั่งคืนแล้ว', penalty: true },
-  OVERTIME_BREAK: { title: 'พักเกินเวลา', detail: 'ระบบปล่อยที่นั่งคืนแล้ว', penalty: true },
+  CHECKED_OUT: { get title() { return t('เช็กเอาต์แล้ว') }, get detail() { return t('คืนที่นั่งให้คนอื่นแล้ว ไม่มีการหักคะแนน · จองใหม่ได้ทันที') }, penalty: false },
+  TIME_UP: { get title() { return t('ใช้งานครบเวลา') }, get detail() { return t('จองรอบถัดไปได้ทันที') }, penalty: false },
+  ENDED_ON_BREAK: { get title() { return t('หมดเวลาระหว่างพัก') }, get detail() { return t('รอบจบระหว่างพัก ไม่มีการหักคะแนน') }, penalty: false },
+  NO_SHOW: { get title() { return t('ไม่ได้เช็กอิน (No-show)') }, get detail() { return t('ระบบปล่อยที่นั่งคืนแล้ว') }, penalty: true },
+  OVERTIME_BREAK: { get title() { return t('พักเกินเวลา') }, get detail() { return t('ระบบปล่อยที่นั่งคืนแล้ว') }, penalty: true },
 }

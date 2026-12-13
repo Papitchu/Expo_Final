@@ -1,6 +1,7 @@
 // The session lives in an httpOnly cookie set by the server; fetch sends it automatically
 // (same origin: Vite proxies /api in dev, Vercel serves both in production).
 import { devEvent } from '../utils/devMonitor.js'
+import { t } from '../i18n/index.js'
 
 export class ApiError extends Error {
   /** `data` is the full error body: e.g. { code, retryAfter, attemptsLeft } for OTP errors. */
@@ -39,11 +40,11 @@ export async function api(path, { method = 'GET', body, file } = {}) {
     })
   } catch (err) {
     log(0, err?.message)
-    throw new ApiError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 0)
+    throw new ApiError(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ'), 0)
   }
   const data = await res.json().catch(() => ({}))
   log(res.status, res.ok ? undefined : data.error)
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
-  if (!res.ok) throw new ApiError(data.error || 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', res.status, data)
+  if (!res.ok) throw new ApiError(t(data.error) || t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ'), res.status, data)
   return data
 }

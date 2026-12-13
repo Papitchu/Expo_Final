@@ -12,6 +12,7 @@ import { fullSeatId } from '../utils/seats.js'
 import { slotStartMs } from '../utils/time.js'
 import { AlertTriangle, CheckCircle2, LogOut } from 'lucide-react'
 import { END_REASON_TEXT } from '../utils/session.ts'
+import { t } from '../i18n/index.js'
 
 /** The booking to show on the pass: in progress first, else the next one coming up. */
 function pickActive(bookings) {
@@ -42,7 +43,7 @@ function BookingRow({ b, highlight }) {
           <p className="truncate text-sm text-ink-muted tabular">
             {formatDate(b.date)} · {slotLabel(b.slot)}
             {b.seatId ? ` · ${fullSeatId(b.space, b.seatId)}` : b.walkInZoneId ? ` · Walk-in ${b.zoneName}` : ''}
-            {b.category === 'meeting' && ` · ${b.participants.length} คน`}
+            {b.category === 'meeting' && t` · ${b.participants.length} คน`}
           </p>
         </div>
         <ChevronRight className="size-5 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -68,9 +69,9 @@ export default function MyBookingsPage() {
   return (
     <div className="mx-auto max-w-content space-y-8 px-4 py-6 md:px-6 md:py-10 xl:px-8">
       <PageHeader
-        title="การจองของฉัน"
-        description="บัตรผ่าน เช็กอิน พัก เช็กเอาต์ และประวัติการจองทั้งหมด"
-        actions={<LinkButton to="/book" icon={CalendarPlus} variant="secondary">จองเพิ่ม</LinkButton>}
+        title={t("การจองของฉัน")}
+        description={t("บัตรผ่าน เช็กอิน พัก เช็กเอาต์ และประวัติการจองทั้งหมด")}
+        actions={<LinkButton to="/book" icon={CalendarPlus} variant="secondary">{t('จองเพิ่ม')}</LinkButton>}
       />
 
       {state?.flash && (
@@ -85,7 +86,7 @@ export default function MyBookingsPage() {
           title={END_REASON_TEXT[ended].title}
         >
           <span role="status">{END_REASON_TEXT[ended].detail}</span>
-          <Link to="/book" className="ml-2 font-semibold underline underline-offset-4">จองที่นั่งใหม่</Link>
+          <Link to="/book" className="ml-2 font-semibold underline underline-offset-4">{t('จองที่นั่งใหม่')}</Link>
         </Callout>
       )}
       {error && <ErrorState message={error.message} onRetry={refresh} />}
@@ -99,10 +100,10 @@ export default function MyBookingsPage() {
           <Card>
             <EmptyState
               icon={Ticket}
-              title="ยังไม่มีบัตรผ่านที่ใช้งาน"
-              action={<LinkButton to="/book">ค้นหาที่นั่ง</LinkButton>}
+              title={t("ยังไม่มีบัตรผ่านที่ใช้งาน")}
+              action={<LinkButton to="/book">{t('ค้นหาที่นั่ง')}</LinkButton>}
             >
-              จองที่นั่งแล้ว QR เช็กอินและตัวจับเวลาจะแสดงที่นี่
+              {t('จองที่นั่งแล้ว QR เช็กอินและตัวจับเวลาจะแสดงที่นี่')}
             </EmptyState>
           </Card>
         )
@@ -111,14 +112,14 @@ export default function MyBookingsPage() {
       <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${creditOn ? 'lg:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
         <section aria-labelledby="list-title" className="card p-2 md:p-3">
           <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-3 md:px-3">
-            <h2 id="list-title" className="text-h3 font-semibold">รายการจอง</h2>
+            <h2 id="list-title" className="text-h3 font-semibold">{t('รายการจอง')}</h2>
             <Segmented
-              label="ช่วงเวลา"
+              label={t("ช่วงเวลา")}
               value={tab}
               onChange={setTab}
               options={[
-                { id: 'upcoming', label: 'กำลังจะมาถึง', count: upcoming.length },
-                { id: 'past', label: 'ประวัติ', count: past.length },
+                { id: 'upcoming', label: t('กำลังจะมาถึง'), count: upcoming.length },
+                { id: 'past', label: t('ประวัติ'), count: past.length },
               ]}
             />
           </div>
@@ -128,8 +129,8 @@ export default function MyBookingsPage() {
             </ul>
           ) : (
             data && (
-              <EmptyState icon={CalendarX} title={tab === 'upcoming' ? 'ไม่มีการจองอื่นที่กำลังจะมาถึง' : 'ยังไม่มีประวัติการจอง'}>
-                {tab === 'upcoming' && active ? 'การจองถัดไปของคุณแสดงอยู่ในบัตรผ่านด้านบน' : null}
+              <EmptyState icon={CalendarX} title={tab === 'upcoming' ? t('ไม่มีการจองอื่นที่กำลังจะมาถึง') : t('ยังไม่มีประวัติการจอง')}>
+                {tab === 'upcoming' && active ? t('การจองถัดไปของคุณแสดงอยู่ในบัตรผ่านด้านบน') : null}
               </EmptyState>
             )
           )}
@@ -138,10 +139,10 @@ export default function MyBookingsPage() {
         {creditOn && (credit ? <CreditScoreCard credit={credit} /> : <Skeleton className="h-[420px]" />)}
       </div>
 
-      <nav aria-label="ไปยังหน้าอื่น">
+      <nav aria-label={t("ไปยังหน้าอื่น")}>
         <ul className="grid gap-4 md:grid-cols-2 md:gap-6">
-          <li><CrossLinkCard to="/book" icon={CalendarPlus} title="จองรอบถัดไป" description="เลือกที่นั่งตามปลั๊ก หน้าต่าง หรือโต๊ะที่ชอบ" /></li>
-          <li><CrossLinkCard to="/" icon={Map} title="ดูแผนที่ความหนาแน่น" description="เช็กว่าอาคารไหนยังว่างก่อนออกเดิน" /></li>
+          <li><CrossLinkCard to="/book" icon={CalendarPlus} title={t("จองรอบถัดไป")} description={t("เลือกที่นั่งตามปลั๊ก หน้าต่าง หรือโต๊ะที่ชอบ")} /></li>
+          <li><CrossLinkCard to="/" icon={Map} title={t("ดูแผนที่ความหนาแน่น")} description={t("เช็กว่าอาคารไหนยังว่างก่อนออกเดิน")} /></li>
         </ul>
       </nav>
     </div>

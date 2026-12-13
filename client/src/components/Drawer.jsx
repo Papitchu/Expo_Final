@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { t } from '../i18n/index.js'
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea,[tabindex]:not([tabindex="-1"])'
 
@@ -63,14 +64,14 @@ export default function Drawer({ open, onClose, title, subtitle, header, footer,
       >
         <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-4 md:px-6">
           <div className="min-w-0 flex-1">
-            <h2 id={labelId} className="truncate text-h3 font-semibold">{title}</h2>
-            {subtitle && <p className="truncate text-sm text-ink-muted">{subtitle}</p>}
+            <h2 id={labelId} className="break-words text-h3 font-semibold">{title}</h2>
+            {subtitle && <p className="break-words text-sm text-ink-muted">{subtitle}</p>}
           </div>
           <button
             type="button"
             data-autofocus
             onClick={onClose}
-            aria-label="ปิด"
+            aria-label={t("ปิด")}
             className="-mr-2 grid size-11 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink"
           >
             <X className="size-5" aria-hidden="true" />

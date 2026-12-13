@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useId, useState } from 'react'
 import { AUTH_INPUT } from './fields.js'
+import { t } from '../../i18n/index.js'
 
 /** Password input with a show/hide toggle. `hint` sits under the field and is linked for screen readers. */
 export default function PasswordField({ label, name = 'password', autoComplete, hint, labelAction, invalid, ...props }) {
@@ -26,7 +27,7 @@ export default function PasswordField({ label, name = 'password', autoComplete, 
         <button
           type="button"
           onClick={() => setShow((v) => !v)}
-          aria-label={show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+          aria-label={show ? t('ซ่อนรหัสผ่าน') : t('แสดงรหัสผ่าน')}
           aria-pressed={show}
           className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-control text-ink-muted hover:text-ink"
         >

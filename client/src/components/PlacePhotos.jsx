@@ -1,12 +1,13 @@
 import { ImageIcon } from 'lucide-react'
 import { useState } from 'react'
+import { t } from '../i18n/index.js'
 
 function Photo({ url, label, caption }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
   return (
     <figure className="min-w-0 space-y-1.5">
-      <a href={url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-control ring-1 ring-border" aria-label={`ดูรูป${label}ขนาดเต็ม`}>
+      <a href={url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-control ring-1 ring-border" aria-label={t`ดูรูป${label}ขนาดเต็ม`}>
         <img
           src={url}
           alt={`${label}: ${caption}`}
@@ -20,7 +21,7 @@ function Photo({ url, label, caption }) {
       </a>
       <figcaption className="text-xs">
         <span className="block font-semibold text-ink-muted">{label}</span>
-        <span className="block truncate text-ink">{caption}</span>
+        <span className="block break-words text-ink">{caption}</span>
       </figcaption>
     </figure>
   )
@@ -30,11 +31,11 @@ function Photo({ url, label, caption }) {
  * Reference photos of where a booking is: building → reading area → zone. Only photos an
  * admin has uploaded are shown (no stand-ins), so people recognise the real place.
  */
-export default function PlacePhotos({ building, area, zone, title = 'ภาพสถานที่', className = '' }) {
+export default function PlacePhotos({ building, area, zone, title = t('ภาพสถานที่'), className = '' }) {
   const photos = [
-    building?.url && { ...building, label: 'อาคาร' },
-    area?.url && { ...area, label: 'พื้นที่' },
-    zone?.url && { ...zone, label: 'โซน' },
+    building?.url && { ...building, label: t('อาคาร') },
+    area?.url && { ...area, label: t('พื้นที่') },
+    zone?.url && { ...zone, label: t('โซน') },
   ].filter(Boolean)
   if (!photos.length) return null
   return (

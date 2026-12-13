@@ -5,16 +5,18 @@ import { useAuth } from '../context/auth.js'
 import { useNow } from '../hooks/useNow.js'
 import Brand, { BrandMark } from './Brand.jsx'
 import { isAdmin } from '../utils/roles.js'
+import LanguageSwitch from './LanguageSwitch.jsx'
 import UserMenu from './UserMenu.jsx'
+import { t, locale } from '../i18n/index.js'
 
 const NAV = [
-  { to: '/admin', label: 'ภาพรวมพื้นที่สด', short: 'ภาพรวม', icon: MonitorDot, end: true },
-  { to: '/admin/scan', label: 'สแกนเช็กอิน', short: 'สแกน', icon: ScanLine },
-  { to: '/admin/patrol', label: 'ตรวจพื้นที่', short: 'ตรวจพื้นที่', icon: Footprints },
-  { to: '/admin/spaces', label: 'จัดการพื้นที่', short: 'พื้นที่', icon: Building2, adminOnly: true },
-  { to: '/admin/staff', label: 'สิทธิ์เจ้าหน้าที่', short: 'สิทธิ์', icon: UserCog, adminOnly: true },
-  { to: '/admin/policies', label: 'นโยบายการจอง', short: 'นโยบาย', icon: SlidersHorizontal, adminOnly: true },
-  { to: '/admin/analytics', label: 'สถิติการใช้งาน', short: 'สถิติ', icon: BarChart3 },
+  { to: '/admin', get label() { return t('ภาพรวมพื้นที่สด') }, get short() { return t('ภาพรวม') }, icon: MonitorDot, end: true },
+  { to: '/admin/scan', get label() { return t('สแกนเช็กอิน') }, get short() { return t('สแกน') }, icon: ScanLine },
+  { to: '/admin/patrol', get label() { return t('ตรวจพื้นที่') }, get short() { return t('ตรวจพื้นที่') }, icon: Footprints },
+  { to: '/admin/spaces', get label() { return t('จัดการพื้นที่') }, get short() { return t('พื้นที่') }, icon: Building2, adminOnly: true },
+  { to: '/admin/staff', get label() { return t('สิทธิ์เจ้าหน้าที่') }, get short() { return t('สิทธิ์') }, icon: UserCog, adminOnly: true },
+  { to: '/admin/policies', get label() { return t('นโยบายการจอง') }, get short() { return t('นโยบาย') }, icon: SlidersHorizontal, adminOnly: true },
+  { to: '/admin/analytics', get label() { return t('สถิติการใช้งาน') }, get short() { return t('สถิติ') }, icon: BarChart3 },
 ]
 // Phone tab bar holds at most 5: the first 4 plus "More" when there are extra items.
 const MAX_TABS = 5
@@ -50,7 +52,7 @@ function MoreTab({ items }) {
         className={tabLink({ isActive: active || open })}
       >
         <MoreHorizontal className="size-[22px]" aria-hidden="true" />
-        เพิ่มเติม
+        {t('เพิ่มเติม')}
       </button>
       {open && (
         <ul id="admin-more-menu" className="absolute right-2 bottom-[calc(100%+8px)] w-56 rounded-card border border-border bg-surface p-1 shadow-raised">
@@ -80,7 +82,7 @@ function Clock() {
   const now = useNow(15_000)
   return (
     <span className="hidden text-sm font-medium text-ink-muted tabular sm:inline">
-      {new Date(now).toLocaleString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })}
+      {new Date(now).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })}
     </span>
   )
 }
@@ -101,7 +103,7 @@ export default function AdminLayout() {
   return (
     <div className="flex min-h-dvh bg-canvas">
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2">
-        ข้ามไปเนื้อหาหลัก
+        {t('ข้ามไปเนื้อหาหลัก')}
       </a>
 
       <aside className="sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col border-r border-border bg-surface md:flex xl:w-60">
@@ -111,7 +113,7 @@ export default function AdminLayout() {
           </NavLink>
           <span className="hidden xl:block"><Brand to="/admin" suffix={roleLabel} /></span>
         </div>
-        <nav aria-label="เมนูเจ้าหน้าที่" className="flex-1 px-3 py-4">
+        <nav aria-label={t("เมนูเจ้าหน้าที่")} className="flex-1 px-3 py-4">
           <ul className="space-y-1">
             {nav.map((n) => (
               <li key={n.to}>
@@ -124,9 +126,9 @@ export default function AdminLayout() {
           </ul>
         </nav>
         <div className="border-t border-border p-3">
-          <NavLink to="/" className={railLink({ isActive: false })} title="กลับหน้านักศึกษา">
+          <NavLink to="/" className={railLink({ isActive: false })} title={t("กลับหน้านักศึกษา")}>
             <ChevronLeft className="size-5 shrink-0" aria-hidden="true" />
-            <span className="sr-only xl:not-sr-only">หน้านักศึกษา</span>
+            <span className="sr-only xl:not-sr-only">{t('หน้านักศึกษา')}</span>
           </NavLink>
         </div>
       </aside>
@@ -137,10 +139,11 @@ export default function AdminLayout() {
             <span className="md:hidden"><Brand to="/admin" suffix={roleLabel} /></span>
             <p className="hidden items-center gap-2 text-sm text-ink-muted md:flex">
               <span className="size-2 rounded-full bg-crowd-low" aria-hidden="true" />
-              {admin ? 'ผู้ดูแลระบบ · จัดการพื้นที่ สิทธิ์ และนโยบายได้' : 'เจ้าหน้าที่ · สแกนเช็กอินและดูแลพื้นที่'}
+              {admin ? t('ผู้ดูแลระบบ · จัดการพื้นที่ สิทธิ์ และนโยบายได้') : t('เจ้าหน้าที่ · สแกนเช็กอินและดูแลพื้นที่')}
             </p>
             <div className="flex items-center gap-2">
               <Clock />
+              <LanguageSwitch />
               <UserMenu showAdminLink={false} />
             </div>
           </div>
@@ -150,7 +153,7 @@ export default function AdminLayout() {
         </main>
       </div>
 
-      <nav aria-label="เมนูเจ้าหน้าที่" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label={t("เมนูเจ้าหน้าที่")} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
         <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${tabs.length + (extra.length ? 1 : 0)}, minmax(0, 1fr))` }}>
           {tabs.map((n) => (
             <li key={n.to} className="flex">

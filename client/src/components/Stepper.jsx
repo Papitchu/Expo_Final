@@ -1,9 +1,10 @@
 import { Check } from 'lucide-react'
+import { t } from '../i18n/index.js'
 
 /** Numbered step indicator. `steps` = labels; `current` is 1-based. */
 export default function Stepper({ steps, current, onStep }) {
   return (
-    <nav aria-label={`ขั้นที่ ${current} จาก ${steps.length}`} className="border-b border-border px-5 py-3 md:px-6">
+    <nav aria-label={t`ขั้นที่ ${current} จาก ${steps.length}`} className="border-b border-border px-5 py-3 md:px-6">
       <ol className="flex items-center gap-2">
         {steps.map((label, i) => {
           const n = i + 1
@@ -29,7 +30,7 @@ export default function Stepper({ steps, current, onStep }) {
                 >
                   {done ? <Check className="size-4" aria-hidden="true" strokeWidth={3} /> : n}
                 </span>
-                <span className={`truncate text-sm ${active ? 'font-semibold text-ink' : 'text-ink-muted'} ${active ? '' : 'hidden sm:inline'}`}>
+                <span className={`min-w-0 text-sm leading-tight ${active ? 'font-semibold text-ink' : 'text-ink-muted'} ${active ? '' : 'hidden sm:inline'}`}>
                   {label}
                 </span>
               </button>

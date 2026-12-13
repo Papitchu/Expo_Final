@@ -46,6 +46,12 @@
   --color-crowd-high-soft: #FEE2E2;
   --color-crowd-high-ink: #991B1B;
 
+  /* Chart status fills (AnalyticsCharts): one validated trio for both themes — CVD-separated on
+     #FFF and #121215; amber is 2.94:1 on white, so every chart pairs it with labels + a table. */
+  --color-chart-good: #15803D;
+  --color-chart-warn: #CA8A04;
+  --color-chart-bad: #DC2626;
+
   --color-seat-reserved: #FEF3C7;
   --color-seat-reserved-ink: #92400E;
   --color-seat-occupied: #E4E4E7;
@@ -120,8 +126,9 @@
     --color-border-strong: #3F3F46;
     --color-border-input: #6B6B74;
     --color-ink: #FAFAFA;
-    --color-ink-muted: #A1A1AA;
-    --color-ink-subtle: #8A8A93;
+    /* Raised for APCA on dark (WCAG 2 under-reports halation): muted Lc≈70, subtle Lc≈51 on surface. */
+    --color-ink-muted: #C4C4CC;
+    --color-ink-subtle: #A1A1AA;
     --color-primary: #F97316;
     --color-primary-hover: #EA580C;
     --color-on-primary: #09090B;

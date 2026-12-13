@@ -5,12 +5,13 @@
 import { formatCountdown, STATUS_STYLE } from '../utils/seatMonitor.ts'
 import { MONITOR_STATES } from '../hooks/useSeatSessionLogic.ts'
 import type { CapacitySummary, MonitorState, MonitorView } from '../hooks/useSeatSessionLogic.ts'
+import { t } from '../i18n/index.js'
 
 const COUNTDOWN_LABEL: Partial<Record<MonitorState, string>> = {
-  RESERVED: 'เช็กอินภายใน',
-  OCCUPIED: 'เหลือ',
-  ON_BREAK: 'กลับภายใน',
-  WARNING: 'ปล่อยที่นั่งใน',
+  get RESERVED() { return t('เช็กอินภายใน') },
+  get OCCUPIED() { return t('เหลือ') },
+  get ON_BREAK() { return t('กลับภายใน') },
+  get WARNING() { return t('ปล่อยที่นั่งใน') },
 }
 
 interface StatusPillProps {
@@ -38,7 +39,7 @@ export function SeatStatusPill({ view, name, className = '' }: StatusPillProps) 
           · {countdown} {formatCountdown(view.remainingMs ?? 0)}
         </span>
       )}
-      {view.endingSoon && view.state === 'OCCUPIED' && <span className="sr-only">ใกล้หมดเวลา</span>}
+      {view.endingSoon && view.state === 'OCCUPIED' && <span className="sr-only">{t('ใกล้หมดเวลา')}</span>}
     </span>
   )
 }
@@ -65,9 +66,9 @@ export function CapacityMeter({ summary, title, className = '' }: { summary: Cap
     <div className={`space-y-2 ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
         {title && <span className="font-semibold">{title}</span>}
-        <span className="ml-auto tabular text-h3 font-semibold" aria-label={`ใช้งาน ${summary.inUse} จาก ${summary.capacity} ที่นั่ง`}>
+        <span className="ml-auto tabular text-h3 font-semibold" aria-label={t`ใช้งาน ${summary.inUse} จาก ${summary.capacity} ที่นั่ง`}>
           {summary.inUse}
-          <span className="text-base font-medium text-ink-muted">/{summary.capacity} ที่นั่ง</span>
+          <span className="text-base font-medium text-ink-muted">{t('/{0} ที่นั่ง', summary.capacity)}</span>
         </span>
       </div>
       <div
@@ -85,11 +86,11 @@ export function CapacityMeter({ summary, title, className = '' }: { summary: Cap
         )}
       </div>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted tabular">
-        <span>ว่าง {summary.available}</span>
-        <span>ใช้งาน {summary.counts.OCCUPIED}</span>
-        <span>พัก {summary.counts.ON_BREAK}</span>
-        <span>รอเช็กอิน {summary.counts.RESERVED}</span>
-        {summary.counts.WARNING > 0 && <span className="font-semibold text-status-warning-ink">ไม่อยู่ที่นั่ง {summary.counts.WARNING}</span>}
+        <span>{t('ว่าง {0}', summary.available)}</span>
+        <span>{t('ใช้งาน {0}', summary.counts.OCCUPIED)}</span>
+        <span>{t('พัก {0}', summary.counts.ON_BREAK)}</span>
+        <span>{t('รอเช็กอิน {0}', summary.counts.RESERVED)}</span>
+        {summary.counts.WARNING > 0 && <span className="font-semibold text-status-warning-ink">{t('ไม่อยู่ที่นั่ง {0}', summary.counts.WARNING)}</span>}
       </p>
     </div>
   )

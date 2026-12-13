@@ -1,4 +1,5 @@
-import { bangkokNow, dayWord } from '../../../shared/hours.js'
+import { bangkokNow, dayWord } from '../i18n/shared.js'
+import { t } from '../i18n/index.js'
 
 // Slot times are Asia/Bangkok wall-clock times (UTC+7, no DST).
 export const MIN = 60_000
@@ -22,5 +23,5 @@ export function campusNextOpenLabel(openings, now = Date.now()) {
   const first = openings.filter(Boolean).sort((a, b) => `${a.date}${a.from}`.localeCompare(`${b.date}${b.from}`))[0]
   if (!first) return ''
   const today = bangkokNow(now).date
-  return `เปิด${first.date === today ? '' : ` ${dayWord(today, first.date)}`} ${first.from} น.`
+  return t`เปิด${first.date === today ? '' : ` ${dayWord(today, first.date)}`} ${first.from} น.`
 }

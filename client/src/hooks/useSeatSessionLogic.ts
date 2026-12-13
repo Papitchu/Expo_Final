@@ -10,6 +10,7 @@
 // All times are epoch milliseconds; clock-of-day rules use Bangkok time (UTC+7, no DST).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { t } from '../i18n/index.js'
 
 /* ------------------------------------------------------------------ types */
 
@@ -164,7 +165,7 @@ export function transition(
 ): TransitionResult {
   const expired = enforceDeadlines(s, now, policy)
   if (expired.session !== s) {
-    return action.type === 'TICK' ? expired : { ...expired, error: 'รายการนี้สิ้นสุดแล้ว' }
+    return action.type === 'TICK' ? expired : { ...expired, error: t('รายการนี้สิ้นสุดแล้ว') }
   }
 
   switch (action.type) {
@@ -172,15 +173,15 @@ export function transition(
       return expired
 
     case 'CHECK_IN': {
-      if (s.status !== 'RESERVED') return refuse(s, 'เช็กอินได้เฉพาะรายการที่รอเช็กอิน')
+      if (s.status !== 'RESERVED') return refuse(s, t('เช็กอินได้เฉพาะรายการที่รอเช็กอิน'))
       if (now < s.startAt - policy.checkinEarlyMin * MIN) {
-        return refuse(s, `เช็กอินได้ก่อนเวลาเริ่มไม่เกิน ${policy.checkinEarlyMin} นาที`)
+        return refuse(s, t`เช็กอินได้ก่อนเวลาเริ่มไม่เกิน ${policy.checkinEarlyMin} นาที`)
       }
       return { session: { ...s, status: 'CHECKED_IN', checkedInAt: now, awaySince: null }, effects: [] }
     }
 
     case 'START_BREAK': {
-      if (s.status !== 'CHECKED_IN') return refuse(s, 'พักได้เมื่อเช็กอินแล้วเท่านั้น')
+      if (s.status !== 'CHECKED_IN') return refuse(s, t('พักได้เมื่อเช็กอินแล้วเท่านั้น'))
       const length = breakLengthMin(now, policy)
       return {
         session: { ...s, status: 'ON_BREAK', breakStartedAt: now, breakEndsAt: now + length * MIN, awaySince: null },
@@ -189,18 +190,18 @@ export function transition(
     }
 
     case 'RESUME': {
-      if (s.status !== 'ON_BREAK') return refuse(s, 'ไม่ได้อยู่ระหว่างพัก')
+      if (s.status !== 'ON_BREAK') return refuse(s, t('ไม่ได้อยู่ระหว่างพัก'))
       return { session: { ...s, status: 'CHECKED_IN', breakStartedAt: null, breakEndsAt: null }, effects: [] }
     }
 
     case 'CHECK_OUT': {
-      if (!isLive(s)) return refuse(s, 'เช็กเอาต์ได้เมื่อกำลังใช้งานอยู่เท่านั้น')
+      if (!isLive(s)) return refuse(s, t('เช็กเอาต์ได้เมื่อกำลังใช้งานอยู่เท่านั้น'))
       // Before the end time: no penalty, seat freed now, re-booking allowed immediately.
       return end(s, now, 'CHECKED_OUT')
     }
 
     case 'CANCEL': {
-      if (s.status !== 'RESERVED') return refuse(s, 'ยกเลิกได้เฉพาะรายการที่ยังไม่เช็กอิน')
+      if (s.status !== 'RESERVED') return refuse(s, t('ยกเลิกได้เฉพาะรายการที่ยังไม่เช็กอิน'))
       return end(s, now, 'CANCELLED')
     }
 
@@ -216,7 +217,7 @@ export function transition(
 function enforceDeadlines(s: SeatSession, now: number, policy: SessionPolicy): TransitionResult {
   if (s.status === 'RESERVED') {
     const deadline = checkinDeadline(s, policy)
-    if (now >= deadline) return violate(s, now, 'NO_SHOW', deadline, `ไม่ได้สแกนเช็กอินภายใน ${policy.checkinWindowMin} นาที`)
+    if (now >= deadline) return violate(s, now, 'NO_SHOW', deadline, t`ไม่ได้สแกนเช็กอินภายใน ${policy.checkinWindowMin} นาที`)
     return { session: s, effects: [] }
   }
 
@@ -224,16 +225,16 @@ function enforceDeadlines(s: SeatSession, now: number, policy: SessionPolicy): T
     const breakEnds = s.breakEndsAt ?? now
     // Whichever comes first: the break running out, or the booking ending while still on break.
     if (s.endAt <= breakEnds && now >= s.endAt) return end(s, now, 'ENDED_ON_BREAK')
-    if (now >= breakEnds) return violate(s, now, 'OVERTIME_BREAK', breakEnds, 'พักเกินเวลาโดยไม่กลับมาสแกน')
+    if (now >= breakEnds) return violate(s, now, 'OVERTIME_BREAK', breakEnds, t('พักเกินเวลาโดยไม่กลับมาสแกน'))
     return { session: s, effects: [] }
   }
 
   if (s.status === 'CHECKED_IN') {
-    if (now >= s.endAt) return violate(s, now, 'OVERSTAY', s.endAt, 'ไม่ได้เช็กเอาต์เมื่อหมดเวลา')
+    if (now >= s.endAt) return violate(s, now, 'OVERSTAY', s.endAt, t('ไม่ได้เช็กเอาต์เมื่อหมดเวลา'))
     if (s.awaySince) {
       const away = now - s.awaySince
       if (away >= policy.awayReleaseMin * MIN) {
-        return violate(s, now, 'ABANDONED_SEAT', s.awaySince + policy.awayReleaseMin * MIN, `ไม่อยู่ที่นั่งเกิน ${policy.awayReleaseMin} นาทีโดยไม่กดพัก`)
+        return violate(s, now, 'ABANDONED_SEAT', s.awaySince + policy.awayReleaseMin * MIN, t`ไม่อยู่ที่นั่งเกิน ${policy.awayReleaseMin} นาทีโดยไม่กดพัก`)
       }
       if (away >= policy.awayWarningMin * MIN && !s.warned?.away) {
         const minutesLeft = Math.ceil((s.awaySince + policy.awayReleaseMin * MIN - now) / MIN)
@@ -260,11 +261,11 @@ export interface MonitorView {
 }
 
 export const MONITOR_STATES: Record<MonitorState, { label: string; hint: string }> = {
-  AVAILABLE: { label: 'ว่าง', hint: 'จองหรือเข้าใช้ได้ทันที' },
-  RESERVED: { label: 'จองแล้ว · รอเช็กอิน', hint: 'ต้องสแกนเช็กอินก่อนนับถอยหลังหมด' },
-  OCCUPIED: { label: 'ใช้งานอยู่', hint: 'แสดงเวลาที่เหลือของผู้ใช้' },
-  ON_BREAK: { label: 'พักชั่วคราว', hint: 'นับถอยหลังเวลาพัก' },
-  WARNING: { label: 'ไม่อยู่ที่นั่ง', hint: 'ไม่อยู่เกิน 15 นาทีโดยไม่กดพัก · ครบ 20 นาทีจะปล่อยที่นั่งและหักเครดิต' },
+  AVAILABLE: { get label() { return t('ว่าง') }, get hint() { return t('จองหรือเข้าใช้ได้ทันที') } },
+  RESERVED: { get label() { return t('จองแล้ว · รอเช็กอิน') }, get hint() { return t('ต้องสแกนเช็กอินก่อนนับถอยหลังหมด') } },
+  OCCUPIED: { get label() { return t('ใช้งานอยู่') }, get hint() { return t('แสดงเวลาที่เหลือของผู้ใช้') } },
+  ON_BREAK: { get label() { return t('พักชั่วคราว') }, get hint() { return t('นับถอยหลังเวลาพัก') } },
+  WARNING: { get label() { return t('ไม่อยู่ที่นั่ง') }, get hint() { return t('ไม่อยู่เกิน 15 นาทีโดยไม่กดพัก · ครบ 20 นาทีจะปล่อยที่นั่งและหักเครดิต') } },
 }
 
 /** The monitor state for one seat. `null` (no session) or an ended session is AVAILABLE. */
@@ -307,7 +308,7 @@ export function aggregateCapacity(
   const inUse = Math.min(capacity, counts.RESERVED + counts.OCCUPIED + counts.ON_BREAK + counts.WARNING)
   const available = Math.max(0, capacity - inUse)
   counts.AVAILABLE = available
-  return { capacity, counts, inUse, available, label: `${inUse}/${capacity} ที่นั่ง` }
+  return { capacity, counts, inUse, available, label: t`${inUse}/${capacity} ที่นั่ง` }
 }
 
 /* ------------------------------------------------------------------ hook */

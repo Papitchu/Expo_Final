@@ -1,8 +1,9 @@
 import { ClipboardList } from 'lucide-react'
 import { spaceFacilities, spaceRules } from '../utils/amenities.js'
+import { t } from '../i18n/index.js'
 
 /** Facilities as icon chips. Renders nothing when the space lists none. */
-export function FacilityList({ space, title = 'สิ่งอำนวยความสะดวก', className = '' }) {
+export function FacilityList({ space, title = t('สิ่งอำนวยความสะดวก'), className = '' }) {
   const items = spaceFacilities(space)
   if (!items.length) return null
   return (
@@ -48,8 +49,8 @@ export function RuleList({ space, prominent = false, className = '' }) {
   )
   if (!prominent) {
     return (
-      <section aria-label="กฎการใช้พื้นที่" className={className}>
-        <h3 className="mb-2 text-sm font-semibold">กฎการใช้พื้นที่</h3>
+      <section aria-label={t("กฎการใช้พื้นที่")} className={className}>
+        <h3 className="mb-2 text-sm font-semibold">{t('กฎการใช้พื้นที่')}</h3>
         {list}
       </section>
     )
@@ -58,7 +59,7 @@ export function RuleList({ space, prominent = false, className = '' }) {
     <section aria-labelledby="space-rules-title" className={`rounded-card border border-primary/30 bg-primary-soft/40 p-4 ${className}`}>
       <h3 id="space-rules-title" className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <ClipboardList className="size-4 text-primary-ink" aria-hidden="true" />
-        กฎของพื้นที่นี้ · โปรดอ่านก่อนยืนยัน
+        {t('กฎของพื้นที่นี้ · โปรดอ่านก่อนยืนยัน')}
       </h3>
       {list}
     </section>

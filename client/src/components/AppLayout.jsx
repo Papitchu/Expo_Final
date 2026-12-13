@@ -9,14 +9,16 @@ import { getCredit, useCreditEnabled } from '../services/features.js'
 import { myBookings } from '../services/bookings.js'
 import Brand from './Brand.jsx'
 import UserMenu from './UserMenu.jsx'
+import LanguageSwitch from './LanguageSwitch.jsx'
+import { t } from '../i18n/index.js'
 
 const NAV = [
-  { to: '/', label: 'หน้าหลัก', icon: Map, end: true },
-  { to: '/book', label: 'จองที่นั่ง', icon: Armchair },
-  { to: '/my-bookings', label: 'การจองของฉัน', icon: CalendarCheck },
+  { to: '/', get label() { return t('หน้าหลัก') }, icon: Map, end: true },
+  { to: '/book', get label() { return t('จองที่นั่ง') }, icon: Armchair },
+  { to: '/my-bookings', get label() { return t('การจองของฉัน') }, icon: CalendarCheck },
 ]
 // Staff and admins get their workspace as a first-class tab instead of a menu item.
-const STAFF_ITEM = { to: '/admin', label: 'เจ้าหน้าที่', icon: ShieldCheck }
+const STAFF_ITEM = { to: '/admin', get label() { return t('เจ้าหน้าที่') }, icon: ShieldCheck }
 
 function useScrolled() {
   const [scrolled, setScrolled] = useState(false)
@@ -34,9 +36,9 @@ function CreditChip({ score }) {
     <Link
       to="/my-bookings#credit"
       className="hidden min-h-10 items-center gap-2 rounded-pill border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink lg:inline-flex"
-      aria-label={`คะแนนเครดิต ${score} จาก 100`}
+      aria-label={t`คะแนนเครดิต ${score} จาก 100`}
     >
-      <span className="text-ink-subtle">เครดิต</span>
+      <span className="text-ink-subtle">{t('เครดิต')}</span>
       <span className="tabular text-base font-bold text-ink">{score}</span>
     </Link>
   )
@@ -61,7 +63,7 @@ export default function AppLayout() {
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2 focus:shadow-raised"
         >
-          ข้ามไปเนื้อหาหลัก
+          {t('ข้ามไปเนื้อหาหลัก')}
         </a>
 
         <header
@@ -72,7 +74,7 @@ export default function AppLayout() {
           <div className="mx-auto flex h-topbar max-w-content items-center justify-between gap-4 px-4 md:px-6 xl:px-8">
             <Brand />
 
-            <nav aria-label="เมนูหลัก" className="hidden md:block">
+            <nav aria-label={t("เมนูหลัก")} className="hidden md:block">
               <ul className="flex items-center gap-1">
                 {nav.map((item) => (
                   <li key={item.to}>
@@ -93,7 +95,8 @@ export default function AppLayout() {
               </ul>
             </nav>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
+              <LanguageSwitch />
               {credit && <CreditChip score={credit.score} />}
               <UserMenu />
             </div>
@@ -106,13 +109,13 @@ export default function AppLayout() {
 
         <footer className="hidden border-t border-border md:block">
           <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-2 px-6 py-6 text-sm text-ink-subtle xl:px-8">
-            <span>Seatsense · พื้นที่อ่านหนังสือและทำงาน KMUTT บางมด</span>
-            <span>เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)</span>
+            <span>{t('Seatsense · พื้นที่อ่านหนังสือและทำงาน KMUTT บางมด')}</span>
+            <span>{t('เวลาทั้งหมดเป็นเวลาประเทศไทย (UTC+7)')}</span>
           </div>
         </footer>
 
         <nav
-          aria-label="เมนูหลัก"
+          aria-label={t("เมนูหลัก")}
           className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
         >
           <ul className="grid h-tabbar" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>

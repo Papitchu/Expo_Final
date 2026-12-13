@@ -17,6 +17,7 @@ import { fullSeatId } from '../utils/seats.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { usePolicy } from '../services/features.js'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
+import { t } from '../i18n/index.js'
 
 
 export default function BookingDetailPage() {
@@ -38,7 +39,7 @@ export default function BookingDetailPage() {
 
   const back = (
     <Link to="/my-bookings" className="inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-ink-muted no-underline hover:text-ink">
-      <ArrowLeft className="size-4" aria-hidden="true" /> การจองของฉัน
+      <ArrowLeft className="size-4" aria-hidden="true" /> {t('การจองของฉัน')}
     </Link>
   )
 
@@ -110,11 +111,11 @@ export default function BookingDetailPage() {
             <section aria-labelledby="checkin-qr-title" className="grid items-center gap-5 rounded-card bg-surface-2 p-5 md:grid-cols-[auto_1fr]">
               <CheckinQR booking={booking} />
               <div className="space-y-1">
-                <h2 id="checkin-qr-title" className="text-h3 font-semibold">QR เช็กอิน</h2>
+                <h2 id="checkin-qr-title" className="text-h3 font-semibold">{t('QR เช็กอิน')}</h2>
                 <p className="text-sm text-ink-muted">
                   {staffCheckin
-                    ? 'เมื่อถึงเวลา ให้ทุกคนในกลุ่มมาพร้อมกันและแสดง QR นี้กับเจ้าหน้าที่ เจ้าหน้าที่จะนับจำนวนคนและยืนยันการเช็กอิน'
-                    : 'แสดง QR นี้กับเจ้าหน้าที่ หรือกดปุ่มเช็กอินด้านล่างเมื่อถึงที่นั่ง'}
+                    ? t('เมื่อถึงเวลา ให้ทุกคนในกลุ่มมาพร้อมกันและแสดง QR นี้กับเจ้าหน้าที่ เจ้าหน้าที่จะนับจำนวนคนและยืนยันการเช็กอิน')
+                    : t('แสดง QR นี้กับเจ้าหน้าที่ หรือกดปุ่มเช็กอินด้านล่างเมื่อถึงที่นั่ง')}
                 </p>
               </div>
             </section>
@@ -122,24 +123,24 @@ export default function BookingDetailPage() {
           {ended && (
             <Callout tone={ended.penalty ? 'warning' : 'neutral'} icon={ended.penalty ? AlertTriangle : LogOut} title={ended.title}>
               {ended.detail}
-              <Link to="/book" className="ml-2 font-semibold underline underline-offset-4">จองที่นั่งใหม่</Link>
+              <Link to="/book" className="ml-2 font-semibold underline underline-offset-4">{t('จองที่นั่งใหม่')}</Link>
             </Callout>
           )}
           {booking.status === 'expired' && (
-            <Callout tone="danger" icon={XCircle}>สมาชิกไม่ครบ {groupMinimum(booking.space)} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว</Callout>
+            <Callout tone="danger" icon={XCircle}>{t('สมาชิกไม่ครบ {0} คนภายในเวลาที่กำหนด ห้องถูกปล่อยคืนแล้ว', groupMinimum(booking.space))}</Callout>
           )}
 
           <DetailList
             items={[
-              ['รหัสการจอง', <span key="id" className="font-mono">{booking.id}</span>],
-              ['สถานที่', `${booking.space?.building} · ${booking.space?.floor}`],
-              booking.seatId && ['ที่นั่ง', <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
-              !booking.seatId && booking.walkInZoneId && ['โซน Walk-in', booking.zoneName],
-              ['จองเมื่อ', formatTimestamp(booking.createdAt)],
-              booking.checkedInAt && ['เช็กอินเมื่อ', formatTimestamp(booking.checkedInAt)],
-              booking.checkedOutAt && ['เช็กเอาต์เมื่อ', formatTimestamp(booking.checkedOutAt)],
-              booking.checkedInCount && staffCheckin && ['จำนวนที่มาเช็กอิน', `${booking.checkedInCount} คน`],
-              booking.category === 'meeting' && ['สมาชิก', booking.participantEmails.join(', ')],
+              [t('รหัสการจอง'), <span key="id" className="font-mono">{booking.id}</span>],
+              [t('สถานที่'), `${booking.space?.building} · ${t(booking.space?.floor)}`],
+              booking.seatId && [t('ที่นั่ง'), <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
+              !booking.seatId && booking.walkInZoneId && [t('โซน Walk-in'), booking.zoneName],
+              [t('จองเมื่อ'), formatTimestamp(booking.createdAt)],
+              booking.checkedInAt && [t('เช็กอินเมื่อ'), formatTimestamp(booking.checkedInAt)],
+              booking.checkedOutAt && [t('เช็กเอาต์เมื่อ'), formatTimestamp(booking.checkedOutAt)],
+              booking.checkedInCount && staffCheckin && [t('จำนวนที่มาเช็กอิน'), t`${booking.checkedInCount} คน`],
+              booking.category === 'meeting' && [t('สมาชิก'), booking.participantEmails.join(', ')],
             ]}
           />
 
@@ -155,7 +156,7 @@ export default function BookingDetailPage() {
           {canCancel && (
             <div className="mt-8 flex justify-end border-t border-border pt-4">
               <Button variant="danger-ghost" icon={XCircle} disabled={busy} onClick={() => setConfirming(true)} className="px-3 text-sm">
-                ยกเลิกการจอง
+                {t('ยกเลิกการจอง')}
               </Button>
             </div>
           )}
@@ -164,16 +165,16 @@ export default function BookingDetailPage() {
 
       {confirming && (
         <ConfirmDialog
-          title="ยกเลิกการจองนี้?"
-          confirmLabel="ยกเลิกการจอง"
-          cancelLabel="เก็บการจองไว้"
+          title={t("ยกเลิกการจองนี้?")}
+          confirmLabel={t("ยกเลิกการจอง")}
+          cancelLabel={t("เก็บการจองไว้")}
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={() => run(cancelBooking)}
         >
-          <p>ที่นั่งจะถูกปล่อยให้คนอื่นจองต่อทันที ยกเลิกแล้วกู้คืนไม่ได้</p>
+          <p>{t('ที่นั่งจะถูกปล่อยให้คนอื่นจองต่อทันที ยกเลิกแล้วกู้คืนไม่ได้')}</p>
           {creditOn && (
-            <p>ยกเลิกภายใน {POLICY.lateCancelMin} นาทีก่อนเริ่มรอบ = ยกเลิกกระชั้นชิด ({POLICY.points.lateCancel} คะแนน)</p>
+            <p>{t('ยกเลิกภายใน {0} นาทีก่อนเริ่มรอบ = ยกเลิกกระชั้นชิด ({1} คะแนน)', POLICY.lateCancelMin, POLICY.points.lateCancel)}</p>
           )}
         </ConfirmDialog>
       )}

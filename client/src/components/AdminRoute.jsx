@@ -5,6 +5,7 @@ import { useAuth } from '../context/auth.js'
 import { devEvent } from '../utils/devMonitor.js'
 import { isAdmin, isStaff } from '../utils/roles.js'
 import { EmptyState, LinkButton } from './ui.jsx'
+import { t } from '../i18n/index.js'
 
 /**
  * Gate for /admin. Staff and admins get in; `adminOnly` routes (managing spaces and photos)
@@ -22,10 +23,10 @@ export default function AdminRoute({ adminOnly = false }) {
     <div className="mx-auto max-w-lg px-4 py-16">
       <EmptyState
         icon={ShieldAlert}
-        title={adminOnly ? 'เฉพาะผู้ดูแลระบบ' : 'เฉพาะเจ้าหน้าที่'}
-        action={<LinkButton to={adminOnly ? '/admin' : '/'}>{adminOnly ? 'กลับพื้นที่เจ้าหน้าที่' : 'กลับหน้าหลัก'}</LinkButton>}
+        title={adminOnly ? t('เฉพาะผู้ดูแลระบบ') : t('เฉพาะเจ้าหน้าที่')}
+        action={<LinkButton to={adminOnly ? '/admin' : '/'}>{adminOnly ? t('กลับพื้นที่เจ้าหน้าที่') : t('กลับหน้าหลัก')}</LinkButton>}
       >
-        บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้ ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์
+        {t('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้ ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์')}
       </EmptyState>
     </div>
   )

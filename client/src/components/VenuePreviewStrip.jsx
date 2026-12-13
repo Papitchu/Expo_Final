@@ -7,6 +7,7 @@ import { buttonClass } from './buttonClass.js'
 import { EmptyState, SectionTitle } from './ui.jsx'
 import VenueThumb from './VenueThumb.jsx'
 import { Armchair } from 'lucide-react'
+import { t } from '../i18n/index.js'
 
 /**
  * The 3–4 venues with the most room right now, open buildings first. `closed` = every building
@@ -24,16 +25,16 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
         id="preview-title"
         action={
           <Link to="/book" className="inline-flex min-h-tap items-center gap-1 font-semibold text-primary-ink no-underline hover:underline underline-offset-4">
-            ดูพื้นที่ทั้งหมด <ArrowRight className="size-4" aria-hidden="true" />
+            {t('ดูพื้นที่ทั้งหมด')} <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         }
       >
-        {closed ? 'จองล่วงหน้าสำหรับรอบถัดไป' : 'ว่างที่สุดตอนนี้'}
+        {closed ? t('จองล่วงหน้าสำหรับรอบถัดไป') : t('ว่างที่สุดตอนนี้')}
       </SectionTitle>
 
       {top.length === 0 ? (
         <div className="card">
-          <EmptyState icon={Armchair} title="ตอนนี้ทุกพื้นที่เต็ม">ลองเลือกรอบถัดไปในหน้าจองที่นั่ง</EmptyState>
+          <EmptyState icon={Armchair} title={t("ตอนนี้ทุกพื้นที่เต็ม")}>{t('ลองเลือกรอบถัดไปในหน้าจองที่นั่ง')}</EmptyState>
         </div>
       ) : (
         <ul className="card divide-y divide-border">
@@ -45,20 +46,20 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
               <li key={s.id} className="flex items-center gap-3 p-3 sm:gap-4 md:p-4">
                 <VenueThumb space={s} className="h-16 w-20 shrink-0 rounded-control md:h-[76px] md:w-28" />
                 <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-semibold text-ink">{s.name}</span>
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="min-w-0 break-words font-semibold text-ink">{s.name}</span>
                     {i === 0 && (
-                      <span className="shrink-0 rounded-pill border border-primary/60 px-2 py-px text-xs font-semibold text-primary-ink">แนะนำ</span>
+                      <span className="shrink-0 rounded-pill border border-primary/60 px-2 py-px text-xs font-semibold text-primary-ink">{t('แนะนำ')}</span>
                     )}
                   </p>
-                  <p className="truncate text-sm text-ink-muted">
-                    {categoryLabel(s.category)} · {s.building} {s.floor}
+                  <p className="break-words text-sm text-ink-muted">
+                    {categoryLabel(s.category)} · {s.building} {t(s.floor)}
                   </p>
                   <p className="mt-0.5 text-sm text-ink tabular">
-                    {shut ? `${s.capacity} ที่นั่ง` : <>ว่าง <strong className="font-semibold">{free}</strong> จาก {s.capacity} ที่นั่ง</>}
+                    {shut ? t`${s.capacity} ที่นั่ง` : <>{t('ว่าง')} <strong className="font-semibold">{free}</strong> {t('จาก {0} ที่นั่ง', s.capacity)}</>}
                   </p>
                   {tags.length > 0 && (
-                    <ul className="mt-2 hidden flex-wrap gap-1.5 sm:flex" aria-label="สิ่งอำนวยความสะดวก">
+                    <ul className="mt-2 hidden flex-wrap gap-1.5 sm:flex" aria-label={t("สิ่งอำนวยความสะดวก")}>
                       {tags.map(({ value, label, Icon }) => (
                         <li key={value} className="inline-flex h-6 items-center gap-1 rounded-pill border border-border px-2 text-xs text-ink-muted">
                           <Icon className="size-3.5" aria-hidden="true" />
@@ -73,8 +74,8 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
                     <CrowdBadge density={s.density} />
                   </div>
                 )}
-                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={`จอง ${s.name}`} className={buttonClass('primary', 'shrink-0 px-5 font-bold')}>
-                  จอง
+                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={t`จอง ${s.name}`} className={buttonClass('primary', 'shrink-0 px-5 font-bold')}>
+                  {t('จอง')}
                 </Link>
               </li>
             )

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/auth.js'
 import { useTheme } from '../hooks/useTheme.js'
 import { isStaff } from '../utils/roles.js'
+import { t } from '../i18n/index.js'
 
 function initials(user) {
   const base = user?.name || user?.email || '?'
@@ -40,7 +41,7 @@ export default function UserMenu({ showAdminLink = true }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label="บัญชีของฉัน"
+        aria-label={t("บัญชีของฉัน")}
         onClick={() => setOpen((v) => !v)}
         className="grid size-11 place-items-center rounded-full"
       >
@@ -56,19 +57,19 @@ export default function UserMenu({ showAdminLink = true }) {
           className="absolute right-0 top-full z-40 mt-2 w-72 rounded-card bg-surface p-2 shadow-raised ring-1 ring-border [animation:fade-in_150ms_ease-out]"
         >
           <div className="px-3 pt-2 pb-3">
-            <p className="truncate font-semibold">{user?.name}</p>
-            <p className="truncate text-sm text-ink-muted">{user?.email}</p>
+            <p className="break-words font-semibold">{user?.name}</p>
+            <p className="break-all text-sm text-ink-muted">{user?.email}</p>
           </div>
           <div className="h-px bg-border" />
           <div className="py-1">
             <button type="button" role="menuitem" className={item} onClick={toggle}>
               {theme === 'dark' ? <Sun className="size-5 text-ink-muted" aria-hidden="true" /> : <Moon className="size-5 text-ink-muted" aria-hidden="true" />}
-              {theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
+              {theme === 'dark' ? t('โหมดสว่าง') : t('โหมดมืด')}
             </button>
             {showAdminLink && isStaff(user) && (
               <Link role="menuitem" to="/admin" className={item} onClick={() => setOpen(false)}>
                 <LayoutDashboard className="size-5 text-ink-muted" aria-hidden="true" />
-                <span className="flex-1">พื้นที่เจ้าหน้าที่</span>
+                <span className="flex-1">{t('พื้นที่เจ้าหน้าที่')}</span>
               </Link>
             )}
           </div>
@@ -76,7 +77,7 @@ export default function UserMenu({ showAdminLink = true }) {
           <div className="pt-1">
             <button type="button" role="menuitem" className={`${item} text-danger hover:bg-danger-soft`} onClick={logout}>
               <LogOut className="size-5" aria-hidden="true" />
-              ออกจากระบบ
+              {t('ออกจากระบบ')}
             </button>
           </div>
         </div>

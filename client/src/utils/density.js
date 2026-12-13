@@ -1,4 +1,5 @@
 import { buildingPosition } from './geo.js'
+import { t } from '../i18n/index.js'
 
 /**
  * Crowd level for an occupancy ratio (0–1). Thresholds 50% / 80% (.impeccable/design-full.md §3).
@@ -7,10 +8,10 @@ import { buildingPosition } from './geo.js'
 export function crowdLevel(density) {
   const ratio = Number.isFinite(density) ? Math.max(0, density) : 0
   const pct = Math.min(100, Math.round(ratio * 100))
-  if (ratio >= 1) return { level: 'high', label: 'เต็ม', pct }
-  if (ratio >= 0.8) return { level: 'high', label: 'หนาแน่น', pct }
-  if (ratio >= 0.5) return { level: 'moderate', label: 'ปานกลาง', pct }
-  return { level: 'low', label: 'ว่าง', pct }
+  if (ratio >= 1) return { level: 'high', label: t('เต็ม'), pct }
+  if (ratio >= 0.8) return { level: 'high', label: t('หนาแน่น'), pct }
+  if (ratio >= 0.5) return { level: 'moderate', label: t('ปานกลาง'), pct }
+  return { level: 'low', label: t('ว่าง'), pct }
 }
 
 

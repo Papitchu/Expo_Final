@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 const EARTH_RADIUS_M = 6_371_000
 const toRad = (deg) => (deg * Math.PI) / 180
 
@@ -11,5 +12,5 @@ export function haversine(a, b) {
 
 export function formatDistance(metres) {
   if (metres == null) return ''
-  return metres < 1000 ? `${Math.round(metres)} ม.` : `${(metres / 1000).toFixed(1)} กม.`
+  return metres < 1000 ? t`${Math.round(metres)} ม.` : t`${(metres / 1000).toFixed(1)} กม.`
 }

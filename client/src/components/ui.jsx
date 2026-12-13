@@ -2,6 +2,7 @@
 import { AlertCircle, Info, Loader2, RotateCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { buttonClass } from './buttonClass.js'
+import { t } from '../i18n/index.js'
 
 export function Button({ variant = 'primary', busy = false, icon: Icon, children, className = '', ...props }) {
   return (
@@ -140,7 +141,7 @@ export function ErrorState({ message, onRetry, className = '' }) {
       <p className="min-w-0 flex-1 font-medium">{message}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className="inline-flex min-h-tap items-center gap-1.5 rounded-control px-3 font-semibold hover:bg-danger/10">
-          <RotateCw className="size-4" aria-hidden="true" /> ลองอีกครั้ง
+          <RotateCw className="size-4" aria-hidden="true" /> {t('ลองอีกครั้ง')}
         </button>
       )}
     </div>

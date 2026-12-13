@@ -8,6 +8,7 @@ import type { FixedArea, FreeArea, SaveResult, SeatingArea, SeatingMode, SpaceCo
 import { CapacityMeter, MonitorLegend } from '../SeatMonitorStatus.tsx'
 import { STATUS_STYLE } from '../../utils/seatMonitor.ts'
 import { aggregateCapacity } from '../../hooks/useSeatSessionLogic.ts'
+import { t } from '../../i18n/index.js'
 
 export type { FixedArea, FreeArea, SaveResult, SeatingArea, SeatingMode, SpaceConfig, SpaceConfigTotals }
 
@@ -23,9 +24,9 @@ export interface AdminSpaceConfigProps {
 }
 
 const MODES: Array<{ id: SeatingMode; title: string; body: string; icon: ComponentType<{ className?: string }> }> = [
-  { id: 'FIXED_SEAT', title: 'จองระบุที่นั่ง (FIXED_SEAT)', body: 'ผู้ใช้เลือกที่นั่ง เช่น A01 · มอนิเตอร์แสดงผังที่นั่ง', icon: Grid3x3 },
-  { id: 'FREE_SEATING', title: 'Walk-in / นั่งอิสระ (FREE_SEATING)', body: 'ไม่มีหมายเลขที่นั่ง · มอนิเตอร์แสดงจำนวน เช่น 42/100', icon: Users },
-  { id: 'HYBRID', title: 'Hybrid / ผสม (HYBRID)', body: 'โซนที่นั่งตามหมายเลข + โซน Walk-in ที่มีความจุของตัวเอง', icon: Shuffle },
+  { id: 'FIXED_SEAT', get title() { return t('จองระบุที่นั่ง (FIXED_SEAT)') }, get body() { return t('ผู้ใช้เลือกที่นั่ง เช่น A01 · มอนิเตอร์แสดงผังที่นั่ง') }, icon: Grid3x3 },
+  { id: 'FREE_SEATING', get title() { return t('Walk-in / นั่งอิสระ (FREE_SEATING)') }, get body() { return t('ไม่มีหมายเลขที่นั่ง · มอนิเตอร์แสดงจำนวน เช่น 42/100') }, icon: Users },
+  { id: 'HYBRID', get title() { return t('Hybrid / ผสม (HYBRID)') }, get body() { return t('โซนที่นั่งตามหมายเลข + โซน Walk-in ที่มีความจุของตัวเอง') }, icon: Shuffle },
 ]
 
 const inputClass = (invalid: boolean) =>
@@ -104,7 +105,7 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
       setSaved(result)
       onSaved?.(result)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ')
+      setSaveError(err instanceof Error ? err.message : t('บันทึกไม่สำเร็จ'))
     } finally {
       setBusy(false)
     }
@@ -113,19 +114,19 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id={`${uid}-name`} label="ชื่อพื้นที่" error={shown('name')}>
+        <Field id={`${uid}-name`} label={t("ชื่อพื้นที่")} error={shown('name')}>
           {(p) => <input {...p} value={config.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />}
         </Field>
-        <Field id={`${uid}-floor`} label="ชั้น" error={shown('floor')}>
+        <Field id={`${uid}-floor`} label={t("ชั้น")} error={shown('floor')}>
           {(p) => <input {...p} value={config.floor} maxLength={40} onChange={(e) => patch({ floor: e.target.value })} />}
         </Field>
-        <Field id={`${uid}-desc`} label="คำอธิบาย" hint="แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง" className="sm:col-span-2">
+        <Field id={`${uid}-desc`} label={t("คำอธิบาย")} hint={t("แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง")} className="sm:col-span-2">
           {(p) => <textarea {...p} rows={2} maxLength={500} value={config.description} className={`${p.className} h-auto py-2`} onChange={(e) => patch({ description: e.target.value })} />}
         </Field>
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="mb-2 font-semibold">รูปแบบที่นั่ง</legend>
+        <legend className="mb-2 font-semibold">{t('รูปแบบที่นั่ง')}</legend>
         <div role="radiogroup" className="grid gap-3 md:grid-cols-3">
           {MODES.map((m) => {
             const active = config.mode === m.id
@@ -154,9 +155,9 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
 
       <section aria-labelledby={`${uid}-areas`} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id={`${uid}-areas`} className="font-semibold">โซนและความจุ</h3>
+          <h3 id={`${uid}-areas`} className="font-semibold">{t('โซนและความจุ')}</h3>
           <p className="text-sm text-ink-muted tabular">
-            รวม {totals.capacity} ที่ · ตามหมายเลข {totals.fixedSeats} · นั่งอิสระ {totals.freeCapacity}
+            {t('รวม {0} ที่ · ตามหมายเลข {1} · นั่งอิสระ {2}', totals.capacity, totals.fixedSeats, totals.freeCapacity)}
           </p>
         </div>
 
@@ -169,33 +170,33 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
                 <div className="flex items-center justify-between gap-2">
                   <span className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 text-xs font-semibold ${a.kind === 'FIXED' ? 'bg-surface-2 text-ink-muted' : 'bg-status-available-soft text-status-available-ink'}`}>
                     {a.kind === 'FIXED' ? <Armchair className="size-3.5" aria-hidden="true" /> : <Users className="size-3.5" aria-hidden="true" />}
-                    {a.kind === 'FIXED' ? 'ที่นั่งตามหมายเลข' : 'นั่งอิสระ'}
+                    {a.kind === 'FIXED' ? t('ที่นั่งตามหมายเลข') : t('นั่งอิสระ')}
                   </span>
                   {removable && (
                     <button type="button" onClick={() => removeArea(a.key)} className="inline-flex min-h-tap items-center gap-1.5 rounded-control px-3 text-sm font-semibold text-danger hover:bg-danger-soft">
-                      <Trash2 className="size-4" aria-hidden="true" /> ลบโซน
+                      <Trash2 className="size-4" aria-hidden="true" /> {t('ลบโซน')}
                     </button>
                   )}
                 </div>
 
                 <div className={`grid gap-3 ${a.kind === 'FIXED' ? 'sm:grid-cols-4' : 'sm:grid-cols-2'}`}>
-                  <Field id={`${uid}-${a.key}-name`} label="ชื่อโซน" error={shown(`${a.key}.name`)} className={a.kind === 'FIXED' ? 'sm:col-span-4 lg:col-span-1' : ''}>
+                  <Field id={`${uid}-${a.key}-name`} label={t("ชื่อโซน")} error={shown(`${a.key}.name`)} className={a.kind === 'FIXED' ? 'sm:col-span-4 lg:col-span-1' : ''}>
                     {(p) => <input {...p} value={a.name} maxLength={80} onChange={(e) => patchArea(a.key, { name: e.target.value })} />}
                   </Field>
                   {a.kind === 'FIXED' ? (
                     <>
-                      <Field id={`${uid}-${a.key}-prefix`} label="อักษรนำ" error={shown(`${a.key}.prefix`)}>
+                      <Field id={`${uid}-${a.key}-prefix`} label={t("อักษรนำ")} error={shown(`${a.key}.prefix`)}>
                         {(p) => <input {...p} value={a.prefix} maxLength={9} autoCapitalize="characters" onChange={(e) => patchArea(a.key, { prefix: e.target.value.toUpperCase() })} />}
                       </Field>
-                      <Field id={`${uid}-${a.key}-start`} label="เลขเริ่ม" error={shown(`${a.key}.start`)}>
+                      <Field id={`${uid}-${a.key}-start`} label={t("เลขเริ่ม")} error={shown(`${a.key}.start`)}>
                         {(p) => <input {...p} type="number" inputMode="numeric" min={0} max={999} value={Number.isNaN(a.start) ? '' : a.start} onChange={(e) => patchArea(a.key, { start: int(e.target.value) })} />}
                       </Field>
-                      <Field id={`${uid}-${a.key}-count`} label="จำนวนที่นั่ง" error={shown(`${a.key}.count`)}>
+                      <Field id={`${uid}-${a.key}-count`} label={t("จำนวนที่นั่ง")} error={shown(`${a.key}.count`)}>
                         {(p) => <input {...p} type="number" inputMode="numeric" min={1} max={200} value={Number.isNaN(a.count) ? '' : a.count} onChange={(e) => patchArea(a.key, { count: int(e.target.value) })} />}
                       </Field>
                     </>
                   ) : (
-                    <Field id={`${uid}-${a.key}-capacity`} label="ความจุ (คน)" error={shown(`${a.key}.capacity`)} hint="มอนิเตอร์จะแสดงจำนวนที่ใช้ เช่น 42/100">
+                    <Field id={`${uid}-${a.key}-capacity`} label={t("ความจุ (คน)")} error={shown(`${a.key}.capacity`)} hint={t("มอนิเตอร์จะแสดงจำนวนที่ใช้ เช่น 42/100")}>
                       {(p) => <input {...p} type="number" inputMode="numeric" min={1} max={500} value={Number.isNaN(a.capacity) ? '' : a.capacity} onChange={(e) => patchArea(a.key, { capacity: int(e.target.value) })} />}
                     </Field>
                   )}
@@ -203,9 +204,9 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
 
                 {/* Monitor preview: what this area looks like on the live floor monitor. */}
                 <div className="rounded-control bg-surface-2 p-3">
-                  <p className="mb-2 text-xs font-medium text-ink-muted">ตัวอย่างบนมอนิเตอร์</p>
+                  <p className="mb-2 text-xs font-medium text-ink-muted">{t('ตัวอย่างบนมอนิเตอร์')}</p>
                   {a.kind === 'FIXED' ? (
-                    <div className="flex flex-wrap gap-1.5" aria-label={`ที่นั่ง ${labels[0] ?? ''}–${labels[labels.length - 1] ?? ''}`}>
+                    <div className="flex flex-wrap gap-1.5" aria-label={t`ที่นั่ง ${labels[0] ?? ''}–${labels[labels.length - 1] ?? ''}`}>
                       {labels.slice(0, 24).map((l) => (
                         <span key={l} className={`grid h-8 min-w-11 place-items-center rounded-[6px] px-1 text-xs font-semibold tabular ${STATUS_STYLE.AVAILABLE.pill}`}>{l}</span>
                       ))}
@@ -222,13 +223,13 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
 
         <div className="flex flex-wrap gap-2">
           {config.mode !== 'FREE_SEATING' && (
-            <button type="button" onClick={() => patch({ areas: [...config.areas.filter((x) => x.kind === 'FIXED'), fixedArea(nextPrefix(), `โซน ${nextPrefix()}`), ...config.areas.filter((x) => x.kind === 'FREE')] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
-              <Plus className="size-4" aria-hidden="true" /> เพิ่มโซนที่นั่ง
+            <button type="button" onClick={() => patch({ areas: [...config.areas.filter((x) => x.kind === 'FIXED'), fixedArea(nextPrefix(), t`โซน ${nextPrefix()}`), ...config.areas.filter((x) => x.kind === 'FREE')] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
+              <Plus className="size-4" aria-hidden="true" /> {t('เพิ่มโซนที่นั่ง')}
             </button>
           )}
           {config.mode !== 'FIXED_SEAT' && (
-            <button type="button" onClick={() => patch({ areas: [...config.areas, freeArea(`โซน Walk-in ${freeCount + 1}`)] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
-              <Plus className="size-4" aria-hidden="true" /> เพิ่มโซน Walk-in
+            <button type="button" onClick={() => patch({ areas: [...config.areas, freeArea(t`โซน Walk-in ${freeCount + 1}`)] })} className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2">
+              <Plus className="size-4" aria-hidden="true" /> {t('เพิ่มโซน Walk-in')}
             </button>
           )}
         </div>
@@ -237,18 +238,18 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
 
       {saveError && <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm font-medium text-danger">{saveError}</p>}
       {touched && Object.keys(errors).length > 0 && (
-        <p role="alert" className="text-sm font-medium text-danger">แก้ช่องที่มีข้อความสีแดง {Object.keys(errors).length} ช่องก่อนบันทึก</p>
+        <p role="alert" className="text-sm font-medium text-danger">{t('แก้ช่องที่มีข้อความสีแดง {0} ช่องก่อนบันทึก', Object.keys(errors).length)}</p>
       )}
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
         <p role="status" aria-live="polite" className="mr-auto text-sm text-success">
-          {saved ? `บันทึกแล้ว · ${totals.capacity} ที่` : ''}
+          {saved ? t`บันทึกแล้ว · ${totals.capacity} ที่` : ''}
         </p>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="inline-flex min-h-tap items-center rounded-control px-5 font-semibold text-ink-muted hover:bg-surface-2 hover:text-ink">ยกเลิก</button>
+          <button type="button" onClick={onCancel} className="inline-flex min-h-tap items-center rounded-control px-5 font-semibold text-ink-muted hover:bg-surface-2 hover:text-ink">{t('ยกเลิก')}</button>
         )}
         <button type="submit" disabled={busy} aria-busy={busy} className="inline-flex min-h-tap items-center rounded-control bg-primary px-5 font-semibold text-on-primary shadow-xs hover:bg-primary-hover disabled:opacity-45">
-          {busy ? 'กำลังบันทึก…' : 'บันทึกพื้นที่'}
+          {busy ? t('กำลังบันทึก…') : t('บันทึกพื้นที่')}
         </button>
       </div>
     </form>

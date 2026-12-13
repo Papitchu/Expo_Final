@@ -3,6 +3,7 @@ import { TIER_TEXT } from '../services/policy.js'
 import { usePolicy } from '../services/features.js'
 import { formatTimestamp } from '../utils/format.js'
 import { Badge } from './ui.jsx'
+import { t } from '../i18n/index.js'
 
 function Gauge({ score }) {
   // Semicircle 0–100; arc colored by tier band, needle at score.
@@ -32,7 +33,7 @@ export default function CreditScoreCard({ credit }) {
   return (
     <section id="credit" aria-labelledby="credit-title" className="card scroll-mt-24 p-5 md:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="credit-title" className="text-h3 font-semibold">คะแนนเครดิต</h2>
+        <h2 id="credit-title" className="text-h3 font-semibold">{t('คะแนนเครดิต')}</h2>
         <Badge tone={tone}>{tier.label}</Badge>
       </div>
 
@@ -40,33 +41,33 @@ export default function CreditScoreCard({ credit }) {
         <Gauge score={credit.score} />
         <p className="-mt-12 text-[40px] leading-none font-bold tabular">{credit.score}</p>
         <p className="mt-1 text-sm text-ink-muted">
-          จาก 100 · {credit.tier === 'suspended' && credit.suspendedUntil ? `งดจองถึง ${formatTimestamp(credit.suspendedUntil)}` : tier.detail}
+          {t('จาก 100 ·')} {credit.tier === 'suspended' && credit.suspendedUntil ? t`งดจองถึง ${formatTimestamp(credit.suspendedUntil)}` : tier.detail}
         </p>
       </div>
 
       <ul className="mt-5 grid grid-cols-3 gap-2 text-center text-xs">
         <li className={`rounded-control p-2 ${credit.tier === 'normal' ? 'bg-crowd-low-soft text-crowd-low-ink' : 'bg-surface-2 text-ink-muted'}`}>
-          <span className="block font-bold tabular">≥ {POLICY.thresholds.limited}</span>ปกติ
+          <span className="block font-bold tabular">≥ {POLICY.thresholds.limited}</span>{t('ปกติ')}
         </li>
         <li className={`rounded-control p-2 ${credit.tier === 'limited' ? 'bg-crowd-moderate-soft text-crowd-moderate-ink' : 'bg-surface-2 text-ink-muted'}`}>
-          <span className="block font-bold tabular">{POLICY.thresholds.suspended}–{POLICY.thresholds.limited - 1}</span>วันละ 1 ครั้ง
+          <span className="block font-bold tabular">{POLICY.thresholds.suspended}–{POLICY.thresholds.limited - 1}</span>{t('วันละ 1 ครั้ง')}
         </li>
         <li className={`rounded-control p-2 ${credit.tier === 'suspended' ? 'bg-crowd-high-soft text-crowd-high-ink' : 'bg-surface-2 text-ink-muted'}`}>
-          <span className="block font-bold tabular">&lt; {POLICY.thresholds.suspended}</span>งดจอง {POLICY.suspendDays} วัน
+          <span className="block font-bold tabular">&lt; {POLICY.thresholds.suspended}</span>{t('งดจอง {0} วัน', POLICY.suspendDays)}
         </li>
       </ul>
 
       <details className="group mt-5 border-t border-border pt-3">
         <summary className="flex min-h-tap list-none items-center justify-between gap-2 font-semibold [&::-webkit-details-marker]:hidden">
-          ประวัติคะแนน
+          {t('ประวัติคะแนน')}
           <ChevronDown className="size-5 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
-        {!credit.history.length && <p className="py-3 text-sm text-ink-muted">ยังไม่มีรายการ คะแนนจะเปลี่ยนเมื่อใช้งานครบรอบ ไม่มาตามนัด หรือยกเลิกกระชั้นชิด</p>}
+        {!credit.history.length && <p className="py-3 text-sm text-ink-muted">{t('ยังไม่มีรายการ คะแนนจะเปลี่ยนเมื่อใช้งานครบรอบ ไม่มาตามนัด หรือยกเลิกกระชั้นชิด')}</p>}
         <ul className="mt-2 divide-y divide-border">
           {credit.history.map((h) => (
             <li key={h.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
               <span className="min-w-0">
-                <span className="block">{h.label}</span>
+                <span className="block">{t(h.label)}</span>
                 <span className="block text-xs text-ink-subtle">
                   {formatTimestamp(h.at)}
                 </span>
@@ -78,8 +79,8 @@ export default function CreditScoreCard({ credit }) {
           ))}
         </ul>
         <div className="mt-3 space-y-1 rounded-control bg-surface-2 p-3 text-xs text-ink-muted">
-          <p className="font-semibold text-ink">กติกาคะแนน</p>
-          <p>No-show {POLICY.points.noShow} · ยกเลิกภายใน {POLICY.lateCancelMin} นาทีก่อนเริ่ม {POLICY.points.lateCancel} · ใช้ครบและเช็กอิน +{POLICY.points.completed}</p>
+          <p className="font-semibold text-ink">{t('กติกาคะแนน')}</p>
+          <p>{t('No-show {0} · ยกเลิกภายใน {1} นาทีก่อนเริ่ม {2} · ใช้ครบและเช็กอิน +{3}', POLICY.points.noShow, POLICY.lateCancelMin, POLICY.points.lateCancel, POLICY.points.completed)}</p>
         </div>
       </details>
     </section>

@@ -119,6 +119,46 @@ test('computeAnalytics: rates from end_reason, density per open hour', () => {
   assert.equal(lib.values[heatmap.hours.indexOf(9)], 0);
 });
 
+test('computeAnalytics: hourly occupancy, utilization by category, outcomes', () => {
+  const now = at('12:30');
+  const spaces = [
+    { id: 'lib', name: 'Lib', building: 'B', capacity: 2, category: 'library', hours: null },
+    { id: 'cow', name: 'Cow', building: 'B', capacity: 4, category: 'coworking', hours: null },
+    { id: 'room', name: 'Room', building: 'B', capacity: 6, category: 'meeting', hours: null },
+  ];
+  const row = (spaceId, slot, over) => ({ spaceId, date: DATE, slot, status: 'completed', breakUsed: false, ...over });
+  const bookings = [
+    row('lib', '10:00', { endReason: 'TIME_UP', checkedInAt: at('10:00'), category: 'library' }),
+    row('cow', '10:00', { endReason: 'TIME_UP', checkedInAt: at('10:00'), category: 'coworking' }),
+    row('lib', '09:00', { endReason: 'NO_SHOW', category: 'library' }),
+    row('cow', '11:00', { endReason: 'OVERTIME_BREAK', checkedInAt: at('11:00'), breakUsed: true, breakStartedAt: at('11:20'), category: 'coworking' }),
+    // A meeting room counts once however many people came, and stays out of rates and outcomes.
+    row('room', '10:00', { endReason: 'NO_SHOW', category: 'meeting' }),
+    row('room', '11:00', { endReason: 'TIME_UP', checkedInAt: at('11:00'), category: 'meeting' }),
+  ];
+  const a = computeAnalytics({ bookings, spaces, days: 7, now });
+  assert.deepEqual(a.outcomes, { completed: 2, noShow: 1, overtimeBreak: 1 });
+  assert.equal(a.rates.ended, 4);
+  assert.deepEqual(a.hourly.map((h) => h.hour), [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  // 10:00 over 7 days: (2 + 4) places × 7 = 42 places, 2 checked in → 5%.
+  const ten = a.hourly.find((h) => h.hour === 10);
+  assert.deepEqual([ten.used, ten.places, ten.value], [2, 42, 5]);
+  // Today's 13:00 has not started: only the 6 past days count.
+  assert.deepEqual(a.hourly.find((h) => h.hour === 13), { hour: 13, value: 0, used: 0, places: 36 });
+  assert.deepEqual(a.heatmap.rows.map((r) => r.id), ['lib', 'cow'], 'meeting rooms stay out of the heatmap');
+  const cat = Object.fromEntries(a.utilization.categories.map((c) => [c.category, c.value]));
+  assert.deepEqual(Object.keys(cat), ['library', 'coworking', 'meeting']);
+  assert.ok(cat.meeting > 0, 'a checked-in meeting counts as one room-hour');
+  assert.equal(a.utilization.spaces.find((s) => s.id === 'room').category, 'meeting');
+});
+
+test('computeAnalytics: nothing open gives null, not 0', () => {
+  const a = computeAnalytics({ bookings: [], spaces: [], days: 7, now: at('12:00') });
+  assert.ok(a.hourly.every((h) => h.value === null));
+  assert.deepEqual(a.utilization, { spaces: [], categories: [] });
+  assert.deepEqual(a.outcomes, { completed: 0, noShow: 0, overtimeBreak: 0 });
+});
+
 test('computeAnalytics: empty data gives no rates (not 0%)', () => {
   const { rates } = computeAnalytics({ bookings: [], spaces: [], days: 30, now: at('12:00') });
   assert.equal(rates.noShow, null);

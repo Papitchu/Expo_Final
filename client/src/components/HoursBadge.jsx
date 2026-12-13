@@ -3,9 +3,10 @@
 import { CalendarClock, Clock, DoorClosed, DoorOpen, Wrench } from 'lucide-react'
 import {
   WEEKDAYS, addDays, bangkokNow, hoursOn, isoWeekday, overrideLabel, rangeLabel, upcomingOverrides,
-} from '../../../shared/hours.js'
+} from '../i18n/shared.js'
 import { formatDate } from '../utils/format.js'
 import { Badge } from './ui.jsx'
+import { t } from '../i18n/index.js'
 
 const LIVE = {
   open: { tone: 'success', icon: DoorOpen },
@@ -41,12 +42,12 @@ export function BuildingHours({ schedule, buildingName, now }) {
     <section aria-labelledby="hours-title" className="space-y-3">
       <h3 id="hours-title" className="flex items-center gap-2 text-sm font-semibold">
         <CalendarClock className="size-4 text-ink-muted" aria-hidden="true" />
-        เวลาเปิด–ปิด{buildingName ? ` · ${buildingName}` : ''}
+        {t('เวลาเปิด–ปิด{0}', buildingName ? ` · ${buildingName}` : '')}
       </h3>
       {maintenance && (
         <p className="flex items-start gap-2 rounded-control bg-danger-soft p-3 text-sm text-danger">
           <Wrench className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>ปิดปรับปรุงชั่วคราว: {maintenance} · ยังจองไม่ได้จนกว่าจะเปิดอีกครั้ง</span>
+          <span>{t('ปิดปรับปรุงชั่วคราว: {0} · ยังจองไม่ได้จนกว่าจะเปิดอีกครั้ง', maintenance)}</span>
         </p>
       )}
       <ul className="divide-y divide-border rounded-control border border-border text-sm">
@@ -56,12 +57,12 @@ export function BuildingHours({ schedule, buildingName, now }) {
           return (
             <li key={day.date} className={`flex items-center gap-3 px-3 py-2 ${day.date === today ? 'bg-surface-2' : ''}`}>
               <span className="w-24 shrink-0 font-medium">
-                {day.date === today ? 'วันนี้' : `${wd.label}`}
+                {day.date === today ? t('วันนี้') : `${wd.label}`}
                 <span className="ml-1 text-xs font-normal text-ink-subtle tabular">{Number(day.date.slice(8))}</span>
               </span>
               <span className={`tabular ${day.open ? 'text-ink' : 'text-ink-muted'}`}>{rangeLabel(day)}</span>
               {special && (
-                <span className="ml-auto min-w-0 truncate text-xs font-medium text-primary-ink" title={day.note ?? ''}>
+                <span className="ml-auto min-w-0 break-words text-xs font-medium text-primary-ink" title={day.note ?? ''}>
                   {overrideLabel(day.status)}{day.note ? ` · ${day.note}` : ''}
                 </span>
               )}
@@ -71,7 +72,7 @@ export function BuildingHours({ schedule, buildingName, now }) {
       </ul>
       {later.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-ink-muted">กำหนดการพิเศษถัดไป</p>
+          <p className="text-xs font-semibold text-ink-muted">{t('กำหนดการพิเศษถัดไป')}</p>
           <ul className="space-y-1 text-sm">
             {later.map((o) => (
               <li key={o.date} className="flex flex-wrap gap-x-2">

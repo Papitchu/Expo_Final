@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { gridStep, planFrame } from '../utils/geo.js'
+import { t } from '../i18n/index.js'
 
 /** Live pixel size of an element. */
 function useBoxSize(ref) {
@@ -22,7 +23,7 @@ function useBoxSize(ref) {
  * (same projection on the student map and the admin pin picker), never stretched to fit.
  * `children(frame)` renders the pins; `frame` is null until the box has been measured.
  */
-export default function SchematicPlan({ points, frameOverride, children, label = 'แผนผังตามพิกัดจริง · ไม่มีรายละเอียดถนน', className = '', boxProps = {} }) {
+export default function SchematicPlan({ points, frameOverride, children, label = t('แผนผังตามพิกัดจริง · ไม่มีรายละเอียดถนน'), className = '', boxProps = {} }) {
   const boxRef = useRef(null)
   const { width, height } = useBoxSize(boxRef)
   const computed = useMemo(() => (width && height ? planFrame(points, width, height) : null), [points, width, height])
@@ -55,7 +56,7 @@ export default function SchematicPlan({ points, frameOverride, children, label =
       {grid && (
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-0.5 rounded bg-surface/90 px-2 py-1 text-[11px] font-medium text-ink-muted shadow-xs">
           <span className="block h-1 border-x border-b border-ink-muted" style={{ width: grid.px }} aria-hidden="true" />
-          <span>{grid.metres >= 1000 ? `${grid.metres / 1000} กม.` : `${grid.metres} ม.`} ต่อช่อง</span>
+          <span>{grid.metres >= 1000 ? t`${grid.metres / 1000} กม.` : t`${grid.metres} ม.`} {t('ต่อช่อง')}</span>
         </div>
       )}
     </div>

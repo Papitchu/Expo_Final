@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { formatDuration, formatMinutes } from '../utils/timeRange.ts'
 import type { TimeRange } from '../utils/timeRange.ts'
+import { t } from '../i18n/index.js'
 
 export type { TimeRange }
 
@@ -53,7 +54,7 @@ export default function InteractiveTimePicker({
   max = DAY,
   step = 15,
   busy = [],
-  label = 'เลือกช่วงเวลา',
+  label = t('เลือกช่วงเวลา'),
   className = '',
 }: InteractiveTimePickerProps) {
   const id = useId()
@@ -131,8 +132,8 @@ export default function InteractiveTimePicker({
   const duration = value.end - value.start
   const clash = busy.find((b) => overlaps(b, value))
   const presets: Array<{ label: string; range: TimeRange }> = [
-    ...[1, 2, 3].map((h) => ({ label: `+${h} ชม.`, range: { start: value.start, end: value.start + h * 60 } })),
-    { label: 'ทั้งวัน', range: { start: min, end: max } },
+    ...[1, 2, 3].map((h) => ({ label: t`+${h} ชม.`, range: { start: value.start, end: value.start + h * 60 } })),
+    { label: t('ทั้งวัน'), range: { start: min, end: max } },
   ]
   const hourMarks = Array.from({ length: 24 }, (_, h) => h * 60)
 
@@ -143,7 +144,7 @@ export default function InteractiveTimePicker({
       'data-handle': handle,
       role: 'slider',
       tabIndex: 0,
-      'aria-label': handle === 'start' ? 'เวลาเริ่ม' : 'เวลาสิ้นสุด',
+      'aria-label': handle === 'start' ? t('เวลาเริ่ม') : t('เวลาสิ้นสุด'),
       'aria-valuemin': handle === 'start' ? min : value.start + step,
       'aria-valuemax': handle === 'start' ? value.end - step : max,
       'aria-valuenow': m,
@@ -186,12 +187,12 @@ export default function InteractiveTimePicker({
             const major = m % 180 === 0
             const a = point(m, R - TRACK / 2 - 6)
             const b = point(m, R - TRACK / 2 - (major ? 14 : 10))
-            const t = point(m, R - TRACK / 2 - 28)
+            const tp = point(m, R - TRACK / 2 - 28)
             return (
               <g key={m} className={m < min || m > max ? 'opacity-40' : ''}>
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={major ? 2 : 1} className="stroke-ink-subtle" />
                 {major && (
-                  <text x={t.x} y={t.y} textAnchor="middle" dominantBaseline="central" className="fill-ink-muted text-[13px] font-medium tabular">
+                  <text x={tp.x} y={tp.y} textAnchor="middle" dominantBaseline="central" className="fill-ink-muted text-[13px] font-medium tabular">
                     {String(m / 60).padStart(2, '0')}
                   </text>
                 )}
@@ -199,7 +200,7 @@ export default function InteractiveTimePicker({
             )
           })}
 
-          <text x={C} y={C - 10} textAnchor="middle" className="fill-ink-muted text-[12px]">รวม</text>
+          <text x={C} y={C - 10} textAnchor="middle" className="fill-ink-muted text-[12px]">{t('รวม')}</text>
           <text x={C} y={C + 12} textAnchor="middle" className="fill-ink text-[16px] font-semibold tabular">{formatDuration(duration)}</text>
 
           {(['start', 'end'] as const).map((h) => (
@@ -215,7 +216,7 @@ export default function InteractiveTimePicker({
         </svg>
 
         <div className="w-full min-w-0 space-y-4">
-          <div role="group" aria-label="ระยะเวลาด่วน" className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t("ระยะเวลาด่วน")} className="flex flex-wrap gap-2">
             {presets.map((p) => {
               const fits = p.range.end <= max && p.range.start >= min && p.range.end - p.range.start >= step
               const active = p.range.start === value.start && p.range.end === value.end
@@ -242,9 +243,9 @@ export default function InteractiveTimePicker({
             className={`grid grid-cols-3 divide-x rounded-control border text-center ${clash ? 'divide-danger/30 border-danger bg-danger-soft' : 'divide-border border-border bg-surface-2'}`}
           >
             {[
-              ['เริ่ม', formatMinutes(value.start)],
-              ['สิ้นสุด', formatMinutes(value.end)],
-              ['รวม', formatDuration(duration)],
+              [t('เริ่ม'), formatMinutes(value.start)],
+              [t('สิ้นสุด'), formatMinutes(value.end)],
+              [t('รวม'), formatDuration(duration)],
             ].map(([k, v]) => (
               <div key={k} className="px-2 py-3">
                 <p className="text-xs text-ink-muted">{k}</p>
@@ -254,11 +255,11 @@ export default function InteractiveTimePicker({
           </div>
           {clash ? (
             <p role="alert" className="text-sm font-medium text-danger">
-              ทับกับช่วงที่ถูกจองแล้ว {formatMinutes(clash.start)}–{formatMinutes(clash.end)} · เลื่อนเวลาเริ่มหรือสิ้นสุด
+              {t('ทับกับช่วงที่ถูกจองแล้ว {0}–{1} · เลื่อนเวลาเริ่มหรือสิ้นสุด', formatMinutes(clash.start), formatMinutes(clash.end))}
             </p>
           ) : (
             <p className="text-sm text-ink-muted">
-              เปิดให้จอง {formatMinutes(min)}–{formatMinutes(max)} · ลากหมุด S/E บนหน้าปัด หรือใช้ปุ่มลูกศรทีละ {step} นาที
+              {t('เปิดให้จอง {0}–{1} · ลากหมุด S/E บนหน้าปัด หรือใช้ปุ่มลูกศรทีละ {2} นาที', formatMinutes(min), formatMinutes(max), step)}
             </p>
           )}
         </div>

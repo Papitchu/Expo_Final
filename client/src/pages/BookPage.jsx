@@ -13,20 +13,21 @@ import { TIER_TEXT } from '../services/policy.js'
 import { listSpaces } from '../services/spaces.js'
 import { AMENITY_FILTERS, facilitySearchText, matchesAmenity } from '../utils/amenities.js'
 import { haversine } from '../utils/distance.js'
-import { liveStatus } from '../../../shared/hours.js'
+import { liveStatus } from '../i18n/shared.js'
+import { t } from '../i18n/index.js'
 
 const LIVE_REFRESH_MS = 20_000
 const TYPES = [
-  { id: '', label: 'ทั้งหมด' },
-  { id: 'library', label: 'ห้องสมุด' },
+  { id: '', get label() { return t('ทั้งหมด') } },
+  { id: 'library', get label() { return t('ห้องสมุด') } },
   { id: 'coworking', label: 'Co-working' },
-  { id: 'meeting', label: 'ห้องประชุมกลุ่ม' },
+  { id: 'meeting', get label() { return t('ห้องประชุมกลุ่ม') } },
 ]
 
 // Who's going decides the space type more clearly than the category names do.
 const PARTIES = [
-  { id: 'solo', icon: User, title: 'ไปคนเดียว', hint: 'ห้องสมุด · Co-working' },
-  { id: 'group', icon: Users, title: 'ไปเป็นกลุ่ม', hint: 'ห้องประชุมกลุ่ม · ชวนเพื่อนด้วย QR' },
+  { id: 'solo', icon: User, get title() { return t('ไปคนเดียว') }, get hint() { return t('ห้องสมุด · Co-working') } },
+  { id: 'group', icon: Users, get title() { return t('ไปเป็นกลุ่ม') }, get hint() { return t('ห้องประชุมกลุ่ม · ชวนเพื่อนด้วย QR') } },
 ]
 
 function matchesQuery(space, query) {
@@ -101,24 +102,24 @@ export default function BookPage() {
 
   return (
     <div className="mx-auto max-w-content space-y-8 px-4 py-6 md:px-6 md:py-10 xl:px-8">
-      <PageHeader title="จองที่นั่ง" description="เลือกพื้นที่จากความว่างและสิ่งอำนวยความสะดวก แล้วจองที่นั่งได้ใน 3 ขั้น" />
+      <PageHeader title={t("จองที่นั่ง")} description={t("เลือกพื้นที่จากความว่างและสิ่งอำนวยความสะดวก แล้วจองที่นั่งได้ใน 3 ขั้น")} />
 
-      <section aria-label="ค้นหาและตัวกรอง" className="space-y-4">
+      <section aria-label={t("ค้นหาและตัวกรอง")} className="space-y-4">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-subtle" aria-hidden="true" />
           <input
             type="search"
             value={query}
             onChange={(e) => setParam('q', e.target.value)}
-            placeholder="ค้นหาชื่อพื้นที่ อาคาร หรือสิ่งอำนวยความสะดวก"
-            aria-label="ค้นหาพื้นที่"
+            placeholder={t("ค้นหาชื่อพื้นที่ อาคาร หรือสิ่งอำนวยความสะดวก")}
+            aria-label={t("ค้นหาพื้นที่")}
             className="h-12 w-full rounded-control border border-border-input bg-surface pr-12 pl-12 text-base shadow-xs placeholder:text-ink-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
           {query && (
             <button
               type="button"
               onClick={() => setParam('q', '')}
-              aria-label="ล้างคำค้นหา"
+              aria-label={t("ล้างคำค้นหา")}
               className="absolute top-1/2 right-1 grid size-11 -translate-y-1/2 place-items-center rounded-control text-ink-subtle hover:text-ink"
             >
               <X className="size-4" aria-hidden="true" />
@@ -126,7 +127,7 @@ export default function BookPage() {
           )}
         </div>
 
-        <div role="radiogroup" aria-label="ไปกี่คน" className="grid gap-2 sm:grid-cols-2">
+        <div role="radiogroup" aria-label={t("ไปกี่คน")} className="grid gap-2 sm:grid-cols-2">
           {PARTIES.map((p) => {
             const active = party === p.id
             const Icon = p.icon
@@ -157,14 +158,14 @@ export default function BookPage() {
           {party === 'solo' && (
             <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
               <Segmented
-                label="ประเภทพื้นที่"
-                options={TYPES.filter((t) => t.id !== 'meeting')}
+                label={t("ประเภทพื้นที่")}
+                options={TYPES.filter((ty) => ty.id !== 'meeting')}
                 value={type}
                 onChange={(v) => (v ? setParam('type', v) : choosePartySize('solo'))}
               />
             </div>
           )}
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0 md:pb-0" role="group" aria-label="สิ่งอำนวยความสะดวก">
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0 md:pb-0" role="group" aria-label={t("สิ่งอำนวยความสะดวก")}>
             {AMENITY_FILTERS.map((f) => (
               <Chip key={f.id} icon={f.icon} selected={amenities.includes(f.id)} onClick={() => toggleAmenity(f.id)}>
                 {f.label}
@@ -179,27 +180,27 @@ export default function BookPage() {
           <h2 id="results-title" className="text-sm text-ink-muted" aria-live="polite">
             {spaces ? (
               <>
-                พบ <strong className="font-semibold text-ink tabular">{visible.length}</strong> พื้นที่
+                {t('พบ')} <strong className="font-semibold text-ink tabular">{visible.length}</strong> {t('พื้นที่')}
                 {filtersOn && (
                   <button type="button" onClick={clearAll} className="ml-3 font-semibold text-primary-ink underline-offset-4 hover:underline">
-                    ล้างตัวกรอง
+                    {t('ล้างตัวกรอง')}
                   </button>
                 )}
               </>
             ) : (
-              'กำลังโหลดพื้นที่…'
+              t('กำลังโหลดพื้นที่…')
             )}
           </h2>
           <label className="flex items-center gap-2 text-sm text-ink-muted">
-            เรียงตาม
+            {t('เรียงตาม')}
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value)}
               className="min-h-10 rounded-control border border-border-input bg-surface px-3 text-ink"
             >
-              <option value="room">{open ? 'ว่างมากที่สุด' : 'จุคนได้มากที่สุด'}</option>
+              <option value="room">{open ? t('ว่างมากที่สุด') : t('จุคนได้มากที่สุด')}</option>
               <option value="near" disabled={geo.status !== 'ok'}>
-                ใกล้ที่สุด{geo.status !== 'ok' ? ' (ต้องเปิดตำแหน่ง)' : ''}
+                {t('ใกล้ที่สุด')}{geo.status !== 'ok' ? t(' (ต้องเปิดตำแหน่ง)') : ''}
               </option>
             </select>
           </label>
@@ -228,8 +229,8 @@ export default function BookPage() {
 
         {spaces && !visible.length && (
           <div className="card">
-            <EmptyState icon={SearchX} title="ไม่พบพื้นที่ตามเงื่อนไข" action={<button type="button" onClick={clearAll} className="font-semibold text-primary-ink">ล้างตัวกรองทั้งหมด</button>}>
-              ลองลดตัวกรองหรือค้นหาด้วยชื่ออาคาร
+            <EmptyState icon={SearchX} title={t("ไม่พบพื้นที่ตามเงื่อนไข")} action={<button type="button" onClick={clearAll} className="font-semibold text-primary-ink">{t('ล้างตัวกรองทั้งหมด')}</button>}>
+              {t('ลองลดตัวกรองหรือค้นหาด้วยชื่ออาคาร')}
             </EmptyState>
           </div>
         )}
@@ -240,11 +241,11 @@ export default function BookPage() {
           credit && {
             to: '/my-bookings#credit',
             icon: Gauge,
-            title: 'คะแนนเครดิตของคุณ',
+            title: t('คะแนนเครดิตของคุณ'),
             value: `${credit.score}/100 · ${TIER_TEXT[credit.tier].label}`,
             description: TIER_TEXT[credit.tier].detail,
           },
-          { to: '/', icon: Map, title: 'ยังไม่แน่ใจว่าไปที่ไหนดี?', value: 'ดูแผนที่ความหนาแน่นสด' },
+          { to: '/', icon: Map, title: t('ยังไม่แน่ใจว่าไปที่ไหนดี?'), value: t('ดูแผนที่ความหนาแน่นสด') },
         ].filter(Boolean)}
       />
 

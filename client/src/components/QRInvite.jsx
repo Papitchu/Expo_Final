@@ -5,6 +5,7 @@ import { usePolicy } from '../services/features.js'
 import { formatClock, useNow } from '../hooks/useNow.js'
 import { Button } from './ui.jsx'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
+import { t, locale } from '../i18n/index.js'
 
 /** Temporary QR + link for a pending meeting-room booking. */
 export default function QRInvite({ booking }) {
@@ -17,7 +18,7 @@ export default function QRInvite({ booking }) {
   const have = booking.participants.length
   const deadline = new Date(booking.inviteExpiresAt)
   const sameDay = deadline.toDateString() === new Date(now).toDateString()
-  const deadlineLabel = deadline.toLocaleString('th-TH', {
+  const deadlineLabel = deadline.toLocaleString(locale(), {
     ...(sameDay ? {} : { weekday: 'short', day: 'numeric', month: 'short' }),
     hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
   })
@@ -41,20 +42,20 @@ export default function QRInvite({ booking }) {
       </div>
       <div className="min-w-0 space-y-4">
         <div>
-          <h2 id="invite-title" className="text-h3 font-semibold text-ink">ชวนเพื่อนสแกนเพื่อเข้าร่วม</h2>
-          <p className="text-sm text-ink-muted">ต้องมีอย่างน้อย {needed} คน ภายใน {groupWindowMin} นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืน</p>
+          <h2 id="invite-title" className="text-h3 font-semibold text-ink">{t('ชวนเพื่อนสแกนเพื่อเข้าร่วม')}</h2>
+          <p className="text-sm text-ink-muted">{t('ต้องมีอย่างน้อย {0} คน ภายใน {1} นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืน', needed, groupWindowMin)}</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <div className="rounded-control bg-surface px-4 py-2">
-            <p className="text-xs text-ink-muted">สมาชิก</p>
+            <p className="text-xs text-ink-muted">{t('สมาชิก')}</p>
             <p className="text-xl font-bold tabular">{have}/{needed}</p>
           </div>
           <div className="rounded-control bg-surface px-4 py-2">
             <p className="flex items-center gap-1 text-xs text-ink-muted">
-              <Timer className="size-3.5" aria-hidden="true" /> {urgent ? 'ปิดรับสมาชิกใน' : 'รับสมาชิกได้ถึง'}
+              <Timer className="size-3.5" aria-hidden="true" /> {urgent ? t('ปิดรับสมาชิกใน') : t('รับสมาชิกได้ถึง')}
             </p>
             <p className={`text-xl font-bold tabular ${left < 3 * 60_000 ? 'text-danger' : ''}`}>
-              {urgent ? formatClock(left) : `${deadlineLabel} น.`}
+              {urgent ? formatClock(left) : t`${deadlineLabel} น.`}
             </p>
           </div>
         </div>
@@ -62,12 +63,12 @@ export default function QRInvite({ booking }) {
           <input
             readOnly
             value={url}
-            aria-label="ลิงก์เชิญ"
+            aria-label={t("ลิงก์เชิญ")}
             onFocus={(e) => e.target.select()}
             className="h-11 min-w-0 flex-1 rounded-control border border-border bg-surface px-3 font-mono text-sm text-ink-muted"
           />
           <Button variant="secondary" icon={copied ? Check : Copy} onClick={copyLink} className="px-4">
-            {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+            {copied ? t('คัดลอกแล้ว') : t('คัดลอก')}
           </Button>
         </div>
       </div>

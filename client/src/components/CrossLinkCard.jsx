@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { t } from '../i18n/index.js'
 
 /** Whole-card link to a related job on another page. */
-export default function CrossLinkCard({ to, title, description, icon: Icon, cta = 'ไปที่หน้านี้' }) {
+export default function CrossLinkCard({ to, title, description, icon: Icon, cta = t('ไปที่หน้านี้') }) {
   return (
     <Link
       to={to}
@@ -36,7 +37,7 @@ export function CrossLinkBanner({ items }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm text-ink-muted">{title}</span>
-            <span className="block truncate font-semibold">{value}</span>
+            <span className="block break-words font-semibold">{value}</span>
             {description && <span className="block text-sm text-ink-subtle">{description}</span>}
           </span>
           <ArrowRight className="size-5 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5" aria-hidden="true" />

@@ -3,6 +3,7 @@
 // GET /api/admin/floor. The credit score itself comes from the server (/api/bookings/credit).
 
 import { fullSeatId } from '../utils/seats.js'
+import { t } from '../i18n/index.js'
 
 /* ---------------- Policy defaults (PRODUCT.md › Credit score) ---------------- */
 
@@ -31,19 +32,19 @@ export const POLICY = {
 /* ---------------- Credit score ---------------- */
 
 export const TIER_TEXT = {
-  normal: { label: 'ปกติ', detail: 'จองได้ตามปกติ' },
-  limited: { label: 'จำกัด', detail: 'จองได้วันละ 1 ครั้ง' },
-  suspended: { label: 'ระงับ', detail: 'งดจองชั่วคราว แล้วรีเซ็ตคะแนน' },
+  normal: { get label() { return t('ปกติ') }, get detail() { return t('จองได้ตามปกติ') } },
+  limited: { get label() { return t('จำกัด') }, get detail() { return t('จองได้วันละ 1 ครั้ง') } },
+  suspended: { get label() { return t('ระงับ') }, get detail() { return t('งดจองชั่วคราว แล้วรีเซ็ตคะแนน') } },
 }
 
 /* ---------------- Staff workspace ---------------- */
 
 export const SEAT_STATES = {
-  available: { label: 'ว่าง' },
-  reserved: { label: 'จองแล้ว · รอเช็กอิน' },
-  occupied: { label: 'ใช้งานอยู่' },
-  break: { label: 'พัก (Break Pass)' },
-  alert: { label: 'เกินเวลา / ยึดที่' },
+  available: { get label() { return t('ว่าง') } },
+  reserved: { get label() { return t('จองแล้ว · รอเช็กอิน') } },
+  occupied: { get label() { return t('ใช้งานอยู่') } },
+  break: { get label() { return t('พัก (Break Pass)') } },
+  alert: { get label() { return t('เกินเวลา / ยึดที่') } },
 }
 
 /**
@@ -71,6 +72,6 @@ export function alertsFrom(floor, space) {
 }
 
 export const ALERT_TEXT = {
-  noshow: (m, limit = POLICY.checkinGraceMin) => `ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${limit} นาที)`,
-  break: (m, limit) => `พัก ${m} นาที (เกินสิทธิ์${limit ? ` ${limit} นาที` : ''})`,
+  noshow: (m, limit = POLICY.checkinGraceMin) => t`ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${limit} นาที)`,
+  break: (m, limit) => t`พัก ${m} นาที (เกินสิทธิ์${limit ? t` ${limit} นาที` : ''})`,
 }

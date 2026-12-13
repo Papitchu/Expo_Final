@@ -2,6 +2,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useNow } from '../hooks/useNow.js'
+import { t } from '../i18n/index.js'
 
 /** Bottom toast with an Undo action; auto-dismisses after `ms` (default 5 s). */
 export default function UndoToast({ toast, onUndo, onDone, ms = 5000 }) {
@@ -26,7 +27,7 @@ export default function UndoToast({ toast, onUndo, onDone, ms = 5000 }) {
           onClick={onUndo}
           className="min-h-tap shrink-0 rounded-control px-4 text-sm font-bold text-brand hover:bg-white/10 dark:text-[#9A3412] dark:hover:bg-black/5"
         >
-          เลิกทำ <span className="tabular font-medium opacity-70">({left})</span>
+          {t('เลิกทำ')} <span className="tabular font-medium opacity-70">({left})</span>
         </button>
       </div>
     </div>,

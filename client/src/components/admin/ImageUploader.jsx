@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { removeImage, uploadImage } from '../../services/admin.js'
 import ConfirmDialog from '../ConfirmDialog.jsx'
 import { Button } from '../ui.jsx'
+import { t } from '../../i18n/index.js'
 
 const MAX_SIDE = 1600
 
@@ -17,7 +18,7 @@ async function shrink(file) {
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    throw new Error('อ่านไฟล์รูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG')
+    throw new Error(t('อ่านไฟล์รูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG'))
   }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
@@ -76,7 +77,7 @@ export default function ImageUploader({ kind, id, imageUrl, label, onChange, cla
     <div className={`space-y-2 ${className}`}>
       <div className="relative overflow-hidden rounded-card border border-border bg-surface-2">
         {imageUrl ? (
-          <img src={imageUrl} alt={`รูป${label}`} className="aspect-[16/10] w-full object-cover" />
+          <img src={imageUrl} alt={t`รูป${label}`} className="aspect-[16/10] w-full object-cover" />
         ) : (
           <label
             htmlFor={inputId}
@@ -84,14 +85,14 @@ export default function ImageUploader({ kind, id, imageUrl, label, onChange, cla
           >
             <span className="flex flex-col items-center gap-1.5 px-4">
               <ImagePlus className="size-6" aria-hidden="true" />
-              ยังไม่มีรูป{label}
-              <span className="text-xs text-ink-subtle">JPG, PNG, WebP หรือ HEIC · ย่อขนาดอัตโนมัติ</span>
+              {t('ยังไม่มีรูป{0}', label)}
+              <span className="text-xs text-ink-subtle">{t('JPG, PNG, WebP หรือ HEIC · ย่อขนาดอัตโนมัติ')}</span>
             </span>
           </label>
         )}
         {busy && (
           <div className="absolute inset-0 grid place-items-center bg-surface/80 text-sm font-medium text-ink" role="status">
-            กำลังบันทึกรูป…
+            {t('กำลังบันทึกรูป…')}
           </div>
         )}
       </div>
@@ -103,22 +104,22 @@ export default function ImageUploader({ kind, id, imageUrl, label, onChange, cla
         onChange={pick}
         disabled={busy}
         className="sr-only"
-        aria-label={`${imageUrl ? 'เปลี่ยน' : 'อัปโหลด'}รูป${label}`}
+        aria-label={t`${imageUrl ? t('เปลี่ยน') : t('อัปโหลด')}รูป${label}`}
       />
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={imageUrl ? RefreshCw : ImagePlus} disabled={busy} onClick={() => inputRef.current?.click()} className="px-3 text-sm">
-          {imageUrl ? 'เปลี่ยนรูป' : 'อัปโหลดรูป'}
+          {imageUrl ? t('เปลี่ยนรูป') : t('อัปโหลดรูป')}
         </Button>
         {imageUrl && (
           <Button variant="danger-ghost" icon={Trash2} disabled={busy} onClick={() => setConfirming(true)} className="px-3 text-sm">
-            ลบรูป
+            {t('ลบรูป')}
           </Button>
         )}
       </div>
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       {confirming && (
-        <ConfirmDialog title={`ลบรูป${label}?`} confirmLabel="ลบรูป" busy={busy} onConfirm={remove} onClose={() => setConfirming(false)}>
-          ผู้ใช้จะเห็นภาพกราฟิกตามประเภทพื้นที่แทนจนกว่าจะอัปโหลดรูปใหม่
+        <ConfirmDialog title={t`ลบรูป${label}?`} confirmLabel={t("ลบรูป")} busy={busy} onConfirm={remove} onClose={() => setConfirming(false)}>
+          {t('ผู้ใช้จะเห็นภาพกราฟิกตามประเภทพื้นที่แทนจนกว่าจะอัปโหลดรูปใหม่')}
         </ConfirmDialog>
       )}
     </div>

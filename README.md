@@ -76,7 +76,16 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
 - **Scan check-in** (`/admin/scan`): scan or type a group booking's code, count heads and confirm (between the room's minimum and its capacity, from 10 minutes before the hour until it ends).
 - **Floor monitor** (`/admin`): seat states and walk-in zone counts for the current hour, from live bookings.
 - **Patrol** (`/admin/patrol`): seats the system released (no-show, Break overrun), to check and mark clear.
-- **Analytics** (`/admin/analytics`): no-show and Break-overrun rates, average session and hourly density over 7 or 30 days.
+- **Analytics** (`/admin/analytics`): KPI cards (no-show and Break-overrun rates, average session, seats released today) and three dependency-free charts over 7 or 30 days:
+  - hourly occupancy 08:00–20:00, coloured by the crowd thresholds (< 50 %, 50–79 %, ≥ 80 %), with hover, focus and tap tooltips;
+  - utilization by space, grouped into library, co-working and meeting rooms (a meeting room counts in room-hours);
+  - outcome breakdown of ended sessions: completed, Break overrun, no-show.
+  Every chart has a data-table view; the space × hour heatmap is kept below.
+
+### Everyone: Thai and English
+- A **TH / EN switch** sits in the app header, the admin header and every public page (sign-in, register, reset, onboarding). Thai is the default; the choice is saved in `localStorage` (`seatsense-lang`) and mirrored to `<html lang>`. Switching re-renders in place, so half-filled forms keep what was typed.
+- Dates, times and durations follow the language (`th-TH` / `en-GB`) and always use the Asia/Bangkok time zone.
+- Server messages are translated on the client; emails stay in Thai. Names that admins type (buildings, spaces, zones, custom facilities) are shown as entered.
 
 ### Admins
 - **Spaces** (`/admin/spaces`): buildings, opening hours, holiday and maintenance overrides, map pins, photos, facilities and rules, and per-space **seating mode** with fixed zones, seats and walk-in zones.
@@ -103,6 +112,7 @@ client/                 React app (Vite) — builds into the root public/
   src/components/admin/ AdminSpaceConfig (layout builder), CoordinatePicker, ImageUploader, OperatingHours, OptionPicker
   src/hooks/            useSeatSessionLogic, usePolling, useGeolocation, useGoogleMaps, useTheme, useNow
   src/services/         API clients (auth, spaces, bookings, admin, features) + policy.js (shared client constants, alert queue helpers)
+  src/i18n/             index.js (useLanguage, t, locale), en.js (English dictionary keyed by the Thai text), shared.js (localized shared/ helpers)
   src/utils/            seats, slotRange, timeRange, session, seatMonitor, camera, density, format …
   src/styles/app.css    Design tokens (Tailwind v4 @theme) and global styles
 shared/                 Plain JS used by both client and server: hours, seatingModes, spaceOptions
@@ -131,6 +141,7 @@ The full REST API, ER diagram and backend workflow are in [docs/SYSTEM_ARCHITECT
 - **Check-in window, Break length, booking window, daily cap, exam mode, credit points, default group minimum:** in the app, at `/admin/policies`. Ranges and defaults are `SETTING_SPECS` in `src/services/settings.js`; `loadPolicy()` turns them into the rules every route uses, and the client reads them with `usePolicy()` (`client/src/services/features.js`).
 - **Meal-time windows, credit thresholds, suspension length:** `SESSION_RULES` in `src/services/session.js` and `CREDIT_POLICY` in `src/services/credit.js`.
 - **Seating modes and capacity sync:** `shared/seatingModes.js` and `src/services/spaceLayout.js`.
+- **Wording and translations:** write Thai copy as `t('…')` (or `` t`… ${value}` ``) and add the English to `client/src/i18n/en.js`; `tests/i18n.test.js` fails on Thai outside `t()` and on a key with no English. English plurals use `{0|seat|seats}`.
 - **Look and feel:** tokens in `client/src/styles/app.css`; see `docs/DESIGN_ARCHITECTURE.md`.
 - **Sample data:** `scripts/seed-data.js`, used only by `npm run db:setup`. Manage live data in `/admin/spaces`.
 

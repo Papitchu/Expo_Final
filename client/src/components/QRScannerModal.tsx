@@ -17,6 +17,7 @@ import zxingWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { codeFromScan } from '../utils/checkin.js'
 import { cameraMessage, SCAN_ACTIONS, stopStream } from '../utils/camera.ts'
 import type { ScanAction } from '../utils/camera.ts'
+import { t } from '../i18n/index.js'
 
 export type { ScanAction }
 
@@ -104,7 +105,7 @@ function ScannerDialog({
       const now = Date.now()
       if (!code) {
         setPhase('error')
-        setMessage('QR นี้ไม่ใช่รหัสของ Seatsense')
+        setMessage(t('QR นี้ไม่ใช่รหัสของ Seatsense'))
         return
       }
       if (busy.current) return
@@ -120,10 +121,10 @@ function ScannerDialog({
       try {
         const result = await onScan(code, action)
         setPhase('done')
-        setMessage(typeof result === 'string' && result ? result : `${SCAN_ACTIONS[action].label}สำเร็จ`)
+        setMessage(typeof result === 'string' && result ? result : t`${SCAN_ACTIONS[action].label}สำเร็จ`)
       } catch (err) {
         setPhase('error')
-        setMessage(err instanceof Error && err.message ? err.message : 'ทำรายการไม่สำเร็จ ลองอีกครั้ง')
+        setMessage(err instanceof Error && err.message ? err.message : t('ทำรายการไม่สำเร็จ ลองอีกครั้ง'))
       } finally {
         busy.current = false
       }
@@ -279,13 +280,13 @@ function ScannerDialog({
             <ActionIcon className="size-5 text-primary-ink" aria-hidden="true" />
             {SCAN_ACTIONS[action].verb}
           </h2>
-          <button type="button" onClick={close} aria-label="ปิด" className="-m-2 grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
+          <button type="button" onClick={close} aria-label={t("ปิด")} className="-m-2 grid size-11 place-items-center rounded-control text-ink-muted hover:bg-surface-2 hover:text-ink">
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
 
         {onActionChange && actions.length > 1 && (
-          <div role="radiogroup" aria-label="ประเภทการสแกน" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div role="radiogroup" aria-label={t("ประเภทการสแกน")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {actions.map((a) => (
               <button
                 key={a}
@@ -316,14 +317,14 @@ function ScannerDialog({
                 ) : (
                   <CameraOff className="size-10" aria-hidden="true" />
                 )}
-                {phase === 'done' ? 'ปิดกล้องแล้ว' : cameraError || (cameraOn && sessionActive ? 'กำลังเปิดกล้อง…' : 'กล้องปิดอยู่')}
+                {phase === 'done' ? t('ปิดกล้องแล้ว') : cameraError || (cameraOn && sessionActive ? t('กำลังเปิดกล้อง…') : t('กล้องปิดอยู่'))}
               </span>
             </div>
           )}
         </div>
 
         <p role="status" aria-live="polite" className={`min-h-6 text-sm font-medium ${phase === 'error' ? 'text-danger' : phase === 'done' ? 'text-success' : 'text-ink-muted'}`}>
-          {phase === 'submitting' ? 'กำลังบันทึก…' : message || (live ? 'วาง QR ให้อยู่ในกรอบ' : '')}
+          {phase === 'submitting' ? t('กำลังบันทึก…') : message || (live ? t('วาง QR ให้อยู่ในกรอบ') : '')}
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -334,7 +335,7 @@ function ScannerDialog({
             className="inline-flex min-h-tap items-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2 disabled:opacity-45"
           >
             {cameraOn ? <CameraOff className="size-4" aria-hidden="true" /> : <Camera className="size-4" aria-hidden="true" />}
-            {cameraOn ? 'ปิดกล้อง' : phase === 'done' || phase === 'error' ? 'สแกนอีกครั้ง' : 'เปิดกล้อง'}
+            {cameraOn ? t('ปิดกล้อง') : phase === 'done' || phase === 'error' ? t('สแกนอีกครั้ง') : t('เปิดกล้อง')}
           </button>
           <button
             type="button"
@@ -346,21 +347,21 @@ function ScannerDialog({
             <span className={`relative h-6 w-11 shrink-0 rounded-pill transition-colors ${autoOff ? 'bg-primary' : 'bg-border-strong'}`} aria-hidden="true">
               <span className={`absolute top-0.5 size-5 rounded-full bg-surface shadow-xs transition-transform ${autoOff ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
             </span>
-            <span>ปิดกล้องอัตโนมัติเมื่อเสร็จ/ออก</span>
+            <span>{t('ปิดกล้องอัตโนมัติเมื่อเสร็จ/ออก')}</span>
           </button>
         </div>
 
         <form onSubmit={submitTyped} className="flex gap-2 border-t border-border pt-4">
-          <label className="sr-only" htmlFor={`${titleId}-code`}>รหัสใต้ QR</label>
+          <label className="sr-only" htmlFor={`${titleId}-code`}>{t('รหัสใต้ QR')}</label>
           <input
             id={`${titleId}-code`}
             name="code"
             autoComplete="off"
-            placeholder="หรือพิมพ์รหัสใต้ QR"
+            placeholder={t("หรือพิมพ์รหัสใต้ QR")}
             className="h-11 min-w-0 flex-1 rounded-control border border-border-input bg-surface px-3 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
           <button type="submit" disabled={phase === 'submitting'} className="inline-flex min-h-tap items-center gap-2 rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-45">
-            ยืนยัน
+            {t('ยืนยัน')}
           </button>
         </form>
       </div>

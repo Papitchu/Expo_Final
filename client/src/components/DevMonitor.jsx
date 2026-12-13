@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { Bug, Check, Copy, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clearDevEvents, formatDevEvents, subscribeDevEvents } from '../utils/devMonitor.js'
@@ -9,7 +10,7 @@ import '../styles/devmonitor.css'
 // so it keeps working even if the app itself crashes, and never ships in a production build.
 
 const FILTERS = [
-  { id: 'all', label: 'ทั้งหมด' },
+  { id: 'all', get label() { return t('ทั้งหมด') } },
   { id: 'error', label: 'Errors', types: ['error', 'log'] },
   { id: 'api', label: 'API', types: ['api'] },
   { id: 'route', label: 'Routes', types: ['route'] },

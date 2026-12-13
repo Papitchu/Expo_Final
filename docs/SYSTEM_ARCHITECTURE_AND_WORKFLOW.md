@@ -133,6 +133,7 @@ Expo_Final/
 │   ├── seat-session / session-server                           Break, resume, check-out, sweep
 │   ├── credit / policy                                         score, settings, audit, caps, exemptions
 │   ├── floor                                                   floor states, Patrol, analytics
+│   ├── i18n                                                    every Thai string translated, placeholders kept
 │   └── otp / mailer / rbac / staff-and-options                 auth, email, roles
 │
 ├── client/
@@ -154,6 +155,7 @@ Expo_Final/
 │       ├── components/          BookingDrawer, InteractiveTimePicker, SeatMap, ActivePassCard, QRScannerModal,
 │       │                        CheckinQR, QRInvite, CreditScoreCard, CampusMapHero, ui.jsx …
 │       ├── components/admin/    AdminSpaceConfig (layout builder), OperatingHours, CoordinatePicker, ImageUploader.
+│       ├── i18n/                index.js (language store, t, locale), en.js (English, keyed by Thai), shared.js.
 │       ├── utils/               slotRange, timeRange, seats, session, seatMonitor, camera, density, format …
 │       └── styles/app.css       Design tokens (Tailwind v4 @theme), light and dark.
 │
@@ -482,13 +484,15 @@ flowchart LR
   UI2 -- "Clear → 5 s undo" --> CL["POST / DELETE /api/admin/floor/cleared/:bookingId<br/>bookings.cleared_at, cleared_by"]
 
   subgraph An["GET /api/admin/analytics?days=7|30 (staff)"]
-    A1["sweepStatuses"] --> A2["Bookings in range (not meeting rooms)<br/>+ building schedules"]
-    A2 --> A3["computeAnalytics: no-show %, Break-overrun %,<br/>average session, released today,<br/>space × hour density heatmap"]
+    A1["sweepStatuses"] --> A2["Bookings in range (all spaces)<br/>+ building schedules"]
+    A2 --> A3["computeAnalytics: rates + outcomes (seat spaces),<br/>hourly occupancy 08–20, utilization per space and type<br/>(meeting rooms in room-hours), space × hour heatmap"]
   end
-  A3 --> UI3["AnalyticsPage"]
+  A3 --> UI3["AnalyticsPage: KPI cards + AnalyticsCharts<br/>(hourly columns, utilization bars, outcome bar)"]
 ```
 
 A released seat stays in the Patrol queue for `RELEASED_ALERT_MIN` (60 min) unless staff clear it.
+
+Analytics percentages are people checked in ÷ places open, counted only for slots that have started; a value is `null` (not 0) when nothing was open. Rates, outcomes, the hourly chart and the heatmap cover seat spaces; a meeting room offers one place per open slot, so it appears only in utilization. The charts (`client/src/components/AnalyticsCharts.jsx`) are plain HTML/CSS with no chart library; each has a legend or direct labels and a table view, and the status fills (`--color-chart-good/warn/bad`) were checked for colour-blind separation on both themes.
 
 ### 4.10 Sign-up and sign-in
 
@@ -515,6 +519,25 @@ sequenceDiagram
 `POST /auth/login` accepts only KMUTT addresses, compares with bcrypt (a dummy hash for unknown emails), refuses unverified accounts, applies `ADMIN_EMAILS` / `STAFF_EMAILS` / `staff_emails` (`syncRole`) and sets `req.session.userId`. Every role check reads the role from the database, so a revoked role takes effect on the next request.
 
 ---
+
+### 4.11 Localization (TH / EN)
+
+```mermaid
+flowchart LR
+  SW["LanguageSwitch<br/>(app, admin, auth, onboarding)"] -- setLang --> ST["i18n store<br/>localStorage seatsense-lang<br/>html lang"]
+  ST -- useSyncExternalStore --> APP["App re-renders in place<br/>(form state kept)"]
+  APP --> T["t('ไทย', …values)"]
+  T -- "lang = th" --> TH["Thai text as written"]
+  T -- "lang = en" --> EN["en.js lookup:<br/>exact → trimmed → template match"]
+  API["Server message (Thai)"] -- "api.js → t()" --> T
+```
+
+- The Thai source text is the dictionary key (gettext style), so Thai needs no lookup and a missing entry falls back to Thai rather than a blank.
+- Runtime strings from the server or `shared/` (for example `เหลืออีก 3 ครั้ง`) are matched against the English keys that contain `{n}`; the most literal template wins and captured values are translated in turn.
+- Module-level constants use getters (`get label() { return t('…') }`) or `tk()` markers translated where they are shown, so nothing is frozen in the language active at import time.
+- Dates and times use `locale()` (`th-TH` / `en-GB`) with `timeZone: 'Asia/Bangkok'`; the time zone never follows the device.
+- Emails (`src/services/emailTemplates.js`) stay Thai. User-entered names (buildings, spaces, zones, custom facilities) are not translated; the seed's `ชั้น N` floor labels read `Floor N`.
+- `tests/i18n.test.js` parses every client file with the TypeScript compiler API and fails on Thai outside `t()`/`tk()`, on a key without English, or on English that drops a placeholder.
 
 ## 5. Data model and REST API
 
@@ -740,7 +763,7 @@ All paths are under `/api`. Responses are JSON; errors are `{ error }` with a Th
 | GET | `/admin/floor` | | `{ floors }`: every reading and co-working space (Patrol) |
 | GET | `/admin/floor/:spaceId` | | One floor: seat states, zone counts, counters |
 | POST / DELETE | `/admin/floor/cleared/:bookingId` | | Mark a released seat clear / undo |
-| GET | `/admin/analytics` | `?days=7\|30` | Rates, average session, released today, density heatmap |
+| GET | `/admin/analytics` | `?days=7\|30` | Rates, outcomes, hourly occupancy, utilization per space and type, density heatmap |
 
 **Admin (`admin`)**
 
@@ -773,7 +796,7 @@ All paths are under `/api`. Responses are JSON; errors are `{ error }` with a Th
 
 | Command | What it checks |
 |---|---|
-| `npm test` | `node --test tests/*.test.js`: rules, seating modes, sessions and the sweep, credit, policy and audit, floor and analytics, OTP, mailer, roles. Database suites run on in-memory PGlite. |
+| `npm test` | `node --test tests/*.test.js`: rules, seating modes, sessions and the sweep, credit, policy and audit, floor and analytics, OTP, mailer, roles, and i18n coverage (no Thai outside `t()`, an English entry for every key). Database suites run on in-memory PGlite. |
 | `npm run typecheck` | `tsc -p client` over the TypeScript files and JSDoc types |
 | `npm run lint` | `oxlint` over `client/`, including the React hooks rules |
 | `npm run build` | Vite production build into `public/` |

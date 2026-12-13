@@ -8,7 +8,7 @@ import { usePolicy } from '../services/features.js'
 import { useAuth } from '../context/auth.js'
 import { getAvailability } from '../services/spaces.js'
 import { crowdLevel } from '../utils/density.js'
-import { hoursOn, liveStatus, overrideLabel, rangeLabel, slotsFor } from '../../../shared/hours.js'
+import { hoursOn, liveStatus, overrideLabel, rangeLabel, slotsFor } from '../i18n/shared.js'
 import { BuildingHours } from './HoursBadge.jsx'
 import { useNow } from '../hooks/useNow.js'
 import { addDays, categoryLabel, formatDate, slotLabel, toDateString } from '../utils/format.js'
@@ -26,15 +26,16 @@ import { capacityFromBookings } from '../utils/seatMonitor.ts'
 import { formatDuration, formatMinutes } from '../utils/timeRange.ts'
 import { busyRanges, firstFreeRange, mergeSlots, rangeBookable, slotBounds, slotsInRange, slotToMin } from '../utils/slotRange.ts'
 import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
+import { t, tk, locale } from '../i18n/index.js'
 
-const STEPS = ['วันและเวลา', 'ชั้นและโซน', 'เลือกที่นั่ง']
+const STEPS = [tk('วันและเวลา'), tk('ชั้นและโซน'), tk('เลือกที่นั่ง')]
 
 function dayParts(dateString) {
   const d = new Date(`${dateString}T00:00:00`)
   return {
-    weekday: d.toLocaleDateString('th-TH', { weekday: 'short' }),
-    day: d.toLocaleDateString('th-TH', { day: 'numeric' }),
-    month: d.toLocaleDateString('th-TH', { month: 'short' }),
+    weekday: d.toLocaleDateString(locale(), { weekday: 'short' }),
+    day: d.toLocaleDateString(locale(), { day: 'numeric' }),
+    month: d.toLocaleDateString(locale(), { month: 'short' }),
   }
 }
 
@@ -42,11 +43,11 @@ function dayParts(dateString) {
 const HOLDING = ['pending_group', 'confirmed', 'checked_in']
 
 function slotRemainingText(slot, category, held) {
-  if (held) return 'คุณจองแล้ว'
-  if (slot.checkinClosed) return 'ปิดรับแล้ว'
-  if (slot.past) return 'ผ่านไปแล้ว'
-  if (slot.remaining <= 0) return 'เต็ม'
-  return category === 'meeting' ? 'ว่าง' : `ว่าง ${slot.remaining}`
+  if (held) return t('คุณจองแล้ว')
+  if (slot.checkinClosed) return t('ปิดรับแล้ว')
+  if (slot.past) return t('ผ่านไปแล้ว')
+  if (slot.remaining <= 0) return t('เต็ม')
+  return category === 'meeting' ? t('ว่าง') : t`ว่าง ${slot.remaining}`
 }
 
 /* ---------------- Step 1 ---------------- */
@@ -65,7 +66,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
   return (
     <div className="space-y-6">
       <fieldset className="min-w-0">
-        <legend className="mb-3 text-sm font-semibold">วันที่</legend>
+        <legend className="mb-3 text-sm font-semibold">{t('วันที่')}</legend>
         <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           {days.map((d) => {
             const p = dayParts(d)
@@ -78,7 +79,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
                 key={d}
                 type="button"
                 aria-pressed={active}
-                aria-label={`${formatDate(d)} · ${shut ? `ปิด${hours.note ? ` (${hours.note})` : ''}` : rangeLabel(hours)}`}
+                aria-label={`${formatDate(d)} · ${shut ? t`ปิด${hours.note ? ` (${hours.note})` : ''}` : rangeLabel(hours)}`}
                 onClick={() => onDate(d)}
                 className={`flex min-w-[60px] shrink-0 flex-col items-center rounded-control border px-2 py-2 transition-colors ${
                   active
@@ -88,10 +89,10 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
                       : 'border-border bg-surface text-ink hover:border-border-strong'
                 }`}
               >
-                <span className={`text-xs ${active ? '' : 'text-ink-muted'}`}>{d === today ? 'วันนี้' : p.weekday}</span>
+                <span className={`text-xs ${active ? '' : 'text-ink-muted'}`}>{d === today ? t('วันนี้') : p.weekday}</span>
                 <span className="text-lg leading-7 font-bold tabular">{p.day}</span>
                 <span className={`text-xs ${active ? '' : shut ? 'font-semibold' : special ? 'font-semibold text-primary-ink' : 'text-ink-subtle'}`}>
-                  {shut ? 'ปิด' : special ? overrideLabel(hours.status).replace('เวลา', '') : p.month}
+                  {shut ? t('ปิด') : special ? t(overrideLabel(hours.status).replace('เวลา', '')) : p.month}
                 </span>
               </button>
             )
@@ -101,14 +102,14 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
 
       <fieldset className="min-w-0">
         <legend className="mb-3 text-sm font-semibold">
-          ช่วงเวลา{day?.open && <span className="ml-1 font-normal text-ink-muted">· เปิด {rangeLabel(day)}{day.note ? ` · ${day.note}` : ''}</span>}
+          {t('ช่วงเวลา')}{day?.open && <span className="ml-1 font-normal text-ink-muted">{t('· เปิด {0}{1}', rangeLabel(day), day.note ? ` · ${day.note}` : '')}</span>}
         </legend>
         {closedDay ? (
-          <Callout tone="neutral" icon={CalendarX2} title={`${space.building} ปิดในวันที่เลือก`}>
-            {day.note ? `${day.status === 'maintenance' ? 'ปิดปรับปรุง' : overrideLabel(day.status)}: ${day.note}` : 'ไม่มีรอบให้จองในวันที่เลือก'}
+          <Callout tone="neutral" icon={CalendarX2} title={t`${space.building} ปิดในวันที่เลือก`}>
+            {day.note ? `${day.status === 'maintenance' ? t('ปิดปรับปรุง') : overrideLabel(day.status)}: ${day.note}` : t('ไม่มีรอบให้จองในวันที่เลือก')}
             {nextOpenDay && (
               <button type="button" onClick={() => onDate(nextOpenDay)} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
-                ไปวันที่เปิดถัดไป ({formatDate(nextOpenDay)})
+                {t('ไปวันที่เปิดถัดไป ({0})', formatDate(nextOpenDay))}
               </button>
             )}
           </Callout>
@@ -118,10 +119,10 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
           <div className="space-y-4">
           {bounds && !dayFull && (
             <Segmented
-              label="วิธีเลือกเวลา"
+              label={t("วิธีเลือกเวลา")}
               value={mode}
               onChange={onMode}
-              options={[{ id: 'dial', label: 'หน้าปัดเวลา' }, { id: 'slots', label: 'รายชั่วโมง' }]}
+              options={[{ id: 'dial', label: t('หน้าปัดเวลา') }, { id: 'slots', label: t('รายชั่วโมง') }]}
             />
           )}
           {mode === 'dial' && bounds && !dayFull ? (
@@ -133,11 +134,11 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
                 max={bounds.end}
                 step={60}
                 busy={busy}
-                label="ช่วงเวลาที่จะใช้"
+                label={t("ช่วงเวลาที่จะใช้")}
               />
               {rangeError && <Callout tone="warning" icon={CalendarX2}>{rangeError}</Callout>}
               {chosen.length > 1 && !rangeError && (
-                <p className="text-sm text-ink-muted">ระบบจะจอง {chosen.length} รอบต่อเนื่อง ({formatDuration(chosen.length * 60)}) ในที่นั่งเดียวกัน · เช็กอินครั้งเดียวที่รอบแรก</p>
+                <p className="text-sm text-ink-muted">{t('ระบบจะจอง {0} รอบต่อเนื่อง ({1}) ในที่นั่งเดียวกัน · เช็กอินครั้งเดียวที่รอบแรก', chosen.length, formatDuration(chosen.length * 60))}</p>
               )}
             </>
           ) : (
@@ -152,7 +153,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
                   type="button"
                   disabled={disabled}
                   aria-pressed={active}
-                  aria-label={`${slotLabel(s.slot)} · ${mine ? `คุณจองไว้แล้วที่ ${mine.space?.name ?? 'พื้นที่อื่น'}` : slotRemainingText(s, space.category)}`}
+                  aria-label={`${slotLabel(s.slot)} · ${mine ? t`คุณจองไว้แล้วที่ ${mine.space?.name ?? t('พื้นที่อื่น')}` : slotRemainingText(s, space.category)}`}
                   onClick={() => onRange({ start: slotToMin(s.slot), end: slotToMin(s.slot) + 60 })}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-control border px-1 transition-colors ${
                     active
@@ -174,14 +175,14 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
           </div>
         )}
         {held.size > 0 && (
-          <p className="mt-3 text-sm text-ink-muted">คุณได้จองในเวลานี้ไปแล้ว จองซ้อนเวลาเดียวกันไม่ได้</p>
+          <p className="mt-3 text-sm text-ink-muted">{t('คุณได้จองในเวลานี้ไปแล้ว จองซ้อนเวลาเดียวกันไม่ได้')}</p>
         )}
         {dayFull && (
           <Callout tone="neutral" icon={CalendarDays} className="mt-4">
-            ขออภัยที่นั่งเต็มแล้ว
+            {t('ขออภัยที่นั่งเต็มแล้ว')}
             {date < maxDate && (
               <button type="button" onClick={() => onDate(addDays(date, 1))} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
-                ดูวันถัดไป
+                {t('ดูวันถัดไป')}
               </button>
             )}
           </Callout>
@@ -219,8 +220,8 @@ function ZoneOption({ z, space, active, selectedSlot, onZone }) {
   const { free, cap } = zoneAvailability(z, space, selectedSlot)
   const density = cap ? 1 - free / cap : 1
   const text = z.kind === 'room'
-    ? (free > 0 ? 'ห้องว่างในรอบนี้' : 'ห้องถูกจองแล้ว')
-    : z.kind === 'walkin' ? `Walk-in · ว่าง ${free} จาก ${cap} ที่ · ไม่ต้องเลือกที่นั่ง` : `ว่าง ${free} จาก ${cap} ที่นั่ง`
+    ? (free > 0 ? t('ห้องว่างในรอบนี้') : t('ห้องถูกจองแล้ว'))
+    : z.kind === 'walkin' ? t`Walk-in · ว่าง ${free} จาก ${cap} ที่ · ไม่ต้องเลือกที่นั่ง` : t`ว่าง ${free} จาก ${cap} ที่นั่ง`
   return (
     <button
       type="button"
@@ -258,24 +259,24 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
   // Hybrid spaces: two clearly labelled groups, so the choice is "a numbered seat" or "walk-in".
   const groups = fixed.length && walkIn.length
     ? [
-        { id: 'fixed', title: 'จองระบุที่นั่ง', hint: 'เลือกโซน แล้วเลือกที่นั่งตามหมายเลขในขั้นถัดไป', items: fixed },
-        { id: 'walkin', title: 'Walk-in / นั่งอิสระ', hint: 'ไม่ต้องเลือกที่นั่ง นั่งที่ว่างในโซนได้เลย', items: walkIn },
+        { id: 'fixed', title: t('จองระบุที่นั่ง'), hint: t('เลือกโซน แล้วเลือกที่นั่งตามหมายเลขในขั้นถัดไป'), items: fixed },
+        { id: 'walkin', title: t('Walk-in / นั่งอิสระ'), hint: t('ไม่ต้องเลือกที่นั่ง นั่งที่ว่างในโซนได้เลย'), items: walkIn },
       ]
     : [{ id: 'all', items: zones }]
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold">{space.building} · {space.floor}</p>
+        <p className="text-sm font-semibold">{space.building} · {t(space.floor)}</p>
       </div>
       {space.description && <p className="text-sm text-ink-muted">{space.description}</p>}
       {space.category !== 'meeting' && selectedSlot && (
         <CapacityMeter
-          title="ช่วงเวลาที่เลือก"
+          title={t("ช่วงเวลาที่เลือก")}
           summary={capacityFromBookings(space.capacity, selectedSlot.remaining)}
           className="rounded-card border border-border bg-surface p-4"
         />
       )}
-      <div className="space-y-5" role="radiogroup" aria-label="โซน">
+      <div className="space-y-5" role="radiogroup" aria-label={t("โซน")}>
         {groups.map((g) => (
           <div key={g.id} className="space-y-3">
             {g.title && (
@@ -290,7 +291,7 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
           </div>
         ))}
       </div>
-      <p className="text-xs text-ink-subtle">ความหนาแน่นในขั้นนี้คำนวณจากการจองในรอบที่เลือก ไม่ใช่จำนวนคนตอนนี้</p>
+      <p className="text-xs text-ink-subtle">{t('ความหนาแน่นในขั้นนี้คำนวณจากการจองในรอบที่เลือก ไม่ใช่จำนวนคนตอนนี้')}</p>
     </div>
   )
 }
@@ -303,27 +304,27 @@ function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attr
     const { free, cap } = zoneAvailability(zoneInfo, space, selectedSlot)
     return (
       <div className="space-y-4">
-        <Callout tone="neutral" icon={Users} title="Walk-in · ไม่ต้องเลือกที่นั่ง">
-          นั่งที่ว่างใน{zoneInfo.id === 'all' ? 'พื้นที่' : zoneInfo.name}ได้ตามสะดวกเมื่อมาถึง รับได้สูงสุด {cap} คน ช่วงที่เลือกเหลือ {free} ที่
+        <Callout tone="neutral" icon={Users} title={t("Walk-in · ไม่ต้องเลือกที่นั่ง")}>
+          {t('นั่งที่ว่างใน')}{zoneInfo.id === 'all' ? t('พื้นที่') : zoneInfo.name}{t('ได้ตามสะดวกเมื่อมาถึง รับได้สูงสุด {0} คน ช่วงที่เลือกเหลือ {1} ที่', cap, free)}
         </Callout>
-        <CapacityMeter summary={capacityFromBookings(cap, free)} title={zoneInfo.id === 'all' ? 'ที่นั่งอิสระ' : zoneInfo.name} />
+        <CapacityMeter summary={capacityFromBookings(cap, free)} title={zoneInfo.id === 'all' ? t('ที่นั่งอิสระ') : zoneInfo.name} />
       </div>
     )
   }
   if (space.category === 'meeting' && !needsGroup(space)) {
     return (
-      <Callout tone="neutral" icon={QrCode} title="ไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ">
-        ยืนยันแล้วได้ห้องทันที ไม่ต้องรอเพื่อนเข้าร่วม รองรับได้สูงสุด {space.capacity} คน
+      <Callout tone="neutral" icon={QrCode} title={t("ไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ")}>
+        {t('ยืนยันแล้วได้ห้องทันที ไม่ต้องรอเพื่อนเข้าร่วม รองรับได้สูงสุด {0} คน', space.capacity)}
       </Callout>
     )
   }
   if (space.category === 'meeting') {
     return (
       <div className="space-y-3">
-        <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${groupMinimum(space)} คน`}>
-          หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน {groupWindowMin} นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ
+        <Callout tone="neutral" icon={QrCode} title={t`ห้องประชุมต้องมีอย่างน้อย ${groupMinimum(space)} คน`}>
+          {t('หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน {0} นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ', groupWindowMin)}
         </Callout>
-        <p className="text-sm text-ink-muted">รองรับได้สูงสุด {space.capacity} คน</p>
+        <p className="text-sm text-ink-muted">{t('รองรับได้สูงสุด {0} คน', space.capacity)}</p>
       </div>
     )
   }
@@ -334,7 +335,7 @@ function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attr
   return (
     <div className="space-y-4">
       <div>
-        <p className="mb-2 text-sm font-semibold">อยากได้ที่นั่งแบบไหน?</p>
+        <p className="mb-2 text-sm font-semibold">{t('อยากได้ที่นั่งแบบไหน?')}</p>
         <div className="flex flex-wrap gap-2">
           {ATTRIBUTES.map((a) => (
             <Chip key={a.id} selected={attrFilter.includes(a.id)} onClick={() => onAttr(a.id)}>
@@ -343,7 +344,7 @@ function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attr
           ))}
         </div>
         <p className="mt-2 text-sm text-ink-muted tabular" aria-live="polite">
-          {attrFilter.length ? `ตรงเงื่อนไขและว่าง ${matching.length} ที่` : `ว่าง ${zoneSeats.filter((l) => !taken.includes(l)).length} ที่ในโซนนี้`}
+          {attrFilter.length ? t`ตรงเงื่อนไขและว่าง ${matching.length} ที่` : t`ว่าง ${zoneSeats.filter((l) => !taken.includes(l)).length} ที่ในโซนนี้`}
         </p>
       </div>
       <SeatLegend />
@@ -406,13 +407,13 @@ export default function BookingDrawer({ space, onClose }) {
   const rangeError = !timeRange || !daySlots.length
     ? ''
     : !rangeBookable(timeRange, daySlots, heldSet)
-      ? 'ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว ปิดรับเช็กอินแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด'
+      ? t('ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว ปิดรับเช็กอินแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด')
       : space.category === 'meeting' && chosen.length > 1
-        ? 'ห้องประชุมจองได้ครั้งละ 1 ชั่วโมง'
+        ? t('ห้องประชุมจองได้ครั้งละ 1 ชั่วโมง')
         : cap && hoursOnDate + chosen.length > cap
-          ? `จองได้สูงสุดวันละ ${cap} ชั่วโมง${POLICY.examMode ? ' (ช่วงสอบ)' : ''}${hoursOnDate ? ` · วันที่เลือกจองไว้แล้ว ${hoursOnDate} ชั่วโมง` : ''}`
+          ? t`จองได้สูงสุดวันละ ${cap} ชั่วโมง${POLICY.examMode ? t(' (ช่วงสอบ)') : ''}${hoursOnDate ? t` · วันที่เลือกจองไว้แล้ว ${hoursOnDate} ชั่วโมง` : ''}`
           : limited && creditOn && credit?.tier === 'limited' && chosen.length > 1
-            ? 'คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง'
+            ? t('คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง')
             : ''
   const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
   const zoneInfo = zones.find((z) => z.id === zone)
@@ -461,10 +462,10 @@ export default function BookingDrawer({ space, onClose }) {
       const booking = made[0]
       myBookings.refresh()
       if (isMeeting) {
-        navigate(`/bookings/${booking.id}`, { state: { flash: 'ล็อกห้องไว้ให้แล้ว ชวนเพื่อนสแกน QR ให้ครบก่อนหมดเวลา' } })
+        navigate(`/bookings/${booking.id}`, { state: { flash: t('ล็อกห้องไว้ให้แล้ว ชวนเพื่อนสแกน QR ให้ครบก่อนหมดเวลา') } })
       } else {
-        const hours = made.length > 1 ? ` ${made.length} ชั่วโมง` : ''
-        navigate('/my-bookings', { state: { flash: `จองสำเร็จ${hours} · ${booking.id}`, highlight: booking.id } })
+        const hours = made.length > 1 ? t` ${made.length} ชั่วโมง` : ''
+        navigate('/my-bookings', { state: { flash: t`จองสำเร็จ${hours} · ${booking.id}`, highlight: booking.id } })
       }
     } catch (err) {
       await Promise.allSettled(made.map((b) => cancelBooking(b.id)))
@@ -481,31 +482,31 @@ export default function BookingDrawer({ space, onClose }) {
     }
   }
 
-  const when = timeOk ? `${formatDate(date)} · ${formatMinutes(timeRange.start)}–${formatMinutes(timeRange.end)} น.` : ''
+  const when = timeOk ? t`${formatDate(date)} · ${formatMinutes(timeRange.start)}–${formatMinutes(timeRange.end)} น.` : ''
   const zoneName = zone && zones.length > 1 ? zones.find((z) => z.id === zone)?.name.split(' · ')[0] : ''
   const blocker =
-    step === 1 && !timeOk ? (rangeError || 'เลือกช่วงเวลาก่อน') : step === 2 && !zone ? 'เลือกโซนก่อน' : step === 3 && !ready ? 'เลือกที่นั่งบนผังก่อนยืนยัน' : ''
+    step === 1 && !timeOk ? (rangeError || t('เลือกช่วงเวลาก่อน')) : step === 2 && !zone ? t('เลือกโซนก่อน') : step === 3 && !ready ? t('เลือกที่นั่งบนผังก่อนยืนยัน') : ''
 
   const { label: crowdText } = crowdLevel(space.density)
   const live = liveStatus(space.hours, now)
-  const nowText = live.state === 'closed' ? `ตอนนี้ปิดอยู่ · ${live.detail}` : `ตอนนี้${crowdText}${live.state === 'closing_soon' ? ` · ใกล้ปิด ${live.detail}` : ''}`
+  const nowText = live.state === 'closed' ? t`ตอนนี้ปิดอยู่ · ${live.detail}` : t`ตอนนี้${crowdText}${live.state === 'closing_soon' ? t` · ใกล้ปิด ${live.detail}` : ''}`
 
   return (
     <Drawer
       open
       onClose={onClose}
       title={space.name}
-      subtitle={`${categoryLabel(space.category)} · ${space.building} ${space.floor} · ${nowText}`}
-      header={<Stepper steps={STEPS} current={step} onStep={setStep} />}
+      subtitle={`${categoryLabel(space.category)} · ${space.building} ${t(space.floor)} · ${nowText}`}
+      header={<Stepper steps={STEPS.map((s) => t(s))} current={step} onStep={setStep} />}
       footer={
         <div className="space-y-3">
           {clash && (
             <div role="alert" className="space-y-3 rounded-control bg-danger-soft p-4 text-sm text-danger">
-              <p className="font-semibold">คุณจองเวลานี้ไว้แล้วที่ {clash.space?.name ?? 'พื้นที่อื่น'} ({slotLabel(clash.slot)})</p>
+              <p className="font-semibold">{t('คุณจองเวลานี้ไว้แล้วที่')} {clash.space?.name ?? t('พื้นที่อื่น')} ({slotLabel(clash.slot)})</p>
               <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">เลือกเวลาอื่น</Button>
+                <Button onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">{t('เลือกเวลาอื่น')}</Button>
                 <Link to={`/bookings/${clash.id}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-primary-ink underline-offset-4 hover:underline">
-                  ดูการจองเดิม →
+                  {t('ดูการจองเดิม →')}
                 </Link>
               </div>
             </div>
@@ -513,7 +514,7 @@ export default function BookingDrawer({ space, onClose }) {
           {error && <ErrorState message={error} />}
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm" aria-live="polite">
             <p className="text-ink-muted tabular">
-              {when || 'ยังไม่ได้เลือกวันและเวลา'}
+              {when || t('ยังไม่ได้เลือกวันและเวลา')}
               {zoneName && ` · ${zoneName}`}
             </p>
             {seat ? (
@@ -524,18 +525,18 @@ export default function BookingDrawer({ space, onClose }) {
           </div>
           <div className="flex items-center gap-3">
             {step > 1 && (
-              <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(step - 1)} className="px-4" aria-label="ย้อนกลับ">
-                <span className="hidden sm:inline">ย้อนกลับ</span>
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(step - 1)} className="px-4" aria-label={t("ย้อนกลับ")}>
+                <span className="hidden sm:inline">{t('ย้อนกลับ')}</span>
               </Button>
             )}
             <span className="flex-1" />
             {step < 3 ? (
               <Button disabled={!canNext} aria-describedby={blocker ? 'booking-blocker' : undefined} onClick={() => setStep(step + 1)}>
-                ถัดไป <ArrowRight className="size-[18px]" aria-hidden="true" />
+                {t('ถัดไป')} <ArrowRight className="size-[18px]" aria-hidden="true" />
               </Button>
             ) : (
               <Button disabled={!ready} aria-describedby={blocker ? 'booking-blocker' : undefined} busy={busy} onClick={confirm}>
-                {busy ? 'กำลังจอง…' : isMeeting ? 'ยืนยันและสร้าง QR' : 'ยืนยันการจอง'}
+                {busy ? t('กำลังจอง…') : isMeeting ? t('ยืนยันและสร้าง QR') : t('ยืนยันการจอง')}
               </Button>
             )}
           </div>
@@ -579,10 +580,10 @@ export default function BookingDrawer({ space, onClose }) {
       {step === 3 && <RuleList space={space} prominent className="mb-5" />}
       {step === 3 && (
         <PlacePhotos
-          title="ตรวจสอบสถานที่ก่อนยืนยัน"
+          title={t("ตรวจสอบสถานที่ก่อนยืนยัน")}
           className="mb-5"
           building={{ url: space.buildingImageUrl, caption: space.building }}
-          area={{ url: space.imageUrl, caption: `${space.name} · ${space.floor}` }}
+          area={{ url: space.imageUrl, caption: `${space.name} · ${t(space.floor)}` }}
           zone={{ url: zones.find((z) => z.id === zone)?.imageUrl, caption: zones.find((z) => z.id === zone)?.name }}
         />
       )}
@@ -600,10 +601,9 @@ export default function BookingDrawer({ space, onClose }) {
       )}
       {/* Policy reminder scrolls with the step instead of pinning a tall card over the seat map on phones. */}
       {step === 3 && (
-        <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน" className="mt-5">
-          เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show{creditOn && ` (${POLICY.points.noShow} คะแนน)`} และที่นั่งถูกปล่อยคืน ·
-          พักได้ 1 ครั้ง {POLICY.breakMin} นาที (ช่วงมื้ออาหาร {POLICY.breakPassMin} นาที) · เช็กเอาต์ก่อนเวลาไม่เสียคะแนนและจองใหม่ได้ทันที
-          {creditOn && ` · ยกเลิกก่อนเริ่ม ${POLICY.lateCancelMin} นาทีไม่เสียคะแนน`}
+        <Callout tone="primary" icon={ShieldCheck} title={t("ก่อนยืนยัน")} className="mt-5">
+          {t('เช็กอินภายใน {0} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show', POLICY.checkinGraceMin)}{creditOn && t` (${POLICY.points.noShow} คะแนน)`} {t('และที่นั่งถูกปล่อยคืน · พักได้ 1 ครั้ง {0} นาที (ช่วงมื้ออาหาร {1} นาที) · เช็กเอาต์ก่อนเวลาไม่เสียคะแนนและจองใหม่ได้ทันที', POLICY.breakMin, POLICY.breakPassMin)}
+          {creditOn && t` · ยกเลิกก่อนเริ่ม ${POLICY.lateCancelMin} นาทีไม่เสียคะแนน`}
         </Callout>
       )}
     </Drawer>

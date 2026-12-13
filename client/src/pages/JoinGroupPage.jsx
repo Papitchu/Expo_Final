@@ -8,6 +8,7 @@ import { usePolling } from '../hooks/usePolling.js'
 import { joinInvite, previewInvite } from '../services/bookings.js'
 import { formatDate, slotLabel } from '../utils/format.js'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
+import { t } from '../i18n/index.js'
 
 export default function JoinGroupPage() {
   const { token } = useParams()
@@ -22,7 +23,7 @@ export default function JoinGroupPage() {
     return (
       <div className="mx-auto max-w-lg px-4 py-10">
         <Card>
-          <EmptyState icon={XCircle} title="เข้าร่วมกลุ่มไม่ได้" action={<Link className="font-semibold text-primary-ink" to="/">กลับหน้าหลัก</Link>}>
+          <EmptyState icon={XCircle} title={t("เข้าร่วมกลุ่มไม่ได้")} action={<Link className="font-semibold text-primary-ink" to="/">{t('กลับหน้าหลัก')}</Link>}>
             {error.message}
           </EmptyState>
         </Card>
@@ -46,7 +47,7 @@ export default function JoinGroupPage() {
     try {
       const joined = await joinInvite(token)
       myBookings.refresh()
-      const flash = joined.status === 'confirmed' ? 'เข้าร่วมแล้ว — สมาชิกครบ การจองได้รับการยืนยัน!' : 'เข้าร่วมกลุ่มแล้ว'
+      const flash = joined.status === 'confirmed' ? t('เข้าร่วมแล้ว — สมาชิกครบ การจองได้รับการยืนยัน!') : t('เข้าร่วมกลุ่มแล้ว')
       navigate(`/bookings/${joined.id}`, { state: { flash } })
     } catch (err) {
       setJoinError(err.message)
@@ -61,26 +62,26 @@ export default function JoinGroupPage() {
           <span className="grid size-12 place-items-center rounded-card bg-primary-soft text-primary-soft-ink">
             <Users className="size-6" aria-hidden="true" />
           </span>
-          <p className="text-sm font-semibold text-primary-ink">คำเชิญเข้าร่วมห้องประชุม</p>
+          <p className="text-sm font-semibold text-primary-ink">{t('คำเชิญเข้าร่วมห้องประชุม')}</p>
           <h1 className="text-h1 font-bold">{booking.space?.name}</h1>
         </div>
         <DetailList
           items={[
-            ['สถานที่', `${booking.space?.building} · ${booking.space?.floor}`],
-            ['วันที่', formatDate(booking.date)],
-            ['เวลา', slotLabel(booking.slot)],
-            ['สมาชิก', `${booking.participants.length}/${needed} คน`],
+            [t('สถานที่'), `${booking.space?.building} · ${booking.space?.floor}`],
+            [t('วันที่'), formatDate(booking.date)],
+            [t('เวลา'), slotLabel(booking.slot)],
+            [t('สมาชิก'), t`${booking.participants.length}/${needed} คน`],
           ]}
         />
         <p className="text-sm break-words text-ink-muted">{booking.participantEmails.join(', ')}</p>
         {joinError && <ErrorState message={joinError} />}
         {alreadyIn ? (
           <LinkButton to={`/bookings/${booking.id}`} variant="secondary" className="w-full">
-            คุณอยู่ในกลุ่มนี้แล้ว · ดูการจอง <ArrowRight className="size-4" aria-hidden="true" />
+            {t('คุณอยู่ในกลุ่มนี้แล้ว · ดูการจอง')} <ArrowRight className="size-4" aria-hidden="true" />
           </LinkButton>
         ) : (
           <Button icon={UserPlus} busy={busy} onClick={join} className="w-full">
-            {busy ? 'กำลังเข้าร่วม…' : 'เข้าร่วมกลุ่ม'}
+            {busy ? t('กำลังเข้าร่วม…') : t('เข้าร่วมกลุ่ม')}
           </Button>
         )}
       </Card>

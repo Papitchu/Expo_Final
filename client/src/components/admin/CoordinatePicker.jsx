@@ -4,6 +4,7 @@ import { useGoogleMaps, watchMapRenders } from '../../hooks/useGoogleMaps.js'
 import { CAMPUS_CENTER, fromPlan, parseLatLng, roundCoord, toPlan } from '../../utils/geo.js'
 import { devEvent } from '../../utils/devMonitor.js'
 import SchematicPlan from '../SchematicPlan.jsx'
+import { t } from '../../i18n/index.js'
 
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID'
 const input =
@@ -57,7 +58,7 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
           center: shown ?? CAMPUS_CENTER, zoom: 18, mapId: MAP_ID, gestureHandling: 'greedy',
           streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false,
         })
-        const marker = new AdvancedMarkerElement({ map: null, gmpDraggable: true, title: 'ลากเพื่อย้ายหมุด' })
+        const marker = new AdvancedMarkerElement({ map: null, gmpDraggable: true, title: t('ลากเพื่อย้ายหมุด') })
         const read = (ll) => ({ lat: roundCoord(ll.lat()), lng: roundCoord(ll.lng()) })
         map.addListener('click', (e) => e.latLng && onPickRef.current(read(e.latLng), 'map click'))
         // Advanced markers are DOM elements: Google deprecated addListener('dragend') on them
@@ -133,7 +134,7 @@ function GooglePicker({ maps, point, ghost, references, onPick, onFail }) {
     }
   }, [ready, maps, references]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={boxRef} className="size-full" role="application" aria-label="แผนที่สำหรับปักหมุด คลิกหรือลากหมุดเพื่อเปลี่ยนพิกัด" />
+  return <div ref={boxRef} className="size-full" role="application" aria-label={t("แผนที่สำหรับปักหมุด คลิกหรือลากหมุดเพื่อเปลี่ยนพิกัด")} />
 }
 
 /**
@@ -178,7 +179,7 @@ function PlanPicker({ point, ghost, references, onPick }) {
     <SchematicPlan
       points={points}
       frameOverride={dragFrame}
-      label="แผนผังตามพิกัดจริง · คลิกหรือลากหมุด"
+      label={t("แผนผังตามพิกัดจริง · คลิกหรือลากหมุด")}
     >
       {(frame) => {
         const pos = shown ? toPlan(shown, frame) : null
@@ -253,11 +254,11 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
   const typed = useRef(false)
   const [mapPoint, setMapPoint] = useState(point)
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (typed.current && point) devEvent('map', `Fields → pin (typed) ${point.lat}, ${point.lng}`, point)
       setMapPoint(point)
     }, typed.current ? 400 : 0)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [point?.lat, point?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (p, source = 'button') => {
     typed.current = false
@@ -267,7 +268,7 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
   const type = (key) => (e) => {
     typed.current = true
     const value = e.target.value
-    setText((t) => ({ ...t, [key]: value }))
+    setText((prev) => ({ ...prev, [key]: value }))
   }
 
   const plan = <PlanPicker point={mapPoint} ghost={blank ? ghost : null} references={references} onPick={pick} />
@@ -275,11 +276,11 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
   return (
     <fieldset className="space-y-2">
       <legend className="flex items-center gap-1.5 text-sm font-medium">
-        <MapPin className="size-4" aria-hidden="true" /> ตำแหน่งบนแผนที่
+        <MapPin className="size-4" aria-hidden="true" /> {t('ตำแหน่งบนแผนที่')}
       </legend>
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1.5">
-          <span className="text-xs text-ink-muted">ละติจูด</span>
+          <span className="text-xs text-ink-muted">{t('ละติจูด')}</span>
           <input
             name="lat" inputMode="decimal" autoComplete="off" value={text.lat} aria-invalid={latBad}
             aria-describedby={`${id}-hint`} placeholder={ghost ? String(ghost.lat) : '13.6515'}
@@ -287,7 +288,7 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
           />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-xs text-ink-muted">ลองจิจูด</span>
+          <span className="text-xs text-ink-muted">{t('ลองจิจูด')}</span>
           <input
             name="lng" inputMode="decimal" autoComplete="off" value={text.lng} aria-invalid={lngBad}
             aria-describedby={`${id}-hint`} placeholder={ghost ? String(ghost.lng) : '100.4940'}
@@ -309,16 +310,16 @@ export default function CoordinatePicker({ initial, ghost = null, ghostLabel, re
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p id={`${id}-hint`} className={`min-w-0 flex-1 text-xs ${invalid ? 'text-danger' : 'text-ink-subtle'}`} role={invalid ? 'alert' : undefined}>
           {invalid
-            ? 'พิกัดไม่ถูกต้อง: ละติจูด −90 ถึง 90 และลองจิจูด −180 ถึง 180 (ตัวเลขทศนิยม)'
+            ? t('พิกัดไม่ถูกต้อง: ละติจูด −90 ถึง 90 และลองจิจูด −180 ถึง 180 (ตัวเลขทศนิยม)')
             : blank
-              ? blankHint ?? 'คลิกบนแผนที่เพื่อปักหมุด'
-              : 'คลิกบนแผนที่หรือลากหมุดเพื่อย้าย · พิมพ์ตัวเลขแล้วหมุดจะย้ายตาม'}
+              ? blankHint ?? t('คลิกบนแผนที่เพื่อปักหมุด')
+              : t('คลิกบนแผนที่หรือลากหมุดเพื่อย้าย · พิมพ์ตัวเลขแล้วหมุดจะย้ายตาม')}
         </p>
         {shown && (
-          <span className="flex gap-1" aria-label="ขยับหมุดทีละ 2 เมตร">
-            {[['ซ้าย', -2, 0, '←'], ['ขึ้น', 0, 2, '↑'], ['ลง', 0, -2, '↓'], ['ขวา', 2, 0, '→']].map(([name, dx, dy, glyph]) => (
+          <span className="flex gap-1" aria-label={t("ขยับหมุดทีละ 2 เมตร")}>
+            {[[t('ซ้าย'), -2, 0, '←'], [t('ขึ้น'), 0, 2, '↑'], [t('ลง'), 0, -2, '↓'], [t('ขวา'), 2, 0, '→']].map(([name, dx, dy, glyph]) => (
               <button
-                key={name} type="button" aria-label={`ขยับหมุดไปทาง${name} 2 เมตร`}
+                key={name} type="button" aria-label={t`ขยับหมุดไปทาง${name} 2 เมตร`}
                 onClick={() => pick(nudge(shown, dx, dy))}
                 className="grid size-11 place-items-center rounded-control border border-border text-sm hover:bg-surface-2 sm:size-8"
               >

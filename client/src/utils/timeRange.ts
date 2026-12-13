@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 // Minutes-since-midnight helpers for continuous time ranges (components/InteractiveTimePicker.tsx).
 
 export interface TimeRange {
@@ -15,6 +16,6 @@ export const formatMinutes = (m: number): string => {
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  if (!h) return `${m} นาที`
-  return m ? `${h} ชม. ${m} นาที` : `${h} ชม.`
+  if (!h) return t`${m} นาที`
+  return m ? t`${h} ชม. ${m} นาที` : t`${h} ชม.`
 }

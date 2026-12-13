@@ -2,11 +2,12 @@
  * Short codes for map pins (LIB, LX, CB2…). Buildings carry no code field, so the known campus
  * buildings are listed here and anything new falls back to initials derived from its name.
  */
-const KNOWN = {
+// Building names are data (matched as typed), not UI copy.
+const KNOWN = { // i18n-ignore
   หอสมุด: 'LIB',
-  'อาคาร Learning Exchange': 'LX',
+  'อาคาร Learning Exchange': 'LX', // i18n-ignore
   อาคารกิจกรรมนักศึกษา: 'SAC',
-  'อาคารเรียนรวม 2': 'CB2',
+  'อาคารเรียนรวม 2': 'CB2', // i18n-ignore
 }
 
 export function buildingCode(name = '') {

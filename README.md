@@ -3,7 +3,8 @@
 Find and book study seats, walk-in co-working space and group rooms across KMUTT Bang Mod, then actually use them: QR check-in, one Break, early check-out and a transparent credit score keep booked seats from sitting empty.
 
 - **Stack:** React 19 + Vite 8 + Tailwind v4 (`client/`) · Node.js + Express 5 (`src/`) · PostgreSQL (Neon in production, PGlite locally) · Mailjet SMTP for email codes · Google Maps (optional) · Vercel.
-- **Docs:** [docs/SETUP.md](docs/SETUP.md) (install, deploy, admin) · [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) (architecture, flows, ERD, state machines, API and role matrix) · [docs/DESIGN_ARCHITECTURE.md](docs/DESIGN_ARCHITECTURE.md) (where each piece of UI lives).
+- **📐 System architecture and workflow:** [docs/SYSTEM_ARCHITECTURE_AND_WORKFLOW.md](docs/SYSTEM_ARCHITECTURE_AND_WORKFLOW.md): architecture and sequence diagrams, annotated file map, every library and browser API, backend internals (migration, status sweep, booking validation, policy, credit, floor and analytics), ER diagram and the full REST API. Start here for a technical walkthrough or presentation.
+- **Other docs:** [docs/SETUP.md](docs/SETUP.md) (install, deploy, admin) · [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) (architecture, flows, ERD, state machines, API and role matrix) · [docs/DESIGN_ARCHITECTURE.md](docs/DESIGN_ARCHITECTURE.md) (where each piece of UI lives).
 
 ---
 
@@ -109,17 +110,18 @@ src/                    Express API (never served to the browser)
   index.js              App, session cookie, routers, static hosting for npm start
   routes/               auth, otp, spaces, bookings, admin, images
   services/             data (SQL + status sweep), rules, session (check-in/Break/check-out), credit,
-                        spaceLayout (seating modes + capacity), otp, mailer, emailTemplates, staff, images, settings
+                        spaceLayout (seating modes + capacity), otp, mailer, emailTemplates, staff, images,
+                        settings (admin policy + audit), limits (daily cap, credit tiers), floor, analytics
   migrate.js            Applies scripts/schema.sql on the first request after a start/deploy
 scripts/                schema.sql (idempotent), seed-data.js, setup-db.js, local-db.js (PGlite)
 tests/                  node --test suites
-docs/                   SETUP, PROJECT_OVERVIEW, DESIGN_ARCHITECTURE, figma-handoff/
+docs/                   SYSTEM_ARCHITECTURE_AND_WORKFLOW, SETUP, PROJECT_OVERVIEW, DESIGN_ARCHITECTURE, figma-handoff/
 api/index.js            Vercel function entry (all /api/*)
 vercel.json             /api/* → api/index.js, everything else → the SPA
 DESIGN.md PRODUCT.md    Design map and product brief (read by design tooling)
 ```
 
-The full REST API, role matrix and diagrams are in [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
+The full REST API, ER diagram and backend workflow are in [docs/SYSTEM_ARCHITECTURE_AND_WORKFLOW.md](docs/SYSTEM_ARCHITECTURE_AND_WORKFLOW.md); product flows and the role matrix are in [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
 ---
 

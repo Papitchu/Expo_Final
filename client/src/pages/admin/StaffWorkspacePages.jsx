@@ -1,18 +1,18 @@
 // Staff workspace (PRODUCT.md › Staff / Admin): floor monitor, patrol queue, policies, analytics.
 // Seat states come from bookings on the server (GET /api/admin/floor, src/services/floor.js) and
 // analytics from GET /api/admin/analytics. The system releases no-shows and Break overruns itself;
-// staff confirm a released seat is clear (POST /api/admin/floor/cleared/:id). The credit-score
-// switch on Policies is saved on the server; the rest of the Policies form is not yet.
+// staff confirm a released seat is clear (POST /api/admin/floor/cleared/:id). Policies reads and
+// saves the booking policy (GET/PUT /api/admin/settings, src/services/settings.js) with its history.
 import { AlertTriangle, BellRing, CheckCheck, Clock, Coffee, Gauge, Save, User, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SeatLegend, SeatTile } from '../../components/SeatMap.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import UndoToast from '../../components/UndoToast.jsx'
-import { Badge, Button, Callout, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '../../components/ui.jsx'
 import { usePolling } from '../../hooks/usePolling.js'
 import { getAnalytics, getFloor, getFloors, setSeatCleared } from '../../services/admin.js'
-import { getSettings, saveSettings, setFeatures, useCreditEnabled } from '../../services/features.js'
-import { ALERT_TEXT, alertsFrom, POLICY, SAMPLE_AUDIT, SEAT_STATES } from '../../services/policy.js'
+import { getSettings, loadFeatures, saveSettings, setFeatures, useCreditEnabled, usePolicy } from '../../services/features.js'
+import { ALERT_TEXT, alertsFrom, SEAT_STATES } from '../../services/policy.js'
 import { listSpaces } from '../../services/spaces.js'
 import { seatAttributes } from '../../utils/seats.js'
 
@@ -29,6 +29,7 @@ function useClear(onChange) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const creditOn = useCreditEnabled()
+  const POLICY = usePolicy()
   const request = useCallback((alert) => { setError(''); setPending(alert) }, [])
   const cancel = useCallback(() => setPending(null), [])
   const confirm = useCallback(async () => {
@@ -112,18 +113,6 @@ function AlertItem({ alert, onClear, large = false, showSpace = true }) {
 }
 
 const slotLabel = (slot) => (slot ? `${slot}–${String(Number(slot.slice(0, 2)) + 1).padStart(2, '0')}:00` : '')
-
-/**
- * For screens whose data is not saved on or read from the server yet (the Policies form):
- * say so on screen so nobody acts on it. Floor, Patrol and Analytics read live bookings.
- */
-function SampleDataNotice({ children }) {
-  return (
-    <Callout tone="warning" icon={AlertTriangle} title="ข้อมูลตัวอย่าง · Prototype">
-      {children}
-    </Callout>
-  )
-}
 
 /* ---------------- Live Floor Monitor ---------------- */
 
@@ -282,6 +271,7 @@ function WalkInZones({ zones }) {
 
 export function PatrolPage() {
   const { spaces, error, refresh } = useSpaces()
+  const POLICY = usePolicy()
   const floorsQ = usePolling(getFloors, FLOOR_POLL_MS)
   const { request, dialog, toast, undo, done, error: clearError } = useClear(floorsQ.refresh)
   // Grouped by building → floor so the list follows a walking route; longest wait first inside each group.
@@ -340,39 +330,63 @@ export function PatrolPage() {
 
 /* ---------------- Policies ---------------- */
 
-const FIELDS = [
-  { key: 'quota', label: 'จองได้สูงสุดต่อวัน', unit: 'รอบ', min: 1, max: 6 },
-  { key: 'grace', label: 'ระยะเวลาเช็กอินหลังเริ่มรอบ', unit: 'นาที', min: 0, max: 30 },
-  { key: 'breakMin', label: 'ความยาว Break Pass', unit: 'นาที', min: 0, max: 90 },
-  { key: 'noShow', label: 'โทษ No-show', unit: 'คะแนน', min: -30, max: 0 },
+// Every field is an app_settings key on the server (src/services/settings.js › SETTING_SPECS),
+// with the same ranges. The server validates again and records each change in settings_audit.
+const SECTIONS = [
+  {
+    id: 'booking',
+    title: 'การจอง',
+    fields: [
+      { key: 'booking_window_days', label: 'จองล่วงหน้าได้', unit: 'วัน', min: 1, max: 14 },
+      { key: 'max_hours_per_day', label: 'จองได้สูงสุดต่อคนต่อวัน', unit: 'ชั่วโมง', min: 0, max: 12, hint: '0 = ไม่จำกัด · ผู้ดูแลระบบไม่ถูกจำกัด' },
+      { key: 'default_group_min', label: 'สมาชิกขั้นต่ำห้องประชุม (ค่าเริ่มต้น)', unit: 'คน', min: 0, max: 50, hint: '0 หรือ 1 = ไม่กำหนด · ใช้กับห้องที่ไม่ได้ตั้งค่าเอง และไม่เกินความจุห้อง' },
+    ],
+  },
+  {
+    id: 'session',
+    title: 'เช็กอินและพัก',
+    fields: [
+      { key: 'checkin_window_min', label: 'เช็กอินได้ถึงหลังเริ่มรอบ', unit: 'นาที', min: 5, max: 30, hint: 'เลยเวลานี้ระบบปล่อยที่นั่ง (No-show) และปิดรับจองรอบนั้น' },
+      { key: 'break_min', label: 'ความยาว Break', unit: 'นาที', min: 10, max: 60 },
+      { key: 'meal_break_min', label: 'Break ช่วงมื้ออาหาร', unit: 'นาที', min: 10, max: 90, hint: '11:30–13:30 และ 17:00–19:00' },
+    ],
+  },
+  {
+    id: 'exam',
+    title: 'โหมดช่วงสอบ',
+    toggle: { key: 'exam_mode', label: 'เปิดโหมดช่วงสอบ', detail: 'ใช้ช่วงจองล่วงหน้าที่สั้นลงและจำกัดชั่วโมงต่อวัน (ใช้ค่าที่เข้มกว่า)' },
+    fields: [
+      { key: 'exam_window_days', label: 'จองล่วงหน้าได้ (ช่วงสอบ)', unit: 'วัน', min: 1, max: 14 },
+      { key: 'exam_max_hours_per_day', label: 'สูงสุดต่อคนต่อวัน (ช่วงสอบ)', unit: 'ชั่วโมง', min: 1, max: 12 },
+    ],
+  },
+  {
+    id: 'credit',
+    title: 'คะแนนเครดิต',
+    credit: true,
+    note: 'คะแนนคำนวณจากประวัติการจองทั้งหมดด้วยค่าปัจจุบัน การเปลี่ยนค่าจึงมีผลกับคะแนนย้อนหลังด้วย',
+    fields: [
+      { key: 'no_show_points', label: 'ไม่เช็กอิน (No-show)', unit: 'คะแนน', min: -30, max: 0 },
+      { key: 'late_cancel_points', label: 'ยกเลิกกระชั้นชิด', unit: 'คะแนน', min: -30, max: 0 },
+      { key: 'overtime_break_points', label: 'พักเกินเวลา', unit: 'คะแนน', min: -30, max: 0 },
+      { key: 'completed_points', label: 'ใช้งานครบและเช็กอิน', unit: 'คะแนน', min: 0, max: 10 },
+    ],
+  },
 ]
+const ALL_FIELDS = SECTIONS.flatMap((sec) => sec.fields)
+const LABELS = Object.fromEntries([
+  ...ALL_FIELDS.map((f) => [f.key, f.label]),
+  ['exam_mode', 'โหมดช่วงสอบ'],
+  ['credit_score_enabled', 'ระบบคะแนนเครดิต'],
+])
+const UNITS = Object.fromEntries(ALL_FIELDS.map((f) => [f.key, f.unit]))
+const showValue = (key, v) => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : `${v}${UNITS[key] ? ` ${UNITS[key]}` : ''}`)
+const fieldInvalid = (f, v) => !Number.isInteger(v) || v < f.min || v > f.max
+const timeText = (at) => new Date(at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
 
-/** Admin switch for the whole credit-score system, saved on the server (app_settings). */
-function CreditScoreSwitch() {
-  const [enabled, setEnabled] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    getSettings()
-      .then((s) => setEnabled(s.credit_score_enabled))
-      .catch((err) => setError(err.message))
-  }, [])
-
-  async function toggle() {
-    setBusy(true)
-    setError('')
-    try {
-      const next = await saveSettings({ credit_score_enabled: !enabled })
-      setEnabled(next.credit_score_enabled)
-      setFeatures({ creditScore: next.credit_score_enabled })
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
+/** Admin switch for the whole credit-score system (saved at once, like the rest it is logged). */
+function CreditScoreSwitch({ enabled, busy, onToggle }) {
+  const POLICY = usePolicy()
   return (
     <Card as="section" aria-labelledby="credit-switch-title" className="space-y-3 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -385,11 +399,11 @@ function CreditScoreSwitch() {
             <p id="credit-switch-help" className="text-sm text-ink-muted">
               {enabled === false
                 ? 'ปิดอยู่: นักศึกษาไม่เห็นคะแนน และจองได้โดยไม่ถูกจำกัดตามคะแนน'
-                : `เปิดอยู่: หักคะแนนเมื่อ No-show หรือยกเลิกกระชั้นชิด คะแนนต่ำกว่า ${POLICY.thresholds.limited} จองได้วันละ 1 ครั้ง ต่ำกว่า ${POLICY.thresholds.suspended} งดจอง 7 วัน`}
+                : `เปิดอยู่: หักคะแนนเมื่อ No-show ยกเลิกกระชั้นชิด หรือพักเกินเวลา คะแนนต่ำกว่า ${POLICY.thresholds.limited} จองได้วันละ 1 ครั้ง ต่ำกว่า ${POLICY.thresholds.suspended} งดจอง ${POLICY.suspendDays} วัน`}
             </p>
           </div>
         </div>
-        {enabled === null && !error ? (
+        {enabled === null ? (
           <Skeleton className="h-8 w-24 rounded-pill" />
         ) : (
           <button
@@ -398,8 +412,8 @@ function CreditScoreSwitch() {
             aria-checked={Boolean(enabled)}
             aria-labelledby="credit-switch-title"
             aria-describedby="credit-switch-help"
-            disabled={busy || enabled === null}
-            onClick={toggle}
+            disabled={busy}
+            onClick={onToggle}
             className="inline-flex min-h-tap items-center gap-3 rounded-pill px-1 font-semibold disabled:opacity-60"
           >
             <span
@@ -412,97 +426,142 @@ function CreditScoreSwitch() {
           </button>
         )}
       </div>
-      {error && <ErrorState message={error} />}
     </Card>
   )
 }
 
-export function PoliciesPage() {
-  const initial = useMemo(
-    () => ({
-      quota: 3,
-      grace: POLICY.checkinGraceMin,
-      breakMin: POLICY.breakPassMin,
-      noShow: POLICY.points.noShow,
-      exam: false,
-    }),
-    [],
+function NumberField({ f, value, onChange }) {
+  const bad = fieldInvalid(f, value)
+  const help = bad ? `ใส่จำนวนเต็ม ${f.min} ถึง ${f.max} ${f.unit}` : f.hint
+  return (
+    <label className="block space-y-1.5" htmlFor={`policy-${f.key}`}>
+      <span className="text-sm font-medium">{f.label}</span>
+      <span className="flex items-center gap-2">
+        <input
+          id={`policy-${f.key}`}
+          type="number"
+          inputMode="numeric"
+          step={1}
+          aria-invalid={bad || undefined}
+          aria-describedby={help ? `policy-${f.key}-help` : undefined}
+          min={f.min}
+          max={f.max}
+          value={Number.isFinite(value) ? value : ''}
+          onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+          className={`h-11 w-full rounded-control border bg-surface px-3 tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${bad ? 'border-danger focus:border-danger' : 'border-border-input focus:border-primary'}`}
+        />
+        <span className="w-16 shrink-0 text-sm text-ink-muted">{f.unit}</span>
+      </span>
+      {help && <span id={`policy-${f.key}-help`} className={`block text-sm ${bad ? 'text-danger' : 'text-ink-subtle'}`}>{help}</span>}
+    </label>
   )
-  const [saved, setSaved] = useState(initial)
-  const [draft, setDraft] = useState(initial)
-  const creditOn = useCreditEnabled()
-  // Point penalties only mean something while the credit system is on.
-  const fields = FIELDS.filter((f) => creditOn || f.unit !== 'คะแนน')
-  const changes = fields.filter((f) => draft[f.key] !== saved[f.key])
-  const examChanged = draft.exam !== saved.exam
+}
+
+export function PoliciesPage() {
+  const [saved, setSaved] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [audit, setAudit] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState(null)
   const [savedAt, setSavedAt] = useState(null)
-  // Inline validation: a value outside its range blocks saving and says what is allowed.
-  const invalid = (f) => !Number.isFinite(draft[f.key]) || draft[f.key] < f.min || draft[f.key] > f.max
-  const hasErrors = fields.some(invalid)
-  const dirty = changes.length > 0 || examChanged
+
+  // Server state → form.
+  const load = useCallback(() => getSettings().then((data) => {
+      setLoadError(null)
+      setSaved(data.settings)
+      setDraft(data.settings)
+      setAudit(data.audit ?? [])
+    }, setLoadError), [])
+  useEffect(() => { load() }, [load])
+
+  async function save(changes) {
+    setBusy(true)
+    setError('')
+    try {
+      const out = await saveSettings(changes)
+      setSaved(out.settings)
+      setDraft((d) => ({ ...d, ...changes }))
+      setAudit(out.audit ?? [])
+      setSavedAt(new Date())
+      setFeatures({ creditScore: out.settings.credit_score_enabled })
+      loadFeatures({ force: true }) // every open screen picks up the new rules
+      return true
+    } catch (err) {
+      setError(err.message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const creditOn = saved?.credit_score_enabled === true
+  const sections = SECTIONS.filter((sec) => !sec.credit || creditOn)
+  const fields = sections.flatMap((sec) => sec.fields)
+  const keys = [...fields.map((f) => f.key), 'exam_mode']
+  const changes = saved && draft ? keys.filter((k) => draft[k] !== saved[k]) : []
+  const invalid = draft ? fields.filter((f) => fieldInvalid(f, draft[f.key])) : []
+  const mealTooShort = draft && draft.meal_break_min < draft.break_min
+  const dirty = changes.length > 0
+  const set = (key, value) => { setSavedAt(null); setDraft((d) => ({ ...d, [key]: value })) }
+
+  function submit(e) {
+    e.preventDefault()
+    if (!dirty || invalid.length || mealTooShort) return
+    save(Object.fromEntries(changes.map((k) => [k, draft[k]])))
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="นโยบายการจอง" description="ตั้งค่ากติกาการจองและบทลงโทษ" />
-      <SampleDataNotice>ค่าในฟอร์มนี้เป็นต้นแบบ ยังไม่บันทึกไปยังเซิร์ฟเวอร์ · กติกาที่ระบบใช้จริง: เช็กอินภายใน 15 นาทีหลังเริ่ม พัก 30 นาที (ช่วงมื้ออาหาร 45 นาที) · สวิตช์คะแนนเครดิตด้านล่างบันทึกจริง</SampleDataNotice>
-      <CreditScoreSwitch />
+      <PageHeader title="นโยบายการจอง" description="กติกาที่ระบบใช้จริงกับทุกการจอง · บันทึกแล้วมีผลทันทีกับคำขอถัดไป" />
+      {loadError && <ErrorState message={loadError.message} onRetry={load} />}
+      <CreditScoreSwitch enabled={saved ? creditOn : null} busy={busy} onToggle={() => save({ credit_score_enabled: !creditOn })} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card as="form" className="space-y-6 p-5 md:p-6" noValidate onSubmit={(e) => { e.preventDefault(); if (hasErrors) return; setSaved(draft); setSavedAt(new Date()) }}>
-          <div className="grid gap-5 sm:grid-cols-2">
-            {fields.map((f) => (
-              <label key={f.key} className="block space-y-1.5" htmlFor={`policy-${f.key}`}>
-                <span className="text-sm font-medium">{f.label}</span>
-                <span className="flex items-center gap-2">
-                  <input
-                    id={`policy-${f.key}`}
-                    type="number"
-                    inputMode="numeric"
-                    aria-invalid={invalid(f) || undefined}
-                    aria-describedby={invalid(f) ? `policy-${f.key}-error` : undefined}
-                    min={f.min}
-                    max={f.max}
-                    value={draft[f.key]}
-                    onChange={(e) => { setSavedAt(null); setDraft({ ...draft, [f.key]: e.target.value === '' ? NaN : Number(e.target.value) }) }}
-                    className={`h-11 w-full rounded-control border bg-surface px-3 tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${invalid(f) ? 'border-danger focus:border-danger' : 'border-border-input focus:border-primary'}`}
-                  />
-                  <span className="w-14 shrink-0 text-sm text-ink-muted">{f.unit}</span>
-                </span>
-                {invalid(f) && (
-                  <span id={`policy-${f.key}-error`} className="block text-sm text-danger">ใส่ค่า {f.min} ถึง {f.max} {f.unit}</span>
+        {!draft ? (
+          !loadError && <Skeleton className="h-96" />
+        ) : (
+          <Card as="form" className="space-y-6 p-5 md:p-6" noValidate onSubmit={submit}>
+            {sections.map((sec) => (
+              <fieldset key={sec.id} className="space-y-4">
+                <legend className="mb-1 text-h3 font-semibold">{sec.title}</legend>
+                {sec.note && <p className="text-sm text-ink-muted">{sec.note}</p>}
+                {sec.toggle && (
+                  <label className="flex min-h-tap cursor-pointer items-start gap-3 rounded-control bg-surface-2 p-4">
+                    <input type="checkbox" checked={draft[sec.toggle.key]} onChange={(e) => set(sec.toggle.key, e.target.checked)} className="mt-1 size-5 accent-primary" />
+                    <span>
+                      <span className="block font-semibold">{sec.toggle.label}</span>
+                      <span className="block text-sm text-ink-muted">{sec.toggle.detail}</span>
+                    </span>
+                  </label>
                 )}
-              </label>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {sec.fields.map((f) => <NumberField key={f.key} f={f} value={draft[f.key]} onChange={(v) => set(f.key, v)} />)}
+                </div>
+              </fieldset>
             ))}
-          </div>
-          <label className="flex min-h-tap cursor-pointer items-start gap-3 rounded-control bg-surface-2 p-4">
-            <input type="checkbox" checked={draft.exam} onChange={(e) => { setSavedAt(null); setDraft({ ...draft, exam: e.target.checked }) }} className="mt-1 size-5 accent-primary" />
-            <span>
-              <span className="block font-semibold">โหมดช่วงสอบ</span>
-              <span className="block text-sm text-ink-muted">ลดการจองล่วงหน้าเหลือ 3 วัน และจำกัด 2 รอบต่อวัน</span>
-            </span>
-          </label>
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-            <p role="status" aria-live="polite" className="mr-auto text-sm text-success">
-              {savedAt && !dirty ? `บันทึกแล้ว ${savedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ''}
-            </p>
-            <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
-            <Button type="submit" icon={Save} disabled={!dirty || hasErrors}>บันทึก</Button>
-          </div>
-        </Card>
+            {mealTooShort && <p className="text-sm text-danger">Break ช่วงมื้ออาหารต้องไม่สั้นกว่า Break ปกติ</p>}
+            {error && <ErrorState message={error} />}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+              <p role="status" aria-live="polite" className="mr-auto text-sm text-success">
+                {savedAt && !dirty ? `บันทึกแล้ว ${savedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ''}
+              </p>
+              <Button variant="ghost" disabled={!dirty || busy} onClick={() => setDraft(saved)}>ยกเลิกการแก้ไข</Button>
+              <Button type="submit" icon={Save} busy={busy} disabled={!dirty || invalid.length > 0 || mealTooShort}>บันทึก</Button>
+            </div>
+          </Card>
+        )}
 
         <div className="space-y-6">
           <Card className="p-5">
             <h2 className="mb-3 text-h3 font-semibold">ก่อน → หลัง</h2>
-            {changes.length || examChanged ? (
+            {changes.length ? (
               <ul className="space-y-2 text-sm">
-                {changes.map((f) => (
-                  <li key={f.key} className="flex items-center justify-between gap-2">
-                    <span className="text-ink-muted">{f.label}</span>
-                    <span className="font-semibold tabular whitespace-nowrap">{saved[f.key]} → <span className="text-primary-ink">{draft[f.key]}</span></span>
+                {changes.map((k) => (
+                  <li key={k} className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">{LABELS[k]}</span>
+                    <span className="font-semibold tabular whitespace-nowrap">{showValue(k, saved[k])} → <span className="text-primary-ink">{Number.isNaN(draft[k]) ? '–' : showValue(k, draft[k])}</span></span>
                   </li>
                 ))}
-                {examChanged && (
-                  <li className="flex justify-between gap-2"><span className="text-ink-muted">โหมดช่วงสอบ</span><span className="font-semibold text-primary-ink">{draft.exam ? 'เปิด' : 'ปิด'}</span></li>
-                )}
               </ul>
             ) : (
               <p className="text-sm text-ink-muted">ยังไม่มีการเปลี่ยนแปลง</p>
@@ -510,14 +569,18 @@ export function PoliciesPage() {
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 text-h3 font-semibold">ประวัติการแก้ไข</h2>
-            <ul className="divide-y divide-border text-sm">
-              {SAMPLE_AUDIT.map((a) => (
-                <li key={a.at} className="py-2.5">
-                  <p>{a.change}</p>
-                  <p className="text-xs text-ink-subtle tabular">{a.at} · {a.who}</p>
-                </li>
-              ))}
-            </ul>
+            {audit.length ? (
+              <ul className="divide-y divide-border text-sm">
+                {audit.map((a, i) => (
+                  <li key={`${a.at}-${a.key}-${i}`} className="py-2.5">
+                    <p>{LABELS[a.key] ?? a.key} {showValue(a.key, a.from)} → {showValue(a.key, a.to)}</p>
+                    <p className="text-xs text-ink-subtle tabular">{timeText(a.at)} · {a.by ?? 'ไม่ทราบผู้แก้ไข'}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-muted">ยังไม่มีการแก้ไข · ระบบใช้ค่าเริ่มต้น</p>
+            )}
           </Card>
         </div>
       </div>

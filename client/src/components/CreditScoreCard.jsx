@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
-import { POLICY, TIER_TEXT } from '../services/policy.js'
+import { TIER_TEXT } from '../services/policy.js'
+import { usePolicy } from '../services/features.js'
 import { formatTimestamp } from '../utils/format.js'
 import { Badge } from './ui.jsx'
 
@@ -25,6 +26,7 @@ function Gauge({ score }) {
 }
 
 export default function CreditScoreCard({ credit }) {
+  const POLICY = usePolicy()
   const tier = TIER_TEXT[credit.tier]
   const tone = credit.tier === 'normal' ? 'success' : credit.tier === 'limited' ? 'warning' : 'danger'
   return (
@@ -50,7 +52,7 @@ export default function CreditScoreCard({ credit }) {
           <span className="block font-bold tabular">{POLICY.thresholds.suspended}–{POLICY.thresholds.limited - 1}</span>วันละ 1 ครั้ง
         </li>
         <li className={`rounded-control p-2 ${credit.tier === 'suspended' ? 'bg-crowd-high-soft text-crowd-high-ink' : 'bg-surface-2 text-ink-muted'}`}>
-          <span className="block font-bold tabular">&lt; {POLICY.thresholds.suspended}</span>งดจอง 7 วัน
+          <span className="block font-bold tabular">&lt; {POLICY.thresholds.suspended}</span>งดจอง {POLICY.suspendDays} วัน
         </li>
       </ul>
 

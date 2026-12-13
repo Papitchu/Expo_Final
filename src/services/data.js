@@ -3,7 +3,8 @@ import { addDays, currentSlot, slotEnd, todayBangkok } from '../dates.js';
 import { defaultSchedule, hoursOn, normalizeWeek, slotsFor } from '../../shared/hours.js';
 import { imageUrl } from './images.js';
 import { describeRules } from './rules.js';
-import { SESSION_RULES, bookableUntil } from './session.js';
+import { bookableUntil } from './session.js';
+import { SETTING_DEFAULTS, loadPolicy } from './settings.js';
 import { seatingModeOf, usesSeats, zoneModeOf } from '../../shared/seatingModes.js';
 
 /** Statuses that hold a seat/room for their slot. */
@@ -12,10 +13,15 @@ export const BLOCKING = ['pending_group', 'confirmed', 'checked_in'];
 const START_AT = `((b.booking_date + b.slot::time) AT TIME ZONE 'Asia/Bangkok')`;
 const END_AT = `((b.booking_date + b.slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok')`;
 const SELF_CHECKIN = `(SELECT category FROM spaces WHERE id = b.space_id) <> 'meeting'`;
+// A meeting room with no minimum of its own follows the admin's default (app_settings.default_group_min).
+// The default never asks for more people than the room holds.
+const GROUP_MIN = (alias) => `CASE WHEN ${alias}.category = 'meeting' THEN COALESCE(${alias}.min_group_size, LEAST(${alias}.capacity,
+  COALESCE((SELECT (value #>> '{}')::int FROM app_settings WHERE key = 'default_group_min'), ${SETTING_DEFAULTS.default_group_min}))) END`;
 
 /**
  * Advance time-based statuses (no cron needed). Cheap enough to run before each API request.
- * Rules match src/services/session.js (SESSION_RULES); `end_reason` records why a booking ended.
+ * The check-in window is the admin's setting (settings.js › checkin_window_min) unless given;
+ * `end_reason` records why a booking ended.
  *   1. Unfilled meeting groups expire.
  *   2. Back-to-back hours: the next hour of the same seat is checked in automatically while the
  *      previous hour was in use (not checked out, not on Break), so a 3-hour booking scans once.
@@ -23,7 +29,8 @@ const SELF_CHECKIN = `(SELECT category FROM spaces WHERE id = b.space_id) <> 'me
  *   4. A Break that runs out before the hour ends releases the seat (credit penalty).
  *   5. Finished hours complete.
  */
-export async function sweepStatuses(db, { at = new Date(), checkinWindowMin = SESSION_RULES.checkinWindowMin } = {}) {
+export async function sweepStatuses(db, { at = new Date(), checkinWindowMin } = {}) {
+  checkinWindowMin ??= (await loadPolicy(db)).session.checkinWindowMin;
   await db.query(
     `UPDATE bookings SET status = 'expired', invite_token = NULL, updated_at = now()
      WHERE status = 'pending_group' AND invite_expires_at < $1`,
@@ -115,7 +122,7 @@ export async function affectedBookings(db, buildingId, schedule, { from, to }) {
 // ---------- spaces ----------
 
 const SPACE_SQL = `
-  SELECT sp.*,
+  SELECT sp.*, ${GROUP_MIN('sp')} AS group_min,
          bd.image_id AS building_image_id, bd.description AS building_description,
          bd.lat AS building_lat, bd.lng AS building_lng,
          COALESCE(st.labels, '{}') AS seat_labels,
@@ -144,7 +151,7 @@ const SPACE_SQL = `
   ) active ON active.space_id = sp.id
   WHERE sp.archived_at IS NULL`;
 
-function toSpace(row, schedules) {
+function toSpace(row, schedules, policy) {
   const seatingMode = seatingModeOf(row);
   const zones = row.zone_list.map((z) => ({
     id: z.id, name: z.name, description: z.description, imageUrl: imageUrl(z.imageId), seats: z.seats,
@@ -175,7 +182,7 @@ function toSpace(row, schedules) {
     lat: row.lat,
     lng: row.lng,
     capacity: row.capacity,
-    minGroupSize: row.min_group_size,
+    minGroupSize: row.group_min,
     seats,
     amenities: row.amenities,
     rules: row.rules,
@@ -185,7 +192,7 @@ function toSpace(row, schedules) {
   };
   // Live density: people in active bookings for the current slot / capacity.
   space.density = Math.min(space.activeCount / space.capacity, 1);
-  space.ruleSummary = describeRules(space);
+  space.ruleSummary = describeRules(space, policy.session.checkinWindowMin);
   return space;
 }
 
@@ -195,8 +202,8 @@ function liveParams(now = new Date()) {
 
 export async function listSpaces(db) {
   const { rows } = await db.query(`${SPACE_SQL} ORDER BY sp.id`, liveParams());
-  const schedules = await loadSchedules(db);
-  return rows.map((row) => toSpace(row, schedules));
+  const [schedules, policy] = await Promise.all([loadSchedules(db), loadPolicy(db)]);
+  return rows.map((row) => toSpace(row, schedules, policy));
 }
 
 /** One space; pass `{ lock: true }` inside a transaction to serialize bookings for it. */
@@ -205,7 +212,7 @@ export async function findSpace(db, id, { lock = false } = {}) {
   const { rows } = await db.query(`${SPACE_SQL} AND sp.id = $3`, [...liveParams(), id]);
   if (!rows[0]) return null;
   const schedules = rows[0].building_id ? await loadSchedules(db, { buildingId: rows[0].building_id }) : new Map();
-  return toSpace(rows[0], schedules);
+  return toSpace(rows[0], schedules, await loadPolicy(db));
 }
 
 /** Active bookings in one space/slot: [{ id, seatLabel, zoneId }]. */
@@ -225,6 +232,7 @@ export async function takenInSlot(db, spaceId, date, slot) {
  */
 export async function slotAvailability(db, space, date, now = new Date()) {
   const day = hoursOn(space.hours, date);
+  const { session } = await loadPolicy(db);
   const { rows } = await db.query(
     `SELECT b.slot, st.label AS "seatLabel", b.zone_id AS "zoneId"
      FROM bookings b LEFT JOIN seats st ON st.id = b.seat_id
@@ -234,7 +242,7 @@ export async function slotAvailability(db, space, date, now = new Date()) {
   const slots = slotsFor(day).map((slot) => {
     const taken = rows.filter((r) => r.slot === slot);
     // Past for booking: self check-in hours close with their check-in window.
-    const past = bookableUntil(space, date, slot) <= now;
+    const past = bookableUntil(space, date, slot, session) <= now;
     if (space.category === 'meeting') return { slot, past, remaining: taken.length ? 0 : 1 };
     // Seats, walk-in zones and seatless bookings all count against the space's capacity.
     const out = { slot, past, remaining: Math.max(0, space.capacity - taken.length) };
@@ -262,7 +270,7 @@ const BOOKING_SQL = `
          b.checkin_code, b.expected_members, b.checked_in_count,
          to_char(b.booking_date, 'YYYY-MM-DD') AS date,
          st.label AS seat_label, z.name AS zone_name, b.zone_id, z.image_id AS zone_image_id,
-         sp.name, sp.category, sp.building, sp.floor, sp.capacity, sp.min_group_size,
+         sp.name, sp.category, sp.building, sp.floor, sp.capacity, ${GROUP_MIN('sp')} AS min_group_size,
          sp.image_id AS space_image_id, bd.image_id AS building_image_id,
          (SELECT json_agg(json_build_object('id', u.id, 'email', u.email) ORDER BY p.joined_at)
           FROM booking_participants p JOIN users u ON u.id = p.user_id

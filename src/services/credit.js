@@ -43,7 +43,7 @@ export function scoreFrom(events, now = new Date(), policy = CREDIT_POLICY) {
 }
 
 /** Credit-relevant events for one user, newest first, with a Thai label each. */
-export async function creditEvents(db, userId) {
+export async function creditEvents(db, userId, policy = CREDIT_POLICY) {
   const { rows } = await db.query(
     `SELECT b.id, b.status, b.checked_in_at, b.late_cancel, b.end_reason, b.updated_at, s.name AS space_name,
             ((b.booking_date + b.slot::time + interval '1 hour') AT TIME ZONE 'Asia/Bangkok') AS ended_at
@@ -51,7 +51,7 @@ export async function creditEvents(db, userId) {
      WHERE b.owner_id = $1 AND (b.status = 'completed' OR (b.status = 'cancelled' AND b.late_cancel))`,
     [userId],
   );
-  const { points } = CREDIT_POLICY;
+  const { points } = policy;
   return rows
     .map((r) => {
       if (r.status === 'cancelled') return { id: r.id, at: new Date(r.updated_at), points: points.lateCancel, kind: 'lateCancel', label: `ยกเลิกกระชั้นชิด · ${r.space_name}` };
@@ -62,7 +62,8 @@ export async function creditEvents(db, userId) {
     .sort((a, b) => b.at - a.at);
 }
 
-export async function creditFor(db, userId, now = new Date()) {
-  const history = await creditEvents(db, userId);
-  return { ...scoreFrom(history, now), history };
+/** `policy`: settings.js › loadPolicy().credit, so admin-set points apply. */
+export async function creditFor(db, userId, now = new Date(), policy = CREDIT_POLICY) {
+  const history = await creditEvents(db, userId, policy);
+  return { ...scoreFrom(history, now, policy), history };
 }

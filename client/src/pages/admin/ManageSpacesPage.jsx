@@ -15,6 +15,7 @@ import * as adminApi from '../../services/admin.js'
 import { CATEGORIES, categoryLabel } from '../../utils/format.js'
 import { FACILITIES, RULES, facilityIcon, facilityLabel, ruleIcon, ruleLabel } from '../../utils/amenities.js'
 import { devEvent } from '../../utils/devMonitor.js'
+import { usePolicy } from '../../services/features.js'
 import { isLatLng, parseLatLng } from '../../utils/geo.js'
 import { SEATING_MODES, SEATING_MODE_TEXT, seatingModeOf, usesSeats, zoneModeOf } from '../../../../shared/seatingModes.js'
 
@@ -166,6 +167,7 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
 /* ---------------- reading-area editor ---------------- */
 
 function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit, aside }) {
+  const policy = usePolicy()
   const isNew = !space
   const [category, setCategory] = useState(space?.category ?? 'library')
   const mode = space ? seatingModeOf(space) : null
@@ -206,7 +208,8 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
     }
     if (isNew) body.category = category
     if (capacityTyped) body.capacity = Number(f.get('capacity'))
-    if (category === 'meeting') body.minGroupSize = Number(f.get('minGroupSize'))
+    // Empty = follow the default in Policies (stored as NULL); a number is this room's own minimum.
+    if (category === 'meeting') body.minGroupSize = f.get('minGroupSize') === '' ? null : Number(f.get('minGroupSize'))
     if (isNew && category === 'library') {
       body.seats = { prefix: f.get('seatPrefix'), count: Number(f.get('seatCount')), start: 1 }
     }
@@ -254,8 +257,8 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
           </Field>
         )}
         {category === 'meeting' && (
-          <Field label="สมาชิกขั้นต่ำ (คน)" hint="0 หรือ 1 = ไม่กำหนดขั้นต่ำ จองแล้วยืนยันทันที · มากกว่านั้นต้องให้เพื่อนสแกน QR เข้าร่วม">
-            <input name="minGroupSize" type="number" min={0} max={50} required defaultValue={space?.minGroupSize ?? 3} className={input} />
+          <Field label="สมาชิกขั้นต่ำ (คน)" hint={`0 หรือ 1 = ไม่กำหนดขั้นต่ำ จองแล้วยืนยันทันที · มากกว่านั้นต้องให้เพื่อนสแกน QR เข้าร่วม · เว้นว่าง = ใช้ค่าเริ่มต้นในหน้านโยบาย (ตอนนี้ ${policy.defaultGroupMin} คน)`}>
+            <input name="minGroupSize" type="number" min={0} max={50} defaultValue={space?.minGroupSize ?? ''} placeholder={`ค่าเริ่มต้น ${policy.defaultGroupMin}`} className={input} />
           </Field>
         )}
         <Field label="คำอธิบาย" hint="แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง" className="sm:col-span-2">

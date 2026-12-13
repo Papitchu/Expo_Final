@@ -65,7 +65,7 @@ Each page does one job. Related jobs are reached through **cross-link cards (`<C
    - `<CreditScoreCard>`: score out of 100, the three thresholds, and the penalty/recovery history (collapsed).
    - Upcoming / history list.
    - Two `<CrossLinkCard>`s: *จองรอบถัดไป →* (`/book`), *ดูแผนที่ความหนาแน่น →* (`/`).
-4. **Staff / Admin `/admin`** — role-gated (`users.role = 'staff' | 'admin'`): Live Floor Monitor (5 seat states, counter strip, alert queue), Patrol (tablet, alerts first, one tap + 5 s undo), Policies (quota, grace period, Break Pass length, penalties, exam-season mode, before/after summary, audit log), Analytics (zone × hour heatmap with values in cells, no-show and break-overrun rates; labelled sample data).
+4. **Staff / Admin `/admin`** — role-gated (`users.role = 'staff' | 'admin'`): Live Floor Monitor (5 seat states, counter strip, alert queue), Patrol (tablet, alerts first, one tap + 5 s undo), Policies (quota, grace period, Break Pass length, penalties, exam-season mode, before/after summary, audit log), Analytics (zone × hour heatmap with values in cells, no-show and break-overrun rates; computed from real bookings).
 
 ### Credit score and penalty rules
 
@@ -92,7 +92,6 @@ Thresholds: ≥ 70 normal; 40–69 limited to 1 booking per day; < 40 booking su
 - Penalty numbers and thresholds need KMUTT library sign-off.
 - Real photos of each space (see Evidence). Check-in method decided for groups: staff scan the booking QR and count heads; solo bookings still self check-in.
 - Seat attribute data for real floors; Google Maps billing and quota; which KMUTT staff get `staff` / `admin`; SSO vs. password login.
-- Check-in window mismatch: this brief says check in within 15 min of slot start; the server (`src/dates.js`) accepts check-in from 10 min before until the slot ends and has no no-show penalty yet. The UI shows the 15-min policy timer, and every penalty figure carries a pilot note ("ช่วงทดลอง ยังไม่หักคะแนนจริง", `POLICY.enforced = false` in `client/src/services/demo.js`) until the server enforces it.
 
 ## Brand Commitments
 
@@ -115,14 +114,14 @@ The earlier "Clownfish" editorial system (cream canvas, 1px black borders) is re
 - Focus ring 2px, 2px offset. Tap targets ≥ 44 × 44px on touch layouts.
 - Drawers and sheets overlay content with a scrim; nothing else overlaps.
 - Component names: `<CampusMapHero>`, `<VenuePreviewStrip>`, `<VenuePhotoCard>`, `<BookingDrawer>`, `<SeatMap>`, `<ActivePassCard>`, `<CreditScoreCard>`, `<CrossLinkCard>`, `<CrossLinkBanner>`, `AdminLayout` (rail), Floor Monitor, alert queue.
-- Built in `client/` (2026-12-06). Credit score, Break Pass / early check-out, seat attributes and the Floor Monitor / Patrol / Policies / Analytics pages run on labelled client-side sample data (`client/src/services/demo.js`, `client/src/utils/seats.js`) until the server has those routes.
+- Built in `client/` (2026-12-06), then moved onto the server: credit score, Break Pass and early check-out (`src/services/session.js`, `credit.js`), the Floor Monitor, Patrol and Analytics (`/api/admin/floor`, `/api/admin/analytics`), and Policies (`/api/admin/settings`, saved in `app_settings` with a `settings_audit` history). Seat attributes are still client-side (`client/src/utils/seats.js`).
 - Added 2026-12-08, server-backed: roles (`users.role`, `ADMIN_EMAILS` / `STAFF_EMAILS`), `/admin/spaces` (CRUD for buildings, reading areas, zones, seats; reference photos stored in Postgres), real zones in the booking drawer, building/area/zone photos shown before confirming, `/admin/scan` (staff scan a booking's QR and verify the headcount; meeting rooms can no longer self check-in). Login is KMUTT email only; the Google / Microsoft / ModLink buttons were removed. One logo file (`client/public/logo.svg`) everywhere.
 
 ## Evidence on Hand
 
 - Sample spaces and seats in `scripts/seed-data.js`. **Samples, not verified real rooms**; seat attributes do not exist in the data yet.
 - **No real photos exist yet.** Admins upload them in `/admin/spaces`; until then venue cards use illustrated placeholders labelled "ภาพประกอบ" and the booking drawer shows no photo block.
-- Booking-rule tests: `tests/rules.test.js`. No usage statistics, pilot results or KMUTT endorsement; analytics must be labelled sample data.
+- Booking-rule tests: `tests/rules.test.js`. No usage statistics, pilot results or KMUTT endorsement. Analytics are computed from the bookings in the database, so on a demo database they reflect demo bookings.
 
 ## Product Principles
 

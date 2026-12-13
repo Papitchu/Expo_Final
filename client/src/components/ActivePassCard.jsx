@@ -5,7 +5,7 @@ import { formatClock, useNow } from '../hooks/useNow.js'
 import { SESSION_POLICY, useSeatSessionLogic } from '../hooks/useSeatSessionLogic.ts'
 import { checkInBooking, checkOutBooking, resumeBooking, startBreakBooking } from '../services/bookings.js'
 import { useCredit } from '../context/bookings.js'
-import { POLICY } from '../services/policy.js'
+import { usePolicy } from '../services/features.js'
 import { fullSeatId } from '../utils/seats.js'
 import { formatDate, slotLabel } from '../utils/format.js'
 import { CHECKIN_EARLY_MIN, MIN } from '../utils/time.js'
@@ -18,16 +18,16 @@ import { Button, Callout, ErrorState, LinkButton } from './ui.jsx'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 // Meeting rooms are checked in by staff and are never released as a no-show by the server,
-// so the client countdown must not end them at minute 15 either.
-const MEETING_POLICY = { ...SESSION_POLICY, checkinWindowMin: 60 }
+// so the client countdown must not end them when the self check-in window closes either.
+const MEETING_WINDOW_MIN = 60
 
 /** Which timer the pass shows, from the live session. Display only; the server owns the rules. */
-function phaseOf(session, now, booking) {
+function phaseOf(session, now, booking, graceMin) {
   if (!session) return { key: 'group' }
   const opens = session.startAt - CHECKIN_EARLY_MIN * MIN
   if (session.status === 'RESERVED') {
     if (now < opens) return { key: 'waiting', target: opens, total: Math.max(opens - new Date(booking.createdAt).getTime(), 1), label: 'เปิดเช็กอินใน' }
-    const deadline = session.startAt + POLICY.checkinGraceMin * MIN
+    const deadline = session.startAt + graceMin * MIN
     if (booking.category === 'meeting' && now >= deadline) return { key: 'late', target: session.endAt, total: session.endAt - deadline, label: 'รอบนี้จบใน' }
     return { key: 'checkin', target: deadline, total: deadline - opens, label: 'เช็กอินภายใน' }
   }
@@ -97,6 +97,14 @@ function PassBody({ booking, onChanged, onEnded, embedded }) {
   // Group bookings are checked in by staff scanning the QR and counting heads.
   const staffCheckin = booking.category === 'meeting'
   const { enabled: creditOn } = useCredit()
+  const POLICY = usePolicy()
+  // The admin's windows (settings.js); the server enforces them, the pass only counts down.
+  const sessionPolicy = useMemo(() => ({
+    ...SESSION_POLICY,
+    checkinWindowMin: staffCheckin ? MEETING_WINDOW_MIN : POLICY.checkinGraceMin,
+    breakMin: POLICY.breakMin,
+    mealBreakMin: POLICY.breakPassMin,
+  }), [POLICY, staffCheckin])
   const seed = useMemo(() => toSeatSession(booking), [booking])
 
   const refresh = useRef(onChanged)
@@ -120,10 +128,10 @@ function PassBody({ booking, onChanged, onEnded, embedded }) {
     session: seed,
     onViolation: handleViolation,
     onWarning: handleWarning,
-    policy: staffCheckin ? MEETING_POLICY : SESSION_POLICY,
+    policy: sessionPolicy,
   })
 
-  const phase = phaseOf(session, now, booking)
+  const phase = phaseOf(session, now, booking, POLICY.checkinGraceMin)
   const remaining = phase.target ? phase.target - now : 0
   const announce = useCountdownAnnouncer(phase, remaining)
   const actions = staffCheckin ? scanActionsFor(booking).filter((a) => a !== 'CHECK_IN') : scanActionsFor(booking)
@@ -221,7 +229,7 @@ function PassBody({ booking, onChanged, onEnded, embedded }) {
                     ? 'ให้เจ้าหน้าที่สแกน QR ของกลุ่มที่เคาน์เตอร์'
                     : `ไม่เช็กอินใน ${POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ = No-show ที่นั่งถูกปล่อยคืน${creditOn ? ` (${POLICY.points.noShow} คะแนน)` : ''}`)}
                   {phase.key === 'late' && 'เลยเวลาเช็กอินตามนโยบายแล้ว ติดต่อเจ้าหน้าที่'}
-                  {phase.key === 'inuse' && (booking.breakUsed ? 'ใช้สิทธิ์พักของรอบนี้แล้ว · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน' : 'พักได้ 1 ครั้ง 30 นาที (ช่วงมื้ออาหาร 45 นาที) · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน')}
+                  {phase.key === 'inuse' && (booking.breakUsed ? 'ใช้สิทธิ์พักของรอบนี้แล้ว · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน' : `พักได้ 1 ครั้ง ${POLICY.breakMin} นาที (ช่วงมื้ออาหาร ${POLICY.breakPassMin} นาที) · เช็กเอาต์ได้ทุกเมื่อโดยไม่เสียคะแนน`)}
                   {phase.key === 'break' && `ที่นั่งยังเป็นของคุณ · กลับไม่ทันเวลา ระบบจะปล่อยที่นั่ง${creditOn ? ` (${POLICY.points.overtimeBreak} คะแนน)` : ''}`}
                 </p>
               </div>

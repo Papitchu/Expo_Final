@@ -51,11 +51,11 @@ async function lockRow(db, id) {
 }
 
 /** Start the one Break of a checked-in booking. The seat stays held until `break_until`. */
-export async function startBreak(db, id, now = Date.now()) {
+export async function startBreak(db, id, now = Date.now(), rules = SESSION_RULES) {
   const row = await lockRow(db, id);
   if (row.status !== 'checked_in') throw new HttpError(409, 'พักได้เมื่อเช็กอินแล้วเท่านั้น');
   if (row.break_used) throw new HttpError(409, 'ใช้สิทธิ์พักของรอบนี้แล้ว');
-  const until = new Date(now + breakMinutesAt(now) * MIN);
+  const until = new Date(now + breakMinutesAt(now, rules) * MIN);
   await db.query(
     `UPDATE bookings SET break_started_at = $2, break_until = $3, break_used = true, updated_at = now() WHERE id = $1`,
     [id, new Date(now), until],

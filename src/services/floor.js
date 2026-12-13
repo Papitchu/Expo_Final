@@ -16,6 +16,7 @@
 import { currentSlot, slotStart, todayBangkok } from '../dates.js';
 import { HttpError } from '../http.js';
 import { findSpace, sweepStatuses } from './data.js';
+import { loadPolicy } from './settings.js';
 import { SESSION_RULES } from './session.js';
 
 const MIN = 60_000;
@@ -146,7 +147,8 @@ export async function loadFloor(db, spaceId, now = new Date(), { sweep = true } 
     [space.id, date, slot, now, RELEASED_ALERT_MIN],
   );
   const { seats, walkIn } = floorLayout(space);
-  return { spaceId: space.id, date, slot, at: now, ...buildFloor({ seats, walkIn, bookings: rows, now: now.getTime() }) };
+  const { session } = await loadPolicy(db);
+  return { spaceId: space.id, date, slot, at: now, ...buildFloor({ seats, walkIn, bookings: rows, now: now.getTime() }, session) };
 }
 
 /** GET /api/admin/floor — every seat-level space (not meeting rooms), one sweep for all. */

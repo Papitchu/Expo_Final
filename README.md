@@ -59,7 +59,7 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
   - **Resume**: back from Break before it ends.
   - **Check-out**: leave early with no penalty. The seat, and your own time slot, are free to book again at once.
   - **Back-to-back hours**: the next hour on the same seat checks itself in while you are still seated, so a 3-hour booking scans once.
-- **Credit score** (can be switched off in Policies): starts at 100.
+- **Credit score** (can be switched off in Policies): starts at 100. The default points are below; admins can change them in Policies.
 
   | Event | Points |
   |---|---|
@@ -69,6 +69,7 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
   | Cancelled less than 30 min before start (free within 5 min of booking) | −3 |
 
   Below 70: one booking per day. Below 40: no bookings for 7 days, then the score resets to 50.
+  The score is recomputed from booking history, so a change to the points applies to past events too.
 
 ### Staff
 - **Scan check-in** (`/admin/scan`): scan or type a group booking's code, count heads and confirm (between the room's minimum and its capacity, from 10 minutes before the hour until it ends).
@@ -82,7 +83,12 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
   - The edit panel switches modes and edits walk-in capacities on existing spaces.
   - Capacity is recalculated from the layout. A mode switch is refused while the space has live or upcoming bookings.
 - **Staff access** (`/admin/staff`): grant or revoke the staff role by email, no redeploy needed.
-- **Policies**: the credit-score switch (saved); the other fields are a prototype.
+- **Policies** (`/admin/policies`): every field is saved in PostgreSQL (`PUT /api/admin/settings` → `app_settings`) and takes effect on the next request, with a change history (`settings_audit`).
+  - Booking: advance window (days), hours per person per day (0 = no limit), the default meeting-room minimum.
+  - Check-in and Break: check-in window, Break length, meal-time Break length.
+  - Exam mode: a shorter window and a daily cap; the stricter of normal and exam values wins.
+  - Credit: the switch and the points for each event.
+  - Admins are exempt from the daily cap and the credit limits. Opening hours, capacity and check-in rules apply to everyone.
 
 ---
 
@@ -120,8 +126,8 @@ The full REST API, role matrix and diagrams are in [docs/PROJECT_OVERVIEW.md](do
 ## Where to change things
 
 - **Booking rules:** `src/services/rules.js`. Double bookings are also blocked by unique indexes in `scripts/schema.sql`.
-- **Check-in window, Break length, meal windows:** `SESSION_RULES` in `src/services/session.js`, with the client mirror `SESSION_POLICY` in `client/src/hooks/useSeatSessionLogic.ts`.
-- **Credit points and thresholds:** `CREDIT_POLICY` in `src/services/credit.js`.
+- **Check-in window, Break length, booking window, daily cap, exam mode, credit points, default group minimum:** in the app, at `/admin/policies`. Ranges and defaults are `SETTING_SPECS` in `src/services/settings.js`; `loadPolicy()` turns them into the rules every route uses, and the client reads them with `usePolicy()` (`client/src/services/features.js`).
+- **Meal-time windows, credit thresholds, suspension length:** `SESSION_RULES` in `src/services/session.js` and `CREDIT_POLICY` in `src/services/credit.js`.
 - **Seating modes and capacity sync:** `shared/seatingModes.js` and `src/services/spaceLayout.js`.
 - **Look and feel:** tokens in `client/src/styles/app.css`; see `docs/DESIGN_ARCHITECTURE.md`.
 - **Sample data:** `scripts/seed-data.js`, used only by `npm run db:setup`. Manage live data in `/admin/spaces`.
@@ -130,4 +136,3 @@ The full REST API, role matrix and diagrams are in [docs/PROJECT_OVERVIEW.md](do
 
 - Statuses (no-show, Break overrun, hour finished) are advanced by a sweep that runs before each API request, not by a background job.
 - Sign-up checks the `@mail.kmutt.ac.th` domain and email ownership by OTP; it is not university SSO.
-- The Policies form fields other than the credit switch are a prototype and are not saved.

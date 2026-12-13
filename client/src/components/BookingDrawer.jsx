@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useCredit, useMyBookings } from '../context/bookings.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { cancelBooking, createBooking } from '../services/bookings.js'
-import { POLICY } from '../services/policy.js'
+import { usePolicy } from '../services/features.js'
+import { useAuth } from '../context/auth.js'
 import { getAvailability } from '../services/spaces.js'
 import { crowdLevel } from '../utils/density.js'
 import { hoursOn, liveStatus, overrideLabel, rangeLabel, slotsFor } from '../../../shared/hours.js'
@@ -26,7 +27,6 @@ import { formatDuration, formatMinutes } from '../utils/timeRange.ts'
 import { busyRanges, firstFreeRange, mergeSlots, rangeBookable, slotBounds, slotsInRange, slotToMin } from '../utils/slotRange.ts'
 import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
 
-const BOOKING_WINDOW_DAYS = 7
 const STEPS = ['วันและเวลา', 'ชั้นและโซน', 'เลือกที่นั่ง']
 
 function dayParts(dateString) {
@@ -56,7 +56,8 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
   const bounds = slots ? slotBounds(slots) : null
   const busy = slots ? busyRanges(slots, heldSet) : []
   const today = toDateString()
-  const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
+  const { bookingWindowDays } = usePolicy()
+  const days = Array.from({ length: bookingWindowDays + 1 }, (_, i) => addDays(today, i))
   const closedDay = day && !day.open
   const dayFull = !closedDay && slots?.every((x) => x.past || x.remaining <= 0)
   const nextOpenDay = days.find((d) => d > date && hoursOn(space.hours, d).open)
@@ -297,6 +298,7 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
 /* ---------------- Step 3 ---------------- */
 
 function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attrFilter, onAttr }) {
+  const { groupWindowMin } = usePolicy()
   if (zoneInfo?.kind === 'walkin') {
     const { free, cap } = zoneAvailability(zoneInfo, space, selectedSlot)
     return (
@@ -319,7 +321,7 @@ function SeatStep({ space, zoneInfo, zoneSeats, selectedSlot, seat, onSeat, attr
     return (
       <div className="space-y-3">
         <Callout tone="neutral" icon={QrCode} title={`ห้องประชุมต้องมีอย่างน้อย ${groupMinimum(space)} คน`}>
-          หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน 15 นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ
+          หลังยืนยัน คุณจะได้ QR ให้เพื่อนสแกนเข้าร่วม สมาชิกต้องครบภายใน {groupWindowMin} นาทีหลังเริ่มรอบ ไม่อย่างนั้นห้องจะถูกปล่อยคืนอัตโนมัติ
         </Callout>
         <p className="text-sm text-ink-muted">รองรับได้สูงสุด {space.capacity} คน</p>
       </div>
@@ -356,14 +358,18 @@ export default function BookingDrawer({ space, onClose }) {
   const navigate = useNavigate()
   const myBookings = useMyBookings()
   const { enabled: creditOn, credit } = useCredit()
+  const POLICY = usePolicy()
+  const { user } = useAuth()
+  // Admins are exempt from the per-person limits (daily cap, credit tier), as on the server.
+  const limited = user?.role !== 'admin'
   const today = toDateString()
-  const maxDate = addDays(today, BOOKING_WINDOW_DAYS)
+  const maxDate = addDays(today, POLICY.bookingWindowDays)
 
   const now = useNow(60_000)
   const [step, setStep] = useState(1)
   // Start on the first date the building is open and still has a slot ahead (today is often closed at night).
   const [date, setDate] = useState(() => {
-    const days = Array.from({ length: BOOKING_WINDOW_DAYS + 1 }, (_, i) => addDays(today, i))
+    const days = Array.from({ length: POLICY.bookingWindowDays + 1 }, (_, i) => addDays(today, i))
     const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
     return days.find((d) => slotsFor(hoursOn(space.hours, d)).some((s) => d > today || Number(s.slice(0, 2)) >= hourNow)) ?? today
   })
@@ -384,6 +390,13 @@ export default function BookingDrawer({ space, onClose }) {
     [myBookings.data, date],
   )
 
+  // Hours this person already holds or used on the date: the admin's daily cap counts them all.
+  const hoursOnDate = useMemo(
+    () => (myBookings.data ?? []).filter((b) => b.date === date && b.ownerId === user?.id && !['cancelled', 'expired'].includes(b.status)).length,
+    [myBookings.data, date, user?.id],
+  )
+  const cap = limited ? POLICY.maxHoursPerDay : 0
+
   const slots = usePolling(() => getAvailability(space.id, date), 15_000, `${space.id}|${date}`)
   const daySlots = useMemo(() => slots.data?.slots ?? [], [slots.data])
   const heldSet = useMemo(() => new Set(held.keys()), [held])
@@ -396,9 +409,11 @@ export default function BookingDrawer({ space, onClose }) {
       ? 'ช่วงนี้มีชั่วโมงที่เต็ม ผ่านไปแล้ว ปิดรับเช็กอินแล้ว หรือคุณจองไว้แล้ว · เลื่อนเวลาเริ่มหรือสิ้นสุด'
       : space.category === 'meeting' && chosen.length > 1
         ? 'ห้องประชุมจองได้ครั้งละ 1 ชั่วโมง'
-        : creditOn && credit?.tier === 'limited' && chosen.length > 1
-          ? 'คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง'
-          : ''
+        : cap && hoursOnDate + chosen.length > cap
+          ? `จองได้สูงสุดวันละ ${cap} ชั่วโมง${POLICY.examMode ? ' (ช่วงสอบ)' : ''}${hoursOnDate ? ` · วันที่เลือกจองไว้แล้ว ${hoursOnDate} ชั่วโมง` : ''}`
+          : limited && creditOn && credit?.tier === 'limited' && chosen.length > 1
+            ? 'คะแนนเครดิตระดับจำกัด จองได้วันละ 1 ชั่วโมง'
+            : ''
   const zoneSeats = zones.find((z) => z.id === zone)?.seats ?? []
   const zoneInfo = zones.find((z) => z.id === zone)
   // A numbered seat is needed only in a fixed-seat zone; walk-in zones and rooms take none.
@@ -587,7 +602,7 @@ export default function BookingDrawer({ space, onClose }) {
       {step === 3 && (
         <Callout tone="primary" icon={ShieldCheck} title="ก่อนยืนยัน" className="mt-5">
           เช็กอินภายใน {POLICY.checkinGraceMin} นาทีหลังเริ่มรอบ ไม่เช็กอิน = No-show{creditOn && ` (${POLICY.points.noShow} คะแนน)`} และที่นั่งถูกปล่อยคืน ·
-          พักได้ 1 ครั้ง 30 นาที (ช่วงมื้ออาหาร {POLICY.breakPassMin} นาที) · เช็กเอาต์ก่อนเวลาไม่เสียคะแนนและจองใหม่ได้ทันที
+          พักได้ 1 ครั้ง {POLICY.breakMin} นาที (ช่วงมื้ออาหาร {POLICY.breakPassMin} นาที) · เช็กเอาต์ก่อนเวลาไม่เสียคะแนนและจองใหม่ได้ทันที
           {creditOn && ` · ยกเลิกก่อนเริ่ม ${POLICY.lateCancelMin} นาทีไม่เสียคะแนน`}
         </Callout>
       )}

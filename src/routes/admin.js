@@ -15,7 +15,7 @@ import { headcountLimits, validateStaffCheckin } from '../services/rules.js';
 import { loadFloor, loadFloors, setCleared } from '../services/floor.js';
 import { ANALYTICS_RANGES, loadAnalytics } from '../services/analytics.js';
 import { addStaffEmail, listStaffAccess, removeStaffEmail } from '../services/staff.js';
-import { getSettings, updateSettings } from '../services/settings.js';
+import { getSettings, settingsAudit, updateSettings } from '../services/settings.js';
 import { requireRole } from '../session.js';
 import { assertNoLiveBookings, readSeatingMode, readZoneLayout, syncCapacity } from '../services/spaceLayout.js';
 import { defaultSeatingMode, seatingModeOf, usesSeats } from '../../shared/seatingModes.js';
@@ -141,13 +141,17 @@ adminRouter.get('/analytics', staffOnly, wrap(async (req, res) => {
 
 // App-wide feature switches (credit score on/off).
 adminRouter.get('/settings', adminOnly, wrap(async (req, res) => {
-  res.json({ settings: await getSettings({ query }) });
+  res.json({ settings: await getSettings({ query }), audit: await settingsAudit({ query }) });
 }));
 
 adminRouter.put('/settings', adminOnly, wrap(async (req, res) => {
-  const result = await updateSettings({ query }, req.body?.settings, req.user.id);
-  if (result.error) throw new HttpError(400, result.error);
-  res.json(result);
+  // One transaction: every key and its audit row are saved together, or nothing is.
+  const result = await transaction(async (client) => {
+    const out = await updateSettings(client, req.body?.settings, req.user.id);
+    if (out.error) throw new HttpError(400, out.error);
+    return out;
+  });
+  res.json({ ...result, audit: await settingsAudit({ query }) });
 }));
 
 adminRouter.get('/staff', adminOnly, wrap(async (req, res) => {
@@ -493,7 +497,8 @@ function spaceFields(body, current, building) {
     fields.capacity = number(body.capacity, 'ความจุ', { min: 1, max: 500, integer: true });
   }
   if (category === 'meeting' && (has(body, 'minGroupSize') || !current)) {
-    fields.min_group_size = number(body.minGroupSize ?? 3, 'จำนวนขั้นต่ำ', { min: 0, max: 50, integer: true }) // 0 or 1 = no minimum;
+    // 0 or 1 = no minimum. Left empty: the room follows the admin's default (Policies › default_group_min).
+    fields.min_group_size = number(body.minGroupSize, 'จำนวนขั้นต่ำ', { min: 0, max: 50, integer: true, required: false });
   }
   if (category === 'meeting' && fields.min_group_size > fields.capacity) {
     throw new HttpError(400, 'จำนวนขั้นต่ำต้องไม่เกินความจุของห้อง');

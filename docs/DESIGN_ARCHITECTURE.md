@@ -111,16 +111,16 @@ Routes are declared in **`client/src/App.jsx`**. Every route except `/login` and
 | Status pills | `components/StatusBadge.jsx` | |
 
 ### Admin controls (`/admin`)
-The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSpaceConfig.tsx`, `ManageStaffPage.jsx`, `ScanCheckinPage.jsx`) use the real API. Of the four workspace screens in **`pages/admin/StaffWorkspacePages.jsx`**, Floor, Patrol and Analytics read real bookings from the API; the Policies form (except the credit-score switch) and its audit log are not saved on the server yet, so that page shows a `SampleDataNotice`.
+The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSpaceConfig.tsx`, `ManageStaffPage.jsx`, `ScanCheckinPage.jsx`) use the real API. Of the four workspace screens in **`pages/admin/StaffWorkspacePages.jsx`**, all four use the real API: Floor, Patrol and Analytics read live bookings, and Policies saves every field through `PUT /api/admin/settings` and shows the change history from `settings_audit`.
 | Piece | Where |
 |---|---|
-| Policy constants (grace 15 min, meal Break 45 min, penalties, thresholds) | `services/policy.js` → `POLICY` (mirrors `src/services/credit.js` and `session.js`) |
+| Live policy (check-in window, Break, booking window, daily cap, exam mode, points) | `services/features.js` → `usePolicy()` / `currentPolicy()`, from `GET /api/auth/features`. `services/policy.js` → `POLICY` holds the defaults used until it loads. |
 | Seat states for the current hour (available / reserved / occupied / break / alert) | `src/services/floor.js` → `seatState()`, `buildFloor()`; `GET /api/admin/floor[/:spaceId]` |
 | Alert queue | `services/policy.js` → `alertsFrom()`, `ALERT_TEXT` |
 | Clear flow (confirm → 5 s undo) for seats the system released | `StaffWorkspacePages.jsx` → `useClear()` + `components/ConfirmDialog.jsx` + `components/UndoToast.jsx`; `POST`/`DELETE /api/admin/floor/cleared/:bookingId` |
 | Live Floor Monitor | `FloorMonitorPage` (counter strip, `SeatTile` grid, walk-in zone counts, alert queue `AlertItem`) |
 | Patrol | `PatrolPage` (grouped by building · floor, sticky headers) |
-| Policies form + audit log | `PoliciesPage` (`FIELDS` array, `SAMPLE_AUDIT` example list) |
+| Policies form + change history | `PoliciesPage` (`SECTIONS` → `NumberField`, before/after card, history from `GET /api/admin/settings` → `audit`) |
 | Analytics heatmap + rate cards | `AnalyticsPage` (`HEAT` classes → `--color-heat-*`); `src/services/analytics.js` → `computeAnalytics()`; `GET /api/admin/analytics?days=7\|30` |
 
 ---
@@ -131,6 +131,5 @@ The space and staff tools (`ManageSpacesPage.jsx` with `components/admin/AdminSp
 - **Change a font:** update the Google Fonts `<link>` in `client/index.html` and `--font-sans` in `app.css`.
 - **Rename a label or Thai copy:** search the Thai string in `client/src`. Copy lives inside the components, with no i18n layer.
 - **Add a seat state:** add it to `STATE` in `SeatMap.jsx`, give it a label in `services/policy.js → SEAT_STATES`, and add a legend entry.
-- **Replace sample data with an API:** `sampleFloor()`, `sampleHeatmap()`, `SAMPLE_RATES` and `SAMPLE_AUDIT` in `services/policy.js` are stand-ins. Swap each for a call in `services/admin.js` and remove the page's `SampleDataNotice`.
-- **Turn penalties on or off:** Policies → credit-score switch (`app_settings.credit_score_enabled`).
+- **Turn penalties on or off, or change a rule's number:** `/admin/policies` (saved in `app_settings`, logged in `settings_audit`). To add a new setting, add it to `SETTING_SPECS` in `src/services/settings.js`, map it in `policyFrom()` / `publicPolicy()`, then add a field to `SECTIONS` in `PoliciesPage`.
 - **Use the live Google map:** put a key in `client/.env` (`VITE_GOOGLE_MAPS_API_KEY=…`, template in `client/.env.example`) and restart `npm run dev`. Without a key, the SVG plan is used.

@@ -197,7 +197,7 @@ flowchart LR
   AD --> SF["/admin/staff<br/>grant / revoke staff"]
   SF --> ST(["Staff"])
   ST --> SC["/admin/scan<br/>group headcount check-in"]
-  AD --> PO["Policies<br/>credit score on/off"]
+  AD --> PO["Policies<br/>windows · caps · exam mode · points"]
 
   classDef focal fill:#FFF7ED,stroke:#C2410C,stroke-width:2px,color:#1C1917
   class ED focal
@@ -297,7 +297,8 @@ erDiagram
   - `images`: photo bytes for buildings, spaces and zones.
   - `building_hour_overrides`: holidays, exam-week hours and maintenance.
   - `staff_emails`: staff granted in the app.
-  - `app_settings`: the credit-score switch.
+  - `app_settings`: the admin's policy values (one JSON value per key), read by `loadPolicy()`.
+  - `settings_audit`: every policy change (key, old and new value, who, when).
   - `otp_verifications` and `otp_send_log`: email codes and their rate limits.
 - **Integrity**:
   - `one_active_seat_booking` (unique `seat_id, date, slot` while active) blocks double-booking a seat.
@@ -375,19 +376,20 @@ stateDiagram-v2
 | Rule | Value | Enforced in |
 |---|---|---|
 | Slot length | 1 hour, on the hour, inside the building's hours for that date | `shared/hours.js`, `validateOpeningHours` |
-| Advance window | Today … +7 days | `validateDateAndSlot` |
+| Advance window | Today … +`booking_window_days` (default 7; exam mode can shorten it) | `validateDateAndSlot` |
+| Hours per person per day | `max_hours_per_day` (default 0 = no limit; exam mode can tighten it). Admins exempt. | `enforceDailyCap` |
 | One place per person per hour | Any space | `userHasBookingInSlot` |
-| Last moment to book an hour | Seats and walk-in: start +15 min (check-in close). Meeting rooms: end of hour. | `bookableUntil`, `validateStillBookable` |
-| Check-in window | Start −10 min … start +15 min (self); start −10 min … end (staff, meeting rooms) | `POST /bookings/:id/checkin`, `validateStaffCheckin` |
-| Break | Once per hour, 30 min; 45 min if started 11:30–13:30 or 17:00–19:00 | `SESSION_RULES`, `startBreak` |
+| Last moment to book an hour | Seats and walk-in: start + check-in window (default 15 min). Meeting rooms: end of hour. | `bookableUntil`, `validateStillBookable` |
+| Check-in window | Start −10 min … start + `checkin_window_min` (default 15) (self); start −10 min … end (staff, meeting rooms) | `POST /bookings/:id/checkin`, `validateStaffCheckin` |
+| Break | Once per hour, `break_min` (default 30); `meal_break_min` (default 45) if started 11:30–13:30 or 17:00–19:00 | `loadPolicy().session`, `startBreak` |
 | Check-out | Any time while checked in; no penalty; seat and slot free at once | `checkOut` |
-| Group minimum | Per room, default 3; the group has until 15 min after the hour starts (`INVITE_TTL_MINUTES`) | `groupMinimum`, `inviteDeadline` |
+| Group minimum | Per room, or the admin's `default_group_min` (default 3, never above the room's capacity); the group has until 15 min after the hour starts (`INVITE_TTL_MINUTES`) | `groupMinimum`, `inviteDeadline` |
 | Credit start / cap | 100 (range 0–100) | `CREDIT_POLICY` |
-| `COMPLETED` (checked in, then `TIME_UP` or `CHECKED_OUT`) | +2 | `creditEvents` |
+| `COMPLETED` (checked in, then `TIME_UP` or `CHECKED_OUT`) | +2 (default; all points are set in Policies) | `creditEvents` |
 | `NO_SHOW` | −10 | sweep + `creditEvents` |
 | `OVERTIME_BREAK` | −5 | sweep + `creditEvents` |
 | Late cancel (< 30 min before start; free within 5 min of booking) | −3 | `POST /bookings/:id/cancel` |
-| Tier: limited | Score < 70 → 1 booking per day, 1 hour | `enforceCredit` |
+| Tier: limited | Score < 70 → 1 booking per day, 1 hour. Admins exempt. | `enforceCredit` |
 | Tier: suspended | Score < 40 → no booking for 7 days, then reset to 50 | `scoreFrom` |
 
 ### 4.3 Role matrix
@@ -403,7 +405,7 @@ stateDiagram-v2
 | Floor monitor, patrol, analytics |  | ✓ | ✓ |
 | `/admin/spaces`: buildings, hours, photos, spaces, modes, zones, seats |  |  | ✓ |
 | `/admin/staff`: grant and revoke staff |  |  | ✓ |
-| Policies: credit-score switch |  |  | ✓ |
+| Policies: every booking rule and the credit switch, with history |  |  | ✓ |
 | How the role is granted | default | `/admin/staff` or `STAFF_EMAILS` | `ADMIN_EMAILS` (applied at sign-in) |
 
 The server checks the role on every admin request (`staffOnly`, `adminOnly`). Hiding a menu item is never the only protection.
@@ -424,7 +426,7 @@ All routes are under `/api`. Everything except `auth/*` (other than `me` and `fe
 | POST | `/auth/password/reset` | `{ email, code, password }` | Signs in |
 | POST | `/auth/logout` | | |
 | GET | `/auth/me` | | Current user and role (401 if signed out) |
-| GET | `/auth/features` | | `{ creditScore }` switch |
+| GET | `/auth/features` | | `{ features: { creditScore, policy } }`: the live policy the client renders with |
 
 **Spaces and bookings**
 
@@ -461,7 +463,7 @@ All routes are under `/api`. Everything except `auth/*` (other than `me` and `fe
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| GET / PUT | `/admin/settings` | `{ credit_score_enabled }` | App switches |
+| GET / PUT | `/admin/settings` | `{ settings: { key: value, … } }` | Returns `{ settings, audit }`. Each value is range-checked; unchanged keys are skipped; every change is logged |
 | GET / POST | `/admin/staff` | `{ email }` | List and grant staff |
 | DELETE | `/admin/staff/:email` | | Revoke |
 | GET | `/admin/catalog` | | Buildings, spaces (`seatingMode`), zones (`seatingMode`, `capacity`), seats |

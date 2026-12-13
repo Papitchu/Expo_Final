@@ -8,6 +8,7 @@ import VenuePreviewStrip from '../components/VenuePreviewStrip.jsx'
 import { useGeolocation } from '../hooks/useGeolocation.js'
 import { useNow } from '../hooks/useNow.js'
 import { usePolling } from '../hooks/usePolling.js'
+import { usePolicy } from '../services/features.js'
 import { listSpaces } from '../services/spaces.js'
 import { groupByBuilding } from '../utils/density.js'
 import { haversine } from '../utils/distance.js'
@@ -19,7 +20,7 @@ const fetchLive = async () => ({ spaces: await listSpaces(), at: Date.now() })
 
 const LINKS = [
   { to: '/book', icon: Armchair, title: 'ดูพื้นที่ทั้งหมดพร้อมรูป', description: 'ค้นหา กรองตามสิ่งอำนวยความสะดวก แล้วเลือกที่นั่งที่ใช่', cta: 'สำรวจพื้นที่ทั้งหมด' },
-  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินภายใน 15 นาที และใช้ Break Pass', cta: 'ดูการจองและ QR' },
+  { to: '/my-bookings', icon: QrCode, title: 'การจองและ QR เช็กอิน', description: 'เช็กอินตามเวลา และใช้ Break Pass', cta: 'ดูการจองและ QR' },
   { to: '/book?type=meeting', icon: Users, title: 'จองห้องประชุมกลุ่ม', description: 'ล็อกห้องแล้วชวนเพื่อนสแกน QR เข้าร่วม (จำนวนขั้นต่ำตามที่แต่ละห้องกำหนด)', cta: 'สร้างห้องประชุมกลุ่ม' },
 ]
 
@@ -28,7 +29,10 @@ export default function HomePage() {
   const spaces = data?.spaces ?? null
   const now = useNow(60_000)
   const { enabled: creditOn } = useCredit()
-  const links = creditOn ? LINKS.map((l) => (l.to === '/my-bookings' ? { ...l, description: `${l.description} และดูคะแนนเครดิต` } : l)) : LINKS
+  const { checkinGraceMin } = usePolicy()
+  const links = LINKS.map((l) => (l.to === '/my-bookings'
+    ? { ...l, description: `เช็กอินภายใน ${checkinGraceMin} นาที และใช้ Break Pass${creditOn ? ' และดูคะแนนเครดิต' : ''}` }
+    : l))
 
   const geo = useGeolocation()
   const [manualBuilding, setManualBuilding] = useState('')

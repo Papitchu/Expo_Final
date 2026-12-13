@@ -6,13 +6,26 @@ import { fullSeatId } from '../utils/seats.js'
 
 /* ---------------- Policy defaults (PRODUCT.md › Credit score) ---------------- */
 
+/**
+ * Defaults only, used until /api/auth/features answers. The live values are the admin's
+ * settings (src/services/settings.js): read them with usePolicy() / currentPolicy() from
+ * services/features.js, never from this object directly.
+ */
 export const POLICY = {
   checkinGraceMin: 15,
-  breakPassMin: 45, // meal-time Break; 30 minutes otherwise (src/services/session.js)
-  // Mirrors src/services/credit.js (CREDIT_POLICY): the only events the server scores.
+  breakMin: 30,
+  breakPassMin: 45, // meal-time Break
+  bookingWindowDays: 7,
+  maxHoursPerDay: 0, // 0 = no daily cap
+  examMode: false,
+  defaultGroupMin: 3,
+  groupWindowMin: 15, // INVITE_TTL_MINUTES: a meeting-room group's time to fill after the hour starts
+  // The only events the server scores (src/services/credit.js).
   points: { noShow: -10, lateCancel: -3, completed: +2, overtimeBreak: -5 },
   thresholds: { limited: 70, suspended: 40 },
   lateCancelMin: 30,
+  suspendDays: 7,
+  resetScore: 50,
 }
 
 /* ---------------- Credit score ---------------- */
@@ -20,7 +33,7 @@ export const POLICY = {
 export const TIER_TEXT = {
   normal: { label: 'ปกติ', detail: 'จองได้ตามปกติ' },
   limited: { label: 'จำกัด', detail: 'จองได้วันละ 1 ครั้ง' },
-  suspended: { label: 'ระงับ', detail: 'งดจอง 7 วัน แล้วรีเซ็ตเป็น 50' },
+  suspended: { label: 'ระงับ', detail: 'งดจองชั่วคราว แล้วรีเซ็ตคะแนน' },
 }
 
 /* ---------------- Staff workspace ---------------- */
@@ -61,10 +74,3 @@ export const ALERT_TEXT = {
   noshow: (m, limit = POLICY.checkinGraceMin) => `ไม่เช็กอิน ${m} นาที (เกินช่วงผ่อนผัน ${limit} นาที)`,
   break: (m, limit) => `พัก ${m} นาที (เกินสิทธิ์${limit ? ` ${limit} นาที` : ''})`,
 }
-
-// Policy change history is not recorded on the server yet: this list is an example.
-export const SAMPLE_AUDIT = [
-  { at: '2026-12-01 09:12', who: 'staff01', change: 'Break Pass 30 → 45 นาที' },
-  { at: '2026-11-28 16:40', who: 'admin', change: 'ปิดโหมดช่วงสอบ (กลับเป็นจองล่วงหน้า 7 วัน)' },
-  { at: '2026-11-20 10:05', who: 'admin', change: 'โทษ No-show −8 → −10 คะแนน' },
-]

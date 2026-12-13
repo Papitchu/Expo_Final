@@ -7,7 +7,8 @@ import { BOOKING_WINDOW_DAYS, SLOTS, addDays, isValidDate, slotEnd, todayBangkok
 import { SESSION_RULES, bookableUntil } from './session.js';
 
 /** Human-readable rule summary shown on the space detail page. */
-export function describeRules(space) {
+/** `grace`: the check-in window in minutes, for rules that mention it (settings.js). */
+export function describeRules(space, grace) {
   const byMode = {
     FIXED_SEAT: 'จองได้ 1 คนต่อ 1 ที่นั่ง ต้องเลือกที่นั่งก่อนยืนยัน',
     FREE_SEATING: 'Walk-in: จองแบบรายบุคคล ไม่ต้องเลือกที่นั่ง รับได้ตามความจุของพื้นที่หรือโซน',
@@ -19,23 +20,23 @@ export function describeRules(space) {
       : `จองได้ทันทีโดยไม่กำหนดจำนวนผู้ใช้ขั้นต่ำ รับได้สูงสุด ${space.capacity} คน`
     : byMode[seatingModeOf(space)];
   // Preset rule keys (e.g. 'strict_silence') become their Thai wording; custom text stays as is.
-  return [first, ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space)).label)];
+  return [first, ...(space.rules ?? []).map((r) => resolveRule(r, ruleVars(space, grace)).label)];
 }
 
-/** Date/slot checks that don't need the database. */
-export function validateDateAndSlot(date, slot, now = new Date()) {
+/** Date/slot checks that don't need the database. `windowDays`: how far ahead people can book (settings.js › bookingWindowDays). */
+export function validateDateAndSlot(date, slot, now = new Date(), windowDays = BOOKING_WINDOW_DAYS) {
   if (!isValidDate(date) || !SLOTS.includes(slot)) throw new HttpError(400, 'วันที่หรือช่วงเวลาไม่ถูกต้อง');
   const today = todayBangkok(now);
-  if (date < today || date > addDays(today, BOOKING_WINDOW_DAYS)) {
-    throw new HttpError(400, `จองล่วงหน้าได้ไม่เกิน ${BOOKING_WINDOW_DAYS} วัน`);
+  if (date < today || date > addDays(today, windowDays)) {
+    throw new HttpError(400, `จองล่วงหน้าได้ไม่เกิน ${windowDays} วัน`);
   }
   if (slotEnd(date, slot) <= now) throw new HttpError(400, 'ช่วงเวลานี้ผ่านไปแล้ว');
 }
 
 /** A self check-in hour can't be booked once its check-in window has closed (it would be a no-show at once). */
-export function validateStillBookable(space, date, slot, now = new Date()) {
-  if (bookableUntil(space, date, slot) <= now) {
-    throw new HttpError(409, `เลยเวลาเช็กอินของรอบนี้แล้ว (${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม) เลือกรอบถัดไป`);
+export function validateStillBookable(space, date, slot, now = new Date(), rules = SESSION_RULES) {
+  if (bookableUntil(space, date, slot, rules) <= now) {
+    throw new HttpError(409, `เลยเวลาเช็กอินของรอบนี้แล้ว (${rules.checkinWindowMin} นาทีหลังเริ่ม) เลือกรอบถัดไป`);
   }
 }
 

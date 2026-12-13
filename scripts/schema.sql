@@ -309,3 +309,20 @@ CREATE INDEX IF NOT EXISTS bookings_zone_slot_idx ON bookings (zone_id, booking_
 -- ---------------------------------------------------------------------------------------
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cleared_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cleared_by INTEGER REFERENCES users(id);
+
+-- ---------------------------------------------------------------------------------------
+-- Booking policy history (added 2026-12-13). Additive and idempotent.
+--   app_settings now also holds the booking policy an admin edits in /admin/policies
+--   (check-in window, Break lengths, booking window, daily cap, exam mode, credit points,
+--   default meeting-room minimum); src/services/settings.js lists every key and its range.
+--   settings_audit records each change: who, when, old → new.
+-- ---------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS settings_audit (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  key TEXT NOT NULL,
+  old_value JSONB,
+  new_value JSONB NOT NULL,
+  changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS settings_audit_changed_idx ON settings_audit (changed_at DESC);

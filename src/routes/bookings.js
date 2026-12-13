@@ -16,14 +16,15 @@ import {
 import { validateCapacity, validateDateAndSlot, validateJoin, validateOpeningHours, validateStillBookable } from '../services/rules.js';
 import { groupMinimum, needsGroup } from '../../shared/spaceOptions.js';
 import { CREDIT_POLICY, creditFor } from '../services/credit.js';
-import { isCreditScoreEnabled } from '../services/settings.js';
-import { SESSION_RULES, checkOut, checkinClosesAt, resumeBreak, startBreak } from '../services/session.js';
+import { INVITE_TTL_MIN, loadPolicy } from '../services/settings.js';
+import { enforceBookingLimits } from '../services/limits.js';
+import { checkOut, checkinClosesAt, resumeBreak, startBreak } from '../services/session.js';
 
 export const bookingsRouter = Router();
 bookingsRouter.use(requireLogin);
 
 const db = { query };
-const INVITE_TTL_MS = Number(process.env.INVITE_TTL_MINUTES || 15) * 60 * 1000;
+const INVITE_TTL_MS = INVITE_TTL_MIN * 60 * 1000;
 // A group has until INVITE_TTL after its session starts to gather the minimum, so a room booked
 // in advance is not released minutes later; a room booked mid-session still gets the full TTL.
 const inviteDeadline = (date, slot) => new Date(Math.max(Date.now(), slotStart(date, slot).getTime()) + INVITE_TTL_MS);
@@ -76,32 +77,17 @@ bookingsRouter.post('/join/:token', wrap(async (req, res) => {
 
 // The signed-in user's credit score. 404 while the credit system is switched off.
 bookingsRouter.get('/credit', wrap(async (req, res) => {
-  if (!(await isCreditScoreEnabled(db))) return res.status(404).json({ error: 'ระบบคะแนนเครดิตปิดอยู่' });
-  const credit = await creditFor(db, currentUserId(req));
-  res.json({ credit: { ...credit, policy: CREDIT_POLICY } });
+  const policy = await loadPolicy(db);
+  if (!policy.creditEnabled) return res.status(404).json({ error: 'ระบบคะแนนเครดิตปิดอยู่' });
+  const credit = await creditFor(db, currentUserId(req), new Date(), policy.credit);
+  res.json({ credit: { ...credit, policy: policy.credit } });
 }));
-
-/** Booking limits from the credit score; no-op while the credit system is off. */
-async function enforceCredit(client, userId, date) {
-  if (!(await isCreditScoreEnabled(client))) return;
-  const { tier, suspendedUntil } = await creditFor(client, userId);
-  if (tier === 'suspended') {
-    const until = suspendedUntil.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
-    throw new HttpError(403, `คะแนนเครดิตต่ำกว่า ${CREDIT_POLICY.thresholds.suspended} งดจองถึง ${until}`);
-  }
-  if (tier === 'limited') {
-    const { rows } = await client.query(
-      `SELECT 1 FROM bookings WHERE owner_id = $1 AND booking_date = $2::date AND status <> 'cancelled' AND status <> 'expired' LIMIT 1`,
-      [userId, date],
-    );
-    if (rows.length) throw new HttpError(403, `คะแนนเครดิตต่ำกว่า ${CREDIT_POLICY.thresholds.limited} จองได้วันละ 1 ครั้ง`);
-  }
-}
 
 bookingsRouter.post('/', wrap(async (req, res) => {
   const userId = currentUserId(req);
   const { spaceId, date, slot, seatId, zoneId } = req.body ?? {};
-  validateDateAndSlot(date, slot);
+  const policy = await loadPolicy(db);
+  validateDateAndSlot(date, slot, new Date(), policy.bookingWindowDays);
 
   const booking = await transaction(async (client) => {
     // Lock order user → space, everywhere, so parallel requests queue instead of deadlocking.
@@ -109,8 +95,8 @@ bookingsRouter.post('/', wrap(async (req, res) => {
     const space = await findSpace(client, String(spaceId ?? ''), { lock: true });
     if (!space) throw new HttpError(404, 'ไม่พบพื้นที่');
     validateOpeningHours(space, date, slot);
-    validateStillBookable(space, date, slot);
-    await enforceCredit(client, userId, date);
+    validateStillBookable(space, date, slot, new Date(), policy.session);
+    await enforceBookingLimits(client, userId, date, policy);
     if (await userHasBookingInSlot(client, userId, date, slot)) {
       throw new HttpError(409, 'คุณมีการจองอื่นในช่วงเวลานี้แล้ว');
     }
@@ -182,10 +168,11 @@ bookingsRouter.post('/:id/checkin', wrap(async (req, res) => {
       throw new HttpError(409, 'ห้องประชุมต้องให้เจ้าหน้าที่สแกน QR เพื่อตรวจจำนวนสมาชิก');
     }
     const now = Date.now();
+    const { session } = await loadPolicy(client);
     const opens = slotStart(current.date, current.slot).getTime() - CHECKIN_EARLY_MINUTES * 60 * 1000;
-    const closes = Math.min(checkinClosesAt(current.date, current.slot).getTime(), slotEnd(current.date, current.slot).getTime());
+    const closes = Math.min(checkinClosesAt(current.date, current.slot, session).getTime(), slotEnd(current.date, current.slot).getTime());
     if (now < opens || now >= closes) {
-      throw new HttpError(409, `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MINUTES} นาทีก่อนเริ่มถึง ${SESSION_RULES.checkinWindowMin} นาทีหลังเริ่ม`);
+      throw new HttpError(409, `เช็กอินได้ตั้งแต่ ${CHECKIN_EARLY_MINUTES} นาทีก่อนเริ่มถึง ${session.checkinWindowMin} นาทีหลังเริ่ม`);
     }
     await client.query(
       `UPDATE bookings SET status = 'checked_in', checked_in_at = now(), checked_in_count = 1, updated_at = now()
@@ -212,6 +199,6 @@ function sessionAction(action) {
   });
 }
 
-bookingsRouter.post('/:id/break', sessionAction((client, id) => startBreak(client, id)));
+bookingsRouter.post('/:id/break', sessionAction(async (client, id) => startBreak(client, id, Date.now(), (await loadPolicy(client)).session)));
 bookingsRouter.post('/:id/resume', sessionAction((client, id) => resumeBreak(client, id)));
 bookingsRouter.post('/:id/checkout', sessionAction((client, id) => checkOut(client, id)));

@@ -2,7 +2,7 @@ import {
   AirVent, CircleCheck, Coffee, Fan, GlassWater, Headphones, Info, Lamp, LockKeyhole, Plug, PenLine, Timer, Tv,
   Users, UtensilsCrossed, Volume1, VolumeX, Wifi,
 } from 'lucide-react'
-import { POLICY } from '../services/policy.js'
+import { currentPolicy } from '../services/features.js'
 import { FACILITIES, RULES, resolveFacility, resolveRule, ruleVars } from '../../../shared/spaceOptions.js'
 
 // Presets live in shared/spaceOptions.js (the API uses the same list). This file adds icons
@@ -32,9 +32,15 @@ export function spaceFacilities(space) {
   })
 }
 
+/** Rule placeholders from the live policy: a room with no minimum of its own shows the default. */
+function policyVars(space) {
+  const p = currentPolicy()
+  return ruleVars({ ...space, minGroupSize: space?.minGroupSize ?? p.defaultGroupMin }, p.checkinGraceMin)
+}
+
 /** A space's usage rules → [{ value, key, label, en, Icon }] with {n} and {grace} filled in. */
 export function spaceRules(space) {
-  const vars = ruleVars(space, POLICY.checkinGraceMin)
+  const vars = policyVars(space)
   return (space?.rules ?? []).map((value) => {
     const item = resolveRule(value, vars)
     return { ...item, Icon: ruleIcon(item.key) }
@@ -43,7 +49,7 @@ export function spaceRules(space) {
 
 /** Label for one stored value (admin chips). */
 export const facilityLabel = (value) => resolveFacility(value).label
-export const ruleLabel = (value, space) => resolveRule(value, ruleVars(space, POLICY.checkinGraceMin)).label
+export const ruleLabel = (value, space) => resolveRule(value, policyVars(space)).label
 
 /** Filter chips on /book: each matches a facility preset (legacy free text included). */
 export const AMENITY_FILTERS = ['outlet', 'wifi', 'ac', 'quiet_zone', 'tv_hdmi', 'group_table'].map((key) => {

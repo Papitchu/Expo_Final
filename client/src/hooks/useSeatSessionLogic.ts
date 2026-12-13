@@ -261,7 +261,7 @@ export interface MonitorView {
 
 export const MONITOR_STATES: Record<MonitorState, { label: string; hint: string }> = {
   AVAILABLE: { label: 'ว่าง', hint: 'จองหรือเข้าใช้ได้ทันที' },
-  RESERVED: { label: 'จองแล้ว · รอเช็กอิน', hint: 'ต้องสแกนเช็กอินภายใน 15 นาทีหลังเวลาเริ่ม' },
+  RESERVED: { label: 'จองแล้ว · รอเช็กอิน', hint: 'ต้องสแกนเช็กอินก่อนนับถอยหลังหมด' },
   OCCUPIED: { label: 'ใช้งานอยู่', hint: 'แสดงเวลาที่เหลือของผู้ใช้' },
   ON_BREAK: { label: 'พักชั่วคราว', hint: 'นับถอยหลังเวลาพัก' },
   WARNING: { label: 'ไม่อยู่ที่นั่ง', hint: 'ไม่อยู่เกิน 15 นาทีโดยไม่กดพัก · ครบ 20 นาทีจะปล่อยที่นั่งและหักเครดิต' },

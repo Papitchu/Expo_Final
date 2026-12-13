@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { wrap } from '../http.js';
 import { isKmuttEmail } from '../services/rules.js';
-import { getSettings } from '../services/settings.js';
+import { loadPolicy, publicPolicy } from '../services/settings.js';
 import { syncRole as syncWith } from '../services/staff.js';
 import { currentUserId, requireLogin } from '../session.js';
 
@@ -56,8 +56,9 @@ authRouter.get('/me', requireLogin, wrap(async (req, res) => {
   res.json({ user: publicUser(await syncRole(rows[0])) });
 }));
 
-// Feature switches every signed-in screen needs (read-only; admins change them in /admin).
+// Feature switches and the booking policy every signed-in screen needs to show the rules
+// (read-only; admins change them in /admin/policies).
 authRouter.get('/features', requireLogin, wrap(async (req, res) => {
-  const settings = await getSettings({ query });
-  res.json({ features: { creditScore: settings.credit_score_enabled === true } });
+  const policy = await loadPolicy({ query });
+  res.json({ features: { creditScore: policy.creditEnabled, policy: publicPolicy(policy) } });
 }));

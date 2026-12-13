@@ -40,7 +40,15 @@ test('updateSettings: refuses unknown keys and wrong types, saves known ones', a
   assert.ok((await updateSettings(db, { nope: true }, 1)).error);
   assert.ok((await updateSettings(db, { credit_score_enabled: 'no' }, 1)).error);
   assert.ok((await updateSettings(db, {}, 1)).error);
-  const ok = await updateSettings(db, { credit_score_enabled: false }, 1);
-  assert.deepEqual(ok.settings, { ...SETTING_DEFAULTS, credit_score_enabled: false });
-  assert.deepEqual(calls[0], ['credit_score_enabled', 'false', 1]);
+  assert.ok((await updateSettings(db, { checkin_window_min: 99 }, 1)).error, 'out of range');
+  assert.equal(calls.length, 0, 'nothing is read or written for a refused change');
+  // The mock database holds credit_score_enabled = false; switching it on writes it and logs it.
+  await updateSettings(db, { credit_score_enabled: true }, 1);
+  assert.deepEqual(calls.find((p) => p?.[0] === 'credit_score_enabled' && p.length === 3), ['credit_score_enabled', 'true', 1]);
+  assert.deepEqual(calls.find((p) => p?.length === 4), ['credit_score_enabled', 'false', 'true', 1]);
+  // Saving the value it already has writes nothing.
+  calls.length = 0;
+  const same = await updateSettings(db, { credit_score_enabled: false }, 1);
+  assert.deepEqual(same.settings, { ...SETTING_DEFAULTS, credit_score_enabled: false });
+  assert.ok(calls.every((p) => p?.length !== 3 && p?.length !== 4));
 });

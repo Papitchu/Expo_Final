@@ -15,7 +15,7 @@ import { END_REASON_TEXT } from '../utils/session.ts'
 import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../utils/format.js'
 import { fullSeatId } from '../utils/seats.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
-import { POLICY } from '../services/policy.js'
+import { usePolicy } from '../services/features.js'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 
 
@@ -25,6 +25,7 @@ export default function BookingDetailPage() {
   const { user } = useAuth()
   const myBookings = useMyBookings()
   const { enabled: creditOn } = useCredit()
+  const POLICY = usePolicy()
   const [interval, setIntervalMs] = useState(5_000)
   const { data: booking, error, refresh } = usePolling(() => getBooking(id), interval, id)
   const [actionError, setActionError] = useState('')

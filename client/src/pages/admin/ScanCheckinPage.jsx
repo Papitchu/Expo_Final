@@ -10,6 +10,7 @@ import { devEvent } from '../../utils/devMonitor.js'
 import { codeFromScan } from '../../utils/checkin.js'
 import { categoryLabel, formatDate, formatTimestamp, slotLabel } from '../../utils/format.js'
 import { t, locale } from '../../i18n/index.js'
+import { buildingName, placeName } from '../../i18n/names.js'
 
 // Browsers without a built-in BarcodeDetector (Firefox, some desktop Safari) decode with
 // ZXing compiled to WebAssembly. Serve that file from our own build instead of a CDN.
@@ -246,9 +247,9 @@ export default function ScanCheckinPage() {
                   <StatusBadge status={booking.status} />
                   <Badge>{categoryLabel(booking.category)}</Badge>
                 </div>
-                <h2 className="text-h2 font-semibold">{booking.space?.name}</h2>
+                <h2 className="text-h2 font-semibold">{placeName(booking.space)}</h2>
                 <p className="text-ink-muted tabular">
-                  {booking.space?.building} · {t(booking.space?.floor)} · {formatDate(booking.date)} {slotLabel(booking.slot)}
+                  {buildingName(booking.space)} · {t(booking.space?.floor)} · {formatDate(booking.date)} {slotLabel(booking.slot)}
                 </p>
               </div>
 

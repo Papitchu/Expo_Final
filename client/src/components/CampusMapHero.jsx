@@ -11,6 +11,7 @@ import { OpenStatusBadge } from './HoursBadge.jsx'
 import SchematicPlan from './SchematicPlan.jsx'
 import { Skeleton } from './ui.jsx'
 import { t, locale } from '../i18n/index.js'
+import { placeName } from '../i18n/names.js'
 
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID'
 const FALLBACK_MESSAGES = {
@@ -28,7 +29,7 @@ const pinText = (b) => {
   const { label, pct } = crowdLevel(b.density)
   return `${label} • ${pct}%${soon(b)}`
 }
-const pinLabel = (b) => `${b.name}: ${pinText(b)}${isClosed(b) && b.live?.detail ? ` · ${b.live.detail}` : ''}`
+const pinLabel = (b) => `${placeName(b)}: ${pinText(b)}${isClosed(b) && b.live?.detail ? ` · ${b.live.detail}` : ''}`
 
 function ClosedBadge({ live }) {
   if (live?.day?.status === 'maintenance') return <OpenStatusBadge live={live} compact className="h-7 shrink-0" />
@@ -57,7 +58,7 @@ const dotClass = (level) => `absolute -top-0.5 -right-0.5 size-3.5 rounded-full 
 function pinMarkup(b, selected) {
   const closed = isClosed(b)
   const dot = closed ? '' : `<span class="${dotClass(crowdLevel(b.density).level)}"></span>`
-  return `<span class="${pinClass(closed, selected)}">${buildingCode(b.name)}${dot}</span>`
+  return `<span class="${pinClass(closed, selected)}">${buildingCode(b.name, b.nameEn)}${dot}</span>`
 }
 
 function GoogleCampusMap({ maps, buildings, selected, onSelect, onPeek, onFail }) {
@@ -124,7 +125,7 @@ function GoogleCampusMap({ maps, buildings, selected, onSelect, onPeek, onFail }
         el.addEventListener('focus', () => onPeekRef.current(b.name))
         el.addEventListener('mouseleave', () => onPeekRef.current(null))
         el.addEventListener('blur', () => onPeekRef.current(null))
-        marker = new maps.marker.AdvancedMarkerElement({ map, content: el, title: b.name })
+        marker = new maps.marker.AdvancedMarkerElement({ map, content: el, title: placeName(b) })
         markers.set(b.name, marker)
       }
       // Always follow the latest coordinates (an admin may have moved the building).
@@ -194,7 +195,7 @@ function SchematicCampusMap({ buildings, selected, onSelect, onPeek }) {
               className={`group absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ${isSel ? 'z-10' : 'z-0'}`}
             >
               <span className={pinClass(closed, isSel)}>
-                {buildingCode(b.name)}
+                {buildingCode(b.name, b.nameEn)}
                 {!closed && <span className={dotClass(crowdLevel(b.density).level)} />}
               </span>
             </button>
@@ -217,10 +218,10 @@ function PinCard({ building: b, pinned, onClose, onHold, className = '' }) {
     >
       <div className="flex items-start gap-3">
         <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-full border-2 border-primary bg-canvas px-1.5 text-xs font-bold text-primary-ink">
-          {buildingCode(b.name)}
+          {buildingCode(b.name, b.nameEn)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="break-words font-semibold text-ink">{b.name}</p>
+          <p className="break-words font-semibold text-ink">{placeName(b)}</p>
           <p className="text-sm text-ink-muted tabular">
             {t('{0} พื้นที่ ·', b.spaces.length)} {shut ? t`${b.capacity} ที่นั่ง` : t`${b.activeCount}/${b.capacity} คน`}
           </p>
@@ -242,7 +243,7 @@ function PinCard({ building: b, pinned, onClose, onHold, className = '' }) {
         )}
       </div>
       <Link
-        to={`/book?q=${encodeURIComponent(b.name)}`}
+        to={`/book?q=${encodeURIComponent(placeName(b))}`}
         className="mt-3 inline-flex min-h-tap items-center gap-1.5 font-semibold text-primary-ink no-underline underline-offset-4 hover:underline"
       >
         {t('ดูพื้นที่ในอาคารนี้')} <ArrowRight className="size-4" aria-hidden="true" />
@@ -275,7 +276,7 @@ function NearestNote({ geo, nearest, buildingNames, manualBuilding, onManualBuil
           >
             <option value="">{t('เลือกอาคารที่คุณอยู่')}</option>
             {buildingNames.map((n) => (
-              <option key={n} value={n}>{n}</option>
+              <option key={n.value} value={n.value}>{n.label}</option>
             ))}
           </select>
           {geo.status !== 'unavailable' && (
@@ -299,7 +300,7 @@ function NearestNote({ geo, nearest, buildingNames, manualBuilding, onManualBuil
           <span className="min-w-0">
             <span className="block text-xs font-medium">{t('ใกล้คุณและยังมีที่ว่าง')}</span>
             <span className="block break-words font-semibold">
-              {nearest.name}
+              {placeName(nearest)}
               {nearest.distance > 0 && <span className="font-normal"> · {formatDistance(nearest.distance)}</span>}
             </span>
           </span>
@@ -456,7 +457,7 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
             {!closed && <NearestNote
               geo={geo}
               nearest={nearest}
-              buildingNames={buildings.map((b) => b.name)}
+              buildingNames={buildings.map((b) => ({ value: b.name, label: placeName(b) }))}
               manualBuilding={manualBuilding}
               onManualBuilding={onManualBuilding}
               onSelect={selectOnly}
@@ -487,10 +488,10 @@ export default function CampusMapHero({ buildings, loading, geo, nearest, manual
                           isSel ? 'border-primary bg-primary text-on-primary' : shut ? 'border-border-strong text-ink-subtle' : 'border-ink/60 text-ink'
                         }`}
                       >
-                        {buildingCode(b.name)}
+                        {buildingCode(b.name, b.nameEn)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words font-semibold">{b.name}</span>
+                        <span className="block break-words font-semibold">{placeName(b)}</span>
                         <span className="block text-sm text-ink-muted tabular">
                           {t('{0} พื้นที่ ·', b.spaces.length)} {shut ? t`${b.capacity} ที่นั่ง` : t`${b.activeCount}/${b.capacity} คน`}
                           {b.distance != null && b.distance > 0 && ` · ${formatDistance(b.distance)}`}

@@ -18,7 +18,8 @@ import { devEvent } from '../../utils/devMonitor.js'
 import { usePolicy } from '../../services/features.js'
 import { isLatLng, parseLatLng } from '../../utils/geo.js'
 import { SEATING_MODES, SEATING_MODE_TEXT, seatingModeOf, usesSeats, zoneModeOf } from '../../i18n/shared.js'
-import { t } from '../../i18n/index.js'
+import { getLang, t } from '../../i18n/index.js'
+import { placeName } from '../../i18n/names.js'
 
 /* ---------------- small form helpers ---------------- */
 
@@ -35,6 +36,41 @@ function Field({ label, hint, children, className = '' }) {
   )
 }
 
+/** A short language tag beside a label: readable whichever UI language is showing. */
+function LangTag({ children }) {
+  return <span className="ml-1.5 rounded-[4px] border border-border-strong px-1 py-px align-[1px] text-[11px] font-bold tracking-wide text-ink-muted">{children}</span>
+}
+
+/**
+ * Thai and English names as one stacked pair (the form column is ~300 px wide even at 1280 px,
+ * too narrow for two inputs side by side). The Thai name is required; the English
+ * one is optional and English mode falls back to the Thai name when it is empty.
+ */
+function NamePair({ label, enLabel, th, en, className = '' }) {
+  return (
+    <div className={`grid gap-3 ${className}`}>
+      <Field label={<>{label}<LangTag>TH</LangTag></>}>
+        <input name="name" required defaultValue={th} className={input} maxLength={120} lang="th" autoComplete="off" />
+      </Field>
+      <Field label={<>{enLabel}<LangTag>EN</LangTag></>} hint={t('ไม่บังคับ · เว้นว่างไว้ โหมดภาษาอังกฤษจะแสดงชื่อภาษาไทย')}>
+        <input name="nameEn" defaultValue={en ?? ''} className={input} maxLength={120} lang="en" autoComplete="off" spellCheck />
+      </Field>
+    </div>
+  )
+}
+
+/** A record's name in the UI language, with the other language's name under it when set. */
+function NameLines({ x }) {
+  const main = placeName(x)
+  const other = getLang() === 'en' ? (x.nameEn ? x.name : '') : x.nameEn ?? ''
+  return (
+    <span className="min-w-0 flex-1 break-words">
+      {main}
+      {other && other !== main && <span lang={getLang() === 'en' ? 'th' : 'en'} className="block text-xs font-normal text-ink-subtle">{other}</span>}
+    </span>
+  )
+}
+
 /** Both coordinates blank (allowed) or both valid; anything else is a form error. */
 function readCoords(f) {
   const lat = f.get('lat')
@@ -45,7 +81,7 @@ function readCoords(f) {
 
 /** Other buildings as faint reference dots on the pin picker. */
 const pinRefs = (buildings, exceptId) =>
-  buildings.filter((b) => b.id !== exceptId && isLatLng(b)).map((b) => ({ name: b.name, lat: b.lat, lng: b.lng }))
+  buildings.filter((b) => b.id !== exceptId && isLatLng(b)).map((b) => ({ name: placeName(b), lat: b.lat, lng: b.lng }))
 
 /** Runs an admin call, shows its error, refreshes the catalog on success. */
 function useAction(refresh, setFlash) {
@@ -88,7 +124,7 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
     const f = new FormData(event.currentTarget)
     const coords = readCoords(f)
     if (!coords) return setError(t('กรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด หรือเว้นว่างทั้งคู่'))
-    const body = { name: f.get('name'), description: f.get('description'), ...coords }
+    const body = { name: f.get('name'), nameEn: f.get('nameEn'), description: f.get('description'), ...coords }
     if (isNew) {
       const created = await run(() => adminApi.createBuilding(body), t('เพิ่มอาคารแล้ว · อัปโหลดรูปอาคารได้เลย'))
       if (created) onCreated(created.id)
@@ -100,15 +136,13 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-h2 font-semibold">{isNew ? t('เพิ่มอาคาร') : building.name}</h2>
+        <h2 className="text-h2 font-semibold text-balance break-words">{isNew ? t('เพิ่มอาคาร') : placeName(building)}</h2>
         {!isNew && <Badge>{t('{0} พื้นที่', building.spaceCount)}</Badge>}
       </div>
       <form key={building?.id ?? 'new'} onSubmit={submit} className="space-y-6">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-4">
-            <Field label={t("ชื่ออาคาร")}>
-              <input name="name" required defaultValue={building?.name} className={input} maxLength={120} />
-            </Field>
+            <NamePair label={t('ชื่ออาคาร')} enLabel={t('ชื่ออาคารภาษาอังกฤษ')} th={building?.name} en={building?.nameEn} />
             <Field label={t("คำอธิบาย")} hint={t("เช่น ทางเข้า จุดสังเกต เวลาเปิดปิด แสดงให้ผู้ใช้เห็นก่อนยืนยันการจอง")}>
               <textarea name="description" rows={3} defaultValue={building?.description ?? ''} className={`${input} py-2`} maxLength={500} />
             </Field>
@@ -135,14 +169,14 @@ function BuildingEditor({ building, buildings, refresh, setFlash, onCreated, onD
       </form>
       {confirming && (
         <ConfirmDialog
-          title={t`ลบ ${building.name}?`}
+          title={t`ลบ ${placeName(building)}?`}
           confirmLabel={t("ลบอาคาร")}
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
             const ok = await run(
               () => adminApi.deleteBuilding(building.id),
-              (r) => t`ลบ${building.name}แล้ว${r?.archivedSpaces ? t` · เก็บ ${r.archivedSpaces} พื้นที่ที่มีประวัติการจองไว้ในระบบ` : ''}`,
+              (r) => t`ลบ${placeName(building)}แล้ว${r?.archivedSpaces ? t` · เก็บ ${r.archivedSpaces} พื้นที่ที่มีประวัติการจองไว้ในระบบ` : ''}`,
             )
             setConfirming(false)
             if (ok) onDeleted()
@@ -198,6 +232,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
     setCoordError('')
     const body = {
       name: f.get('name'),
+      nameEn: f.get('nameEn'),
       buildingId: f.get('buildingId'),
       floor: f.get('floor'),
       description: f.get('description'),
@@ -219,9 +254,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
     <form key={space?.id ?? 'new'} onSubmit={submit} className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="grid content-start gap-3 sm:grid-cols-2">
-        <Field label={t("ชื่อพื้นที่")} className="sm:col-span-2">
-          <input name="name" required defaultValue={space?.name} className={input} maxLength={120} />
-        </Field>
+        <NamePair label={t('ชื่อพื้นที่')} enLabel={t('ชื่อพื้นที่ภาษาอังกฤษ')} th={space?.name} en={space?.nameEn} className="sm:col-span-2" />
         <Field label={t("ประเภท")} hint={isNew ? t('เปลี่ยนภายหลังไม่ได้') : undefined}>
           <select value={category} disabled={!isNew} onChange={(e) => setCategory(e.target.value)} className={input}>
             {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
@@ -229,7 +262,7 @@ function SpaceForm({ space, buildings, defaultBuildingId, busy, error, onSubmit,
         </Field>
         <Field label={t("อาคาร")}>
           <select name="buildingId" required value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={input}>
-            {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {buildings.map((b) => <option key={b.id} value={b.id}>{placeName(b)}</option>)}
           </select>
         </Field>
         <Field label={t("ชั้น")}>
@@ -624,13 +657,13 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-h2 font-semibold">{isNew ? t('เพิ่มพื้นที่อ่านหนังสือ') : space.name}</h2>
+        <h2 className="text-h2 font-semibold text-balance break-words">{isNew ? t('เพิ่มพื้นที่อ่านหนังสือ') : placeName(space)}</h2>
         {!isNew && <Badge>{categoryLabel(space.category)}</Badge>}
       </div>
       {owner && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
           <CalendarClock className="size-4" aria-hidden="true" />
-          {t('เวลาเปิด–ปิดตามอาคาร {0}', owner.name)}
+          {t('เวลาเปิด–ปิดตามอาคาร {0}', placeName(owner))}
           <OpenStatusBadge live={live} />
           <button type="button" onClick={() => onOpenBuilding(owner.id)} className="min-h-tap font-semibold text-primary-ink underline underline-offset-4">
             {t('แก้เวลาเปิด–ปิด')}
@@ -692,7 +725,7 @@ function SpaceEditor({ space, buildings, defaultBuildingId, refresh, setFlash, o
       )}
       {confirming && (
         <ConfirmDialog
-          title={t`ลบ ${space.name}?`}
+          title={t`ลบ ${placeName(space)}?`}
           confirmLabel={t("ลบพื้นที่")}
           busy={busy}
           onClose={() => setConfirming(false)}
@@ -759,7 +792,7 @@ function BulkBar({ ids, buildings, onDone, onClear, refresh, setFlash }) {
   // Cancelling students' bookings is opt-in: the admin ticks it knowingly in the conflict dialog.
   const [cancelAffected, setCancelAffected] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
-  const names = buildings.filter((b) => ids.includes(b.id)).map((b) => b.name)
+  const names = buildings.filter((b) => ids.includes(b.id)).map((b) => placeName(b))
 
   async function apply(on, opts = {}) {
     if (on && !note.trim()) return setError(t('ใส่เหตุผลที่ปิด นักศึกษาจะเห็นข้อความนี้'))
@@ -897,7 +930,7 @@ export default function ManageSpacesPage() {
   const space = current.type === 'space' ? spaces.find((s) => s.id === current.id) : null
 
   const row = (active) =>
-    `flex min-h-tap w-full items-center gap-2 rounded-control px-3 text-left text-[15px] transition-colors ${
+    `flex min-h-tap w-full items-center gap-2 rounded-control px-3 py-1.5 text-left text-[15px] transition-colors ${
       active ? 'bg-primary-soft font-semibold text-primary-soft-ink' : 'text-ink hover:bg-surface-2'
     }`
 
@@ -920,7 +953,7 @@ export default function ManageSpacesPage() {
         <BulkBar ids={picked} buildings={allBuildings} refresh={refresh} setFlash={setFlash} onClear={() => setPicked([])} onDone={() => setPicked([])} />
       )}
       <p role="status" aria-live="polite" className={flash ? 'rounded-control bg-crowd-low-soft px-4 py-3 text-sm font-medium text-crowd-low-ink' : 'sr-only'}>
-        {flash}
+        {t(flash)}
       </p>
       {loadError && <ErrorState message={loadError} onRetry={refresh} />}
 
@@ -942,7 +975,7 @@ export default function ManageSpacesPage() {
                     {bulk && (
                       <input
                         type="checkbox"
-                        aria-label={t`เลือก ${b.name}`}
+                        aria-label={t`เลือก ${placeName(b)}`}
                         checked={picked.includes(b.id)}
                         onChange={() => togglePick(b.id)}
                         className="ml-1 size-5 shrink-0 accent-primary"
@@ -950,7 +983,7 @@ export default function ManageSpacesPage() {
                     )}
                     <button type="button" className={row(current.type === 'building' && current.id === b.id)} onClick={() => setSelected({ type: 'building', id: b.id })}>
                       <Building2 className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 break-words">{b.name}</span>
+                      <NameLines x={b} />
                       <OpenStatusBadge live={b.live} compact className="h-5 px-2 text-xs" />
                     </button>
                   </div>
@@ -959,7 +992,7 @@ export default function ManageSpacesPage() {
                       <li key={s.id}>
                         <button type="button" className={`${row(current.type === 'space' && current.id === s.id)} text-sm`} onClick={() => setSelected({ type: 'space', id: s.id })}>
                           <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 break-words">{s.name}</span>
+                          <NameLines x={s} />
                         </button>
                       </li>
                     ))}

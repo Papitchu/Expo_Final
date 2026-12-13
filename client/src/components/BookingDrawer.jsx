@@ -27,6 +27,7 @@ import { formatDuration, formatMinutes } from '../utils/timeRange.ts'
 import { busyRanges, firstFreeRange, mergeSlots, rangeBookable, slotBounds, slotsInRange, slotToMin } from '../utils/slotRange.ts'
 import { groupMinimum, needsGroup } from '../../../shared/spaceOptions.js'
 import { t, tk, locale } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 const STEPS = [tk('วันและเวลา'), tk('ชั้นและโซน'), tk('เลือกที่นั่ง')]
 
@@ -105,7 +106,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
           {t('ช่วงเวลา')}{day?.open && <span className="ml-1 font-normal text-ink-muted">{t('· เปิด {0}{1}', rangeLabel(day), day.note ? ` · ${day.note}` : '')}</span>}
         </legend>
         {closedDay ? (
-          <Callout tone="neutral" icon={CalendarX2} title={t`${space.building} ปิดในวันที่เลือก`}>
+          <Callout tone="neutral" icon={CalendarX2} title={t`${buildingName(space)} ปิดในวันที่เลือก`}>
             {day.note ? `${day.status === 'maintenance' ? t('ปิดปรับปรุง') : overrideLabel(day.status)}: ${day.note}` : t('ไม่มีรอบให้จองในวันที่เลือก')}
             {nextOpenDay && (
               <button type="button" onClick={() => onDate(nextOpenDay)} className="ml-2 font-semibold text-primary-ink underline underline-offset-4">
@@ -153,7 +154,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
                   type="button"
                   disabled={disabled}
                   aria-pressed={active}
-                  aria-label={`${slotLabel(s.slot)} · ${mine ? t`คุณจองไว้แล้วที่ ${mine.space?.name ?? t('พื้นที่อื่น')}` : slotRemainingText(s, space.category)}`}
+                  aria-label={`${slotLabel(s.slot)} · ${mine ? t`คุณจองไว้แล้วที่ ${mine.space ? placeName(mine.space) : t('พื้นที่อื่น')}` : slotRemainingText(s, space.category)}`}
                   onClick={() => onRange({ start: slotToMin(s.slot), end: slotToMin(s.slot) + 60 })}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-control border px-1 transition-colors ${
                     active
@@ -189,7 +190,7 @@ function DateTimeStep({ space, date, onDate, slots, day, range, chosen, onRange,
         )}
       </fieldset>
       <div className="border-t border-border pt-5">
-        <BuildingHours schedule={space.hours} buildingName={space.building} now={now} />
+        <BuildingHours schedule={space.hours} buildingName={buildingName(space)} now={now} />
       </div>
       {(space.amenities?.length > 0 || space.rules?.length > 0) && (
         <div className="space-y-5 border-t border-border pt-5">
@@ -266,7 +267,7 @@ function ZoneStep({ space, zones, zone, onZone, selectedSlot }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold">{space.building} · {t(space.floor)}</p>
+        <p className="text-sm font-semibold">{buildingName(space)} · {t(space.floor)}</p>
       </div>
       {space.description && <p className="text-sm text-ink-muted">{space.description}</p>}
       {space.category !== 'meeting' && selectedSlot && (
@@ -495,14 +496,14 @@ export default function BookingDrawer({ space, onClose }) {
     <Drawer
       open
       onClose={onClose}
-      title={space.name}
-      subtitle={`${categoryLabel(space.category)} · ${space.building} ${t(space.floor)} · ${nowText}`}
+      title={placeName(space)}
+      subtitle={`${categoryLabel(space.category)} · ${buildingName(space)} ${t(space.floor)} · ${nowText}`}
       header={<Stepper steps={STEPS.map((s) => t(s))} current={step} onStep={setStep} />}
       footer={
         <div className="space-y-3">
           {clash && (
             <div role="alert" className="space-y-3 rounded-control bg-danger-soft p-4 text-sm text-danger">
-              <p className="font-semibold">{t('คุณจองเวลานี้ไว้แล้วที่')} {clash.space?.name ?? t('พื้นที่อื่น')} ({slotLabel(clash.slot)})</p>
+              <p className="font-semibold">{t('คุณจองเวลานี้ไว้แล้วที่')} {clash.space ? placeName(clash.space) : t('พื้นที่อื่น')} ({slotLabel(clash.slot)})</p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={pickAnotherTime} className="min-h-10 px-4 text-sm">{t('เลือกเวลาอื่น')}</Button>
                 <Link to={`/bookings/${clash.id}`} className="inline-flex min-h-10 items-center px-2 font-semibold text-primary-ink underline-offset-4 hover:underline">
@@ -582,8 +583,8 @@ export default function BookingDrawer({ space, onClose }) {
         <PlacePhotos
           title={t("ตรวจสอบสถานที่ก่อนยืนยัน")}
           className="mb-5"
-          building={{ url: space.buildingImageUrl, caption: space.building }}
-          area={{ url: space.imageUrl, caption: `${space.name} · ${t(space.floor)}` }}
+          building={{ url: space.buildingImageUrl, caption: buildingName(space) }}
+          area={{ url: space.imageUrl, caption: `${placeName(space)} · ${t(space.floor)}` }}
           zone={{ url: zones.find((z) => z.id === zone)?.imageUrl, caption: zones.find((z) => z.id === zone)?.name }}
         />
       )}

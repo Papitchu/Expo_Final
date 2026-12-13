@@ -50,6 +50,9 @@ function list(value, label) {
   return [...new Set(value.map((item) => text(item, label, { max: 80, required: false })).filter(Boolean))];
 }
 
+/** An optional English display name: trimmed, empty → null (the app then shows the Thai name). */
+const englishName = (value, label) => text(value, label, { max: 120, required: false });
+
 /** Only the fields present in `body` (PATCH semantics). */
 const has = (body, key) => Object.prototype.hasOwnProperty.call(body ?? {}, key);
 
@@ -175,17 +178,19 @@ adminRouter.get('/catalog', adminOnly, wrap(async (req, res) => {
   const [buildings, spaces, zones, seats] = await Promise.all([
     query(`SELECT b.*, (SELECT COUNT(*)::int FROM spaces s WHERE s.building_id = b.id AND s.archived_at IS NULL) AS space_count
            FROM buildings b ORDER BY b.name`),
-    query('SELECT * FROM spaces WHERE archived_at IS NULL ORDER BY building, name'),
+    query(`SELECT s.*, bd.name_en AS building_name_en FROM spaces s LEFT JOIN buildings bd ON bd.id = s.building_id
+           WHERE s.archived_at IS NULL ORDER BY s.building, s.name`),
     query('SELECT * FROM zones ORDER BY sort_order, id'),
     query('SELECT id, space_id, zone_id, label FROM seats WHERE retired_at IS NULL ORDER BY label'),
   ]);
   res.json({
     buildings: buildings.rows.map((b) => ({
-      id: b.id, name: b.name, description: b.description, lat: b.lat, lng: b.lng,
+      id: b.id, name: b.name, nameEn: b.name_en || null, description: b.description, lat: b.lat, lng: b.lng,
       imageUrl: imageUrl(b.image_id), spaceCount: b.space_count, hours: schedules.get(b.id),
     })),
     spaces: spaces.rows.map((s) => ({
-      id: s.id, name: s.name, category: s.category, seatingMode: seatingModeOf(s), buildingId: s.building_id, building: s.building,
+      id: s.id, name: s.name, nameEn: s.name_en || null, category: s.category, seatingMode: seatingModeOf(s),
+      buildingId: s.building_id, building: s.building, buildingEn: s.building_name_en || null,
       floor: s.floor, lat: s.lat, lng: s.lng, capacity: s.capacity, minGroupSize: s.min_group_size,
       amenities: s.amenities, rules: s.rules, description: s.description, imageUrl: imageUrl(s.image_id),
       zones: zones.rows.filter((z) => z.space_id === s.id).map((z) => ({
@@ -202,11 +207,12 @@ adminRouter.get('/catalog', adminOnly, wrap(async (req, res) => {
 adminRouter.post('/buildings', adminOnly, wrap(async (req, res) => {
   const b = req.body ?? {};
   const { rows } = await query(
-    'INSERT INTO buildings (id, name, description, lat, lng) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    'INSERT INTO buildings (id, name, description, lat, lng, name_en) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
     [
       newId('bld'), text(b.name, 'ชื่ออาคาร'), text(b.description, 'คำอธิบาย', { max: 500, required: false }),
       number(b.lat, 'ละติจูด', { min: -90, max: 90, required: false }),
       number(b.lng, 'ลองจิจูด', { min: -180, max: 180, required: false }),
+      englishName(b.nameEn, 'ชื่ออาคารภาษาอังกฤษ'),
     ],
   ).catch(uniqueViolation('มีอาคารชื่อนี้แล้ว'));
   res.status(201).json({ id: rows[0].id });
@@ -218,12 +224,13 @@ adminRouter.patch('/buildings/:id', adminOnly, wrap(async (req, res) => {
     const current = await requireBuilding(client, req.params.id);
     const name = has(b, 'name') ? text(b.name, 'ชื่ออาคาร') : current.name;
     await client.query(
-      'UPDATE buildings SET name = $2, description = $3, lat = $4, lng = $5 WHERE id = $1',
+      'UPDATE buildings SET name = $2, description = $3, lat = $4, lng = $5, name_en = $6 WHERE id = $1',
       [
         current.id, name,
         has(b, 'description') ? text(b.description, 'คำอธิบาย', { max: 500, required: false }) : current.description,
         has(b, 'lat') ? number(b.lat, 'ละติจูด', { min: -90, max: 90, required: false }) : current.lat,
         has(b, 'lng') ? number(b.lng, 'ลองจิจูด', { min: -180, max: 180, required: false }) : current.lng,
+        has(b, 'nameEn') ? englishName(b.nameEn, 'ชื่ออาคารภาษาอังกฤษ') : current.name_en ?? null,
       ],
     );
     // Spaces carry the building name for the map and booking screens.
@@ -478,6 +485,7 @@ function spaceFields(body, current, building) {
     : has(body, 'seatingMode') || !current ? readSeatingMode(body.seatingMode ?? defaultSeatingMode(category)) : seatingModeOf(current);
   const fields = {
     name: pick('name', (v) => text(v, 'ชื่อพื้นที่')),
+    name_en: has(body, 'nameEn') || !current ? englishName(body.nameEn, 'ชื่อพื้นที่ภาษาอังกฤษ') : current.name_en ?? null,
     floor: pick('floor', (v) => text(v, 'ชั้น', { max: 40 })),
     description: pick('description', (v) => text(v, 'คำอธิบาย', { max: 500, required: false })),
     amenities: pick('amenities', (v) => list(v, 'สิ่งอำนวยความสะดวก')),
@@ -547,10 +555,10 @@ adminRouter.post('/spaces', adminOnly, wrap(async (req, res) => {
     const looseSeats = usesSeats(f.seating_mode) && (body.seats || !zones.length) ? seatLabels(body.seats ?? {}) : [];
     await client.query(
       `INSERT INTO spaces (id, name, category, building, building_id, floor, lat, lng, capacity, min_group_size,
-                           amenities, rules, description, seating_mode)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                           amenities, rules, description, seating_mode, name_en)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [spaceId, f.name, f.category, building.name, building.id, f.floor, f.lat, f.lng,
-        f.capacity, f.min_group_size, f.amenities, f.rules, f.description, f.seating_mode],
+        f.capacity, f.min_group_size, f.amenities, f.rules, f.description, f.seating_mode, f.name_en],
     );
     if (f.category !== 'meeting') {
       const used = new Set(looseSeats);
@@ -589,10 +597,11 @@ adminRouter.patch('/spaces/:id', adminOnly, wrap(async (req, res) => {
     await client.query(
       `UPDATE spaces SET name = $2, floor = $3, lat = $4, lng = $5, capacity = $6, min_group_size = $7,
          amenities = $8, rules = $9, description = $10,
-         building_id = COALESCE($11, building_id), building = COALESCE($12, building), seating_mode = $13
+         building_id = COALESCE($11, building_id), building = COALESCE($12, building), seating_mode = $13,
+         name_en = $14
        WHERE id = $1`,
       [current.id, f.name, f.floor, f.lat, f.lng, f.capacity, f.min_group_size, f.amenities, f.rules, f.description,
-        building?.id ?? null, building?.name ?? null, f.seating_mode],
+        building?.id ?? null, building?.name ?? null, f.seating_mode, f.name_en],
     );
     if (current.category !== 'meeting') await syncCapacity(client, current.id);
   });

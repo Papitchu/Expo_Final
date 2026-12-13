@@ -46,7 +46,7 @@ export function setLang(next) {
   } catch {
     // Not persisted; still switches for this visit.
   }
-  document.documentElement.lang = next
+  if (typeof document !== 'undefined') document.documentElement.lang = next
   for (const fn of listeners) fn()
 }
 

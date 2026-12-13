@@ -11,6 +11,7 @@ import { seatingModeOf, usesWalkInZones } from '../i18n/shared.js'
 import { CapacityMeter } from './SeatMonitorStatus.tsx'
 import { capacityFromBookings } from '../utils/seatMonitor.ts'
 import { t } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 const MODE_TAG = { FREE_SEATING: 'Walk-in', HYBRID: 'Hybrid' }
 
@@ -45,9 +46,9 @@ export default function VenuePhotoCard({ space, onChoose, live = null }) {
 
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="min-w-0">
-          <h3 className="text-h3 font-semibold">{space.name}</h3>
+          <h3 className="text-h3 font-semibold">{placeName(space)}</h3>
           <p className="text-sm text-ink-muted">
-            {space.building} · {t(space.floor)}
+            {buildingName(space)} · {t(space.floor)}
             {space.distance != null && space.distance > 0 && ` · ${formatDistance(space.distance)}`}
           </p>
         </div>
@@ -104,7 +105,7 @@ export default function VenuePhotoCard({ space, onChoose, live = null }) {
             type="button"
             onClick={() => onChoose(space)}
             className={buttonClass('primary', 'w-full')}
-            aria-label={`${full ? t('ดูรอบอื่นของ') : t('จอง')} ${space.name}`}
+            aria-label={`${full ? t('ดูรอบอื่นของ') : t('จอง')} ${placeName(space)}`}
           >
             {full ? t('เต็มตอนนี้ · ดูรอบอื่น') : t('จองที่นี่')}
           </button>

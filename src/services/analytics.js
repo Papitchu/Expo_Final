@@ -104,7 +104,9 @@ export function computeAnalytics({ bookings, spaces, days, now = new Date() }) {
   const rows = seatSpaces.map(({ s, units, open, busy }) => ({
     id: s.id,
     zone: s.name,
+    zoneEn: s.name_en || null,
     building: s.building,
+    buildingEn: s.building_en || null,
     values: hours.map((h) => {
       const slots = open.get(h);
       if (!slots || !(units > 0)) return null;
@@ -129,7 +131,8 @@ export function computeAnalytics({ bookings, spaces, days, now = new Date() }) {
   const share = (u, p) => (p ? Math.min(100, Math.round((100 * u) / p)) : null);
   const utilization = {
     spaces: totals.map(({ s, used: u, places }) => ({
-      id: s.id, name: s.name, building: s.building, category: s.category ?? 'library', value: share(u, places),
+      id: s.id, name: s.name, nameEn: s.name_en || null, building: s.building, buildingEn: s.building_en || null,
+      category: s.category ?? 'library', value: share(u, places),
     })),
     categories: CATEGORIES.map((category) => {
       const of = totals.filter(({ s }) => (s.category ?? 'library') === category);
@@ -156,9 +159,10 @@ export async function loadAnalytics(db, days, now = new Date()) {
       [from, to],
     ),
     db.query(
-      `SELECT id, name, building, building_id, capacity, category FROM spaces
-       WHERE archived_at IS NULL
-       ORDER BY (category = 'library') DESC, (category = 'meeting'), building, name`,
+      `SELECT s.id, s.name, s.name_en, s.building, bd.name_en AS building_en, s.building_id, s.capacity, s.category
+       FROM spaces s LEFT JOIN buildings bd ON bd.id = s.building_id
+       WHERE s.archived_at IS NULL
+       ORDER BY (s.category = 'library') DESC, (s.category = 'meeting'), s.building, s.name`,
     ),
     loadSchedules(db, { from, to }),
   ]);

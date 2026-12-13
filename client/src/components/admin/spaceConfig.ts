@@ -34,6 +34,8 @@ export type SeatingArea = FixedArea | FreeArea
 export interface SpaceConfig {
   buildingId: string
   name: string
+  /** Optional English display name; empty = English mode shows `name`. */
+  nameEn?: string
   floor: string
   description: string
   mode: SeatingMode
@@ -109,6 +111,7 @@ export function spaceBody(config: SpaceConfig) {
   const base = {
     buildingId: config.buildingId,
     name: config.name.trim(),
+    nameEn: (config.nameEn ?? '').trim(),
     floor: config.floor.trim(),
     description: config.description.trim(),
     seatingMode: config.mode,

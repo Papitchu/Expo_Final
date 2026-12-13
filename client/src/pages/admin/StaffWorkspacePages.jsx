@@ -18,6 +18,7 @@ import { ALERT_TEXT, alertsFrom, SEAT_STATES } from '../../services/policy.js'
 import { listSpaces } from '../../services/spaces.js'
 import { seatAttributes } from '../../utils/seats.js'
 import { t, tk, locale } from '../../i18n/index.js'
+import { buildingName, localName, placeName } from '../../i18n/names.js'
 
 const FLOOR_POLL_MS = 15_000
 const STATE_KEYS = Object.keys(SEAT_STATES)
@@ -69,7 +70,7 @@ function useClear(onChange) {
       onConfirm={confirm}
     >
       <p className="font-medium text-ink">{t('ยืนยันว่าคุณอยู่ที่ที่นั่ง {0} และไม่มีผู้ใช้งานหรือของวางทิ้งไว้', pending.seatId)}</p>
-      <p>{ALERT_TEXT[pending.kind](pending.minutes, pending.limitMin)} · {pending.spaceName}</p>
+      <p>{ALERT_TEXT[pending.kind](pending.minutes, pending.limitMin)} · {localName(pending.spaceName, pending.spaceNameEn)}</p>
       <p>
         {t('ระบบปล่อยที่นั่งให้จองใหม่แล้ว · การยืนยันนำออกจากคิวตรวจ')}
         {creditOn && t` · ระบบหัก ${pending.kind === 'noshow' ? 'No-show' : t('พักเกินเวลา')} ${penalty} คะแนนแล้ว การยืนยันไม่เปลี่ยนคะแนน`}
@@ -102,7 +103,7 @@ function AlertItem({ alert, onClear, large = false, showSpace = true }) {
       <div className="min-w-0 flex-1">
         <p className="font-mono font-semibold">{alert.seatId}</p>
         <p className="text-sm text-ink-muted">{ALERT_TEXT[alert.kind](alert.minutes, alert.limitMin)}</p>
-        {showSpace && <p className="break-words text-xs text-ink-subtle">{alert.spaceName}</p>}
+        {showSpace && <p className="break-words text-xs text-ink-subtle">{localName(alert.spaceName, alert.spaceNameEn)}</p>}
       </div>
       {alert.released ? (
         <Button variant="secondary" className={large ? 'min-h-14 px-5' : 'px-4'} onClick={() => onClear(alert)}>
@@ -159,7 +160,7 @@ export function FloorMonitorPage() {
                 onChange={(e) => setSpaceId(e.target.value)}
                 className="min-h-tap w-full min-w-0 truncate rounded-control border border-border-input bg-surface px-3 font-medium text-ink sm:w-auto sm:max-w-xs"
               >
-                {spaces.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.building} {t(s.floor)}</option>)}
+                {spaces.map((s) => <option key={s.id} value={s.id}>{placeName(s)} · {buildingName(s)} {t(s.floor)}</option>)}
               </select>
             </label>
           )
@@ -189,7 +190,7 @@ export function FloorMonitorPage() {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="space-y-4 p-5 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-h3 font-semibold">{space ? `${space.name} · ${t(space.floor)}` : t('ผังที่นั่ง')}</h2>
+            <h2 className="text-h3 font-semibold">{space ? `${placeName(space)} · ${t(space.floor)}` : t('ผังที่นั่ง')}</h2>
           </div>
           <SeatLegend states={STATE_KEYS} />
           {floorLoading ? (
@@ -286,7 +287,7 @@ export function PatrolPage() {
       if (!s) continue
       const items = alertsFrom(f.seats, s)
       if (!items.length) continue
-      const key = `${s.building} · ${t(s.floor)}`
+      const key = `${buildingName(s)} · ${t(s.floor)}`
       map.set(key, [...(map.get(key) ?? []), ...items])
     }
     return [...map.entries()]
@@ -693,8 +694,8 @@ export function AnalyticsPage() {
                 {heat.rows.map((row) => (
                   <tr key={row.id}>
                     <th scope="row" className="pr-2 text-left font-medium break-words">
-                      {row.zone}
-                      <span className="block text-xs font-normal text-ink-subtle">{row.building}</span>
+                      {localName(row.zone, row.zoneEn)}
+                      <span className="block text-xs font-normal text-ink-subtle">{localName(row.building, row.buildingEn)}</span>
                     </th>
                     {row.values.map((v, i) => (
                       v == null

@@ -85,7 +85,8 @@ Sign up at `/register` with an `@mail.kmutt.ac.th` address. Without `SMTP_USER` 
 ### Everyone: Thai and English
 - A **TH / EN switch** sits in the app header, the admin header and every public page (sign-in, register, reset, onboarding). Thai is the default; the choice is saved in `localStorage` (`seatsense-lang`) and mirrored to `<html lang>`. Switching re-renders in place, so half-filled forms keep what was typed.
 - Dates, times and durations follow the language (`th-TH` / `en-GB`) and always use the Asia/Bangkok time zone.
-- Server messages are translated on the client; emails stay in Thai. Names that admins type (buildings, spaces, zones, custom facilities) are shown as entered.
+- Server messages are translated on the client; emails stay in Thai.
+- **Building and space names in both languages:** admins can give each building and space an optional English name in `/admin/spaces` (next to the Thai name, tagged TH / EN). English mode shows it everywhere: home, map, search, booking drawer, passes, floor monitor, Patrol and analytics. With no English name, English mode shows the Thai name. Search matches both names in either language. Zone names and custom facilities are shown as entered.
 
 ### Admins
 - **Spaces** (`/admin/spaces`): buildings, opening hours, holiday and maintenance overrides, map pins, photos, facilities and rules, and per-space **seating mode** with fixed zones, seats and walk-in zones.

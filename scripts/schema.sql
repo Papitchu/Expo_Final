@@ -326,3 +326,11 @@ CREATE TABLE IF NOT EXISTS settings_audit (
   changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS settings_audit_changed_idx ON settings_audit (changed_at DESC);
+
+-- ---------------------------------------------------------------------------------------
+-- English names (added 2026-12-13). Additive and idempotent.
+--   buildings.name_en / spaces.name_en: optional English display names. NULL (or empty) means
+--   "no English name": the app falls back to `name`, so nothing ever renders blank.
+-- ---------------------------------------------------------------------------------------
+ALTER TABLE buildings ADD COLUMN IF NOT EXISTS name_en TEXT;
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS name_en TEXT;

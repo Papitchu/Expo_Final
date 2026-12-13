@@ -36,7 +36,7 @@ const inputClass = (invalid: boolean) =>
 
 interface FieldProps {
   id: string
-  label: string
+  label: ReactNode
   error?: string
   hint?: string
   className?: string
@@ -58,6 +58,11 @@ function Field({ id, label, error, hint, className = '', children }: FieldProps)
   )
 }
 
+/** A short language tag beside a label, readable in either UI language. */
+function LangTag({ children }: { children: ReactNode }) {
+  return <span className="ml-1.5 rounded-[4px] border border-border-strong px-1 py-px align-[1px] text-[11px] font-bold tracking-wide text-ink-muted">{children}</span>
+}
+
 const int = (v: string) => (v.trim() === '' ? Number.NaN : Number(v))
 
 export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSaved, onCancel }: AdminSpaceConfigProps) {
@@ -67,6 +72,7 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
     return {
       buildingId,
       name: initial?.name ?? '',
+      nameEn: initial?.nameEn ?? '',
       floor: initial?.floor ?? '',
       description: initial?.description ?? '',
       mode,
@@ -114,8 +120,11 @@ export default function AdminSpaceConfig({ buildingId, initial, onSubmit, onSave
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id={`${uid}-name`} label={t("ชื่อพื้นที่")} error={shown('name')}>
-          {(p) => <input {...p} value={config.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />}
+        <Field id={`${uid}-name`} label={<>{t('ชื่อพื้นที่')}<LangTag>TH</LangTag></>} error={shown('name')}>
+          {(p) => <input {...p} value={config.name} maxLength={120} lang="th" autoComplete="off" onChange={(e) => patch({ name: e.target.value })} />}
+        </Field>
+        <Field id={`${uid}-name-en`} label={<>{t('ชื่อพื้นที่ภาษาอังกฤษ')}<LangTag>EN</LangTag></>} hint={t('ไม่บังคับ · เว้นว่างไว้ โหมดภาษาอังกฤษจะแสดงชื่อภาษาไทย')}>
+          {(p) => <input {...p} value={config.nameEn ?? ''} maxLength={120} lang="en" autoComplete="off" onChange={(e) => patch({ nameEn: e.target.value })} />}
         </Field>
         <Field id={`${uid}-floor`} label={t("ชั้น")} error={shown('floor')}>
           {(p) => <input {...p} value={config.floor} maxLength={40} onChange={(e) => patch({ floor: e.target.value })} />}

@@ -13,6 +13,7 @@ import { slotStartMs } from '../utils/time.js'
 import { AlertTriangle, CheckCircle2, LogOut } from 'lucide-react'
 import { END_REASON_TEXT } from '../utils/session.ts'
 import { t } from '../i18n/index.js'
+import { placeName } from '../i18n/names.js'
 
 /** The booking to show on the pass: in progress first, else the next one coming up. */
 function pickActive(bookings) {
@@ -39,7 +40,7 @@ function BookingRow({ b, highlight }) {
             <StatusBadge status={b.status} />
             <span className="text-xs text-ink-subtle">{categoryLabel(b.category)}</span>
           </div>
-          <p className="truncate font-semibold">{b.space?.name}</p>
+          <p className="break-words font-semibold">{placeName(b.space)}</p>
           <p className="truncate text-sm text-ink-muted tabular">
             {formatDate(b.date)} · {slotLabel(b.slot)}
             {b.seatId ? ` · ${fullSeatId(b.space, b.seatId)}` : b.walkInZoneId ? ` · Walk-in ${b.zoneName}` : ''}

@@ -546,7 +546,7 @@ export default {
   'ยังไม่มีประวัติการจอง': 'No booking history yet', // i18n-ignore
   'ยังไม่มีพื้นที่': 'No spaces yet', // i18n-ignore
   'ยังไม่มีรายการ คะแนนจะเปลี่ยนเมื่อใช้งานครบรอบ ไม่มาตามนัด หรือยกเลิกกระชั้นชิด': 'Nothing yet. The score changes when a session is completed, missed, or cancelled late', // i18n-ignore
-  'ยังไม่มีรูป{0}': 'No {0} photo yet', // i18n-ignore
+  'ยังไม่มีรูป{0}': 'No photo yet · {0}', // i18n-ignore
   'ยังไม่มีอาคาร': 'No buildings yet', // i18n-ignore
   'ยังไม่มีเจ้าหน้าที่': 'No staff yet', // i18n-ignore
   'ยังไม่มีโซน ผู้ใช้จองตามความจุรวมของพื้นที่': 'No zones yet; people book against the area\'s total capacity', // i18n-ignore
@@ -1144,4 +1144,7 @@ export default {
   'เช็กอิน {0} จาก {1} ที่': '{0} of {1} {1|place|places} checked in', // i18n-ignore
   'ไม่เปิดในช่วงนี้': 'Closed during this time', // i18n-ignore
   'ไม่มาเช็กอิน': 'No-show', // i18n-ignore
+  'ชื่อพื้นที่ภาษาอังกฤษ': 'English name', // i18n-ignore
+  'ชื่ออาคารภาษาอังกฤษ': 'English name', // i18n-ignore
+  'ไม่บังคับ · เว้นว่างไว้ โหมดภาษาอังกฤษจะแสดงชื่อภาษาไทย': 'Optional · leave empty to show the Thai name in English mode', // i18n-ignore
 }

@@ -10,8 +10,18 @@ const KNOWN = { // i18n-ignore
   'อาคารเรียนรวม 2': 'CB2', // i18n-ignore
 }
 
-export function buildingCode(name = '') {
+/**
+ * The same code in both languages: a known building's code; otherwise initials from the Latin
+ * words of the Thai name, else from the English name (`nameEn`), else the Thai letters.
+ */
+export function buildingCode(name = '', nameEn = '') {
   if (KNOWN[name]) return KNOWN[name]
+  const hasLatin = /[A-Za-z]/.test(name)
+  if (!hasLatin && nameEn && /[A-Za-z]/.test(nameEn)) return initials(nameEn.replace(/\bbuilding\b/gi, ''))
+  return initials(name)
+}
+
+function initials(name) {
   const words = name.replace(/^อาคาร\s*/, '').trim().split(/\s+/).filter(Boolean)
   const num = (words.findLast((w) => /^\d+$/.test(w)) ?? '').slice(-2)
   const latin = words.filter((w) => /[A-Za-z]/.test(w))

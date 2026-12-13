@@ -109,7 +109,7 @@ export async function loadSchedules(db, { buildingId = null, from, to } = {}) {
  */
 export async function affectedBookings(db, buildingId, schedule, { from, to }) {
   const { rows } = await db.query(
-    `SELECT b.id, to_char(b.booking_date, 'YYYY-MM-DD') AS date, b.slot, b.status, sp.name AS "spaceName",
+    `SELECT b.id, to_char(b.booking_date, 'YYYY-MM-DD') AS date, b.slot, b.status, sp.name AS "spaceName", sp.name_en AS "spaceNameEn",
             (SELECT COUNT(*)::int FROM booking_participants p WHERE p.booking_id = b.id) AS people
      FROM bookings b JOIN spaces sp ON sp.id = b.space_id
      WHERE sp.building_id = $1 AND b.booking_date BETWEEN $2::date AND $3::date AND b.status = ANY($4::text[])
@@ -123,7 +123,7 @@ export async function affectedBookings(db, buildingId, schedule, { from, to }) {
 
 const SPACE_SQL = `
   SELECT sp.*, ${GROUP_MIN('sp')} AS group_min,
-         bd.image_id AS building_image_id, bd.description AS building_description,
+         bd.image_id AS building_image_id, bd.description AS building_description, bd.name_en AS building_name_en,
          bd.lat AS building_lat, bd.lng AS building_lng,
          COALESCE(st.labels, '{}') AS seat_labels,
          COALESCE(zn.zones, '[]') AS zone_list,
@@ -165,8 +165,11 @@ function toSpace(row, schedules, policy) {
   const space = {
     id: row.id,
     name: row.name,
+    // English display names; null when not set (the client falls back to the Thai name).
+    nameEn: row.name_en || null,
     category: row.category,
     building: row.building,
+    buildingEn: row.building_name_en || null,
     buildingId: row.building_id,
     buildingDescription: row.building_description,
     // The building's own map pin (null if the admin never set one).
@@ -272,6 +275,7 @@ const BOOKING_SQL = `
          st.label AS seat_label, z.name AS zone_name, b.zone_id, z.image_id AS zone_image_id,
          sp.name, sp.category, sp.building, sp.floor, sp.capacity, ${GROUP_MIN('sp')} AS min_group_size,
          sp.image_id AS space_image_id, bd.image_id AS building_image_id,
+         sp.name_en AS space_name_en, bd.name_en AS building_name_en,
          (SELECT json_agg(json_build_object('id', u.id, 'email', u.email) ORDER BY p.joined_at)
           FROM booking_participants p JOIN users u ON u.id = p.user_id
           WHERE p.booking_id = b.id) AS people
@@ -313,8 +317,10 @@ function toBooking(row) {
     space: {
       id: row.space_id,
       name: row.name,
+      nameEn: row.space_name_en || null,
       category: row.category,
       building: row.building,
+      buildingEn: row.building_name_en || null,
       floor: row.floor,
       capacity: row.capacity,
       minGroupSize: row.min_group_size,

@@ -134,6 +134,7 @@ Expo_Final/
 │   ├── credit / policy                                         score, settings, audit, caps, exemptions
 │   ├── floor                                                   floor states, Patrol, analytics
 │   ├── i18n                                                    every Thai string translated, placeholders kept
+│   ├── english-names                                           name_en CRUD through the real admin/spaces routers, fallbacks
 │   └── otp / mailer / rbac / staff-and-options                 auth, email, roles
 │
 ├── client/
@@ -536,7 +537,9 @@ flowchart LR
 - Runtime strings from the server or `shared/` (for example `เหลืออีก 3 ครั้ง`) are matched against the English keys that contain `{n}`; the most literal template wins and captured values are translated in turn.
 - Module-level constants use getters (`get label() { return t('…') }`) or `tk()` markers translated where they are shown, so nothing is frozen in the language active at import time.
 - Dates and times use `locale()` (`th-TH` / `en-GB`) with `timeZone: 'Asia/Bangkok'`; the time zone never follows the device.
-- Emails (`src/services/emailTemplates.js`) stay Thai. User-entered names (buildings, spaces, zones, custom facilities) are not translated; the seed's `ชั้น N` floor labels read `Floor N`.
+- Emails (`src/services/emailTemplates.js`) stay Thai. Zones and custom facilities are shown as entered; the seed's `ชั้น N` floor labels read `Floor N`.
+- **Building and space names** have an optional English name (`buildings.name_en`, `spaces.name_en`, nullable; empty is saved as NULL). The API returns `nameEn` and, for spaces and bookings, `buildingEn` (joined from the building, so renaming a building updates every space at once). The client shows them through `client/src/i18n/names.js`: `placeName(x)` / `buildingName(x)` pick the English name in English mode and fall back to the Thai name, so nothing renders blank. Grouping keys, URLs and map-pin codes keep using the Thai name or ids, so switching language never re-keys lists. Search (`nameSearchText`) matches both names in either mode.
+- Admins enter both names in `/admin/spaces` (building editor, space editor, layout builder); see `docs/ux-audits/2026-12-13-english-names.md` for the form and layout decisions.
 - `tests/i18n.test.js` parses every client file with the TypeScript compiler API and fails on Thai outside `t()`/`tk()`, on a key without English, or on English that drops a placeholder.
 
 ## 5. Data model and REST API
@@ -576,6 +579,7 @@ erDiagram
   buildings {
     text id PK
     text name UK
+    text name_en "optional English name"
     text description
     float lat
     float lng
@@ -601,6 +605,7 @@ erDiagram
   spaces {
     text id PK
     text name
+    text name_en "optional English name"
     text category "library | coworking | meeting"
     text building_id FK
     text building "name copy"
@@ -733,7 +738,7 @@ All paths are under `/api`. Responses are JSON; errors are `{ error }` with a Th
 
 | Method | Path | Access | Body / query | Response |
 |---|---|---|---|---|
-| GET | `/spaces` | login | | `{ spaces }` with hours, `seatingMode`, seats, zones, capacity, live density, `minGroupSize`, `ruleSummary` |
+| GET | `/spaces` | login | | `{ spaces }` with `nameEn` / `buildingEn` (null when not set), hours, `seatingMode`, seats, zones, capacity, live density, `minGroupSize`, `ruleSummary` |
 | GET | `/spaces/:id` | login | | `{ space }` |
 | GET | `/spaces/:id/availability` | login | `?date=YYYY-MM-DD` | `{ day, slots: [{ slot, past, checkinClosed?, remaining, takenSeats?, zones? }] }` |
 
@@ -774,15 +779,15 @@ All paths are under `/api`. Responses are JSON; errors are `{ error }` with a Th
 | GET | `/admin/staff` | | Staff list |
 | POST | `/admin/staff` | `{ email }` | Grant staff (promotes an existing account at once) |
 | DELETE | `/admin/staff/:email` | | Revoke |
-| GET | `/admin/catalog` | | Buildings, spaces, zones, seats for the admin UI |
-| POST | `/admin/buildings` | `{ name, description?, lat?, lng? }` | 201 `{ id }` |
+| GET | `/admin/catalog` | | Buildings (`nameEn`), spaces (`nameEn`, `buildingEn`), zones, seats for the admin UI |
+| POST | `/admin/buildings` | `{ name, nameEn?, description?, lat?, lng? }` | 201 `{ id }` (`nameEn` trimmed, ≤ 120, empty → null) |
 | PATCH / DELETE | `/admin/buildings/:id` | fields | Update / delete |
 | POST | `/admin/buildings/:id/hours/impact` | proposed change | Bookings affected, before saving |
 | GET | `/admin/buildings/:id/booking-load` | | Upcoming booking load |
 | PUT | `/admin/buildings/:id/hours` | `{ weekly, … }` | Weekly schedule |
 | PUT / DELETE | `/admin/buildings/:id/overrides/:date` | `{ status: open \| closed \| extended, open?, close?, note? }` | Holiday, special or extended hours |
 | POST | `/admin/buildings/maintenance` | `{ ids, on, note }` | Emergency switch for one or more buildings |
-| POST | `/admin/spaces` | `{ name, buildingId, floor, category, seatingMode?, capacity?, zones?, seats?, minGroupSize?, amenities?, rules?, description?, lat?, lng? }` | Create a space and its layout in one call; capacity synced from the layout |
+| POST | `/admin/spaces` | `{ name, nameEn?, buildingId, floor, category, seatingMode?, capacity?, zones?, seats?, minGroupSize?, amenities?, rules?, description?, lat?, lng? }` | Create a space and its layout in one call; capacity synced from the layout |
 | PATCH / DELETE | `/admin/spaces/:id` | fields | Mode switch → 409 while live bookings exist; delete archives a space with history |
 | POST | `/admin/spaces/:id/zones` | `{ name, seatingMode, capacity? }` | Add a zone |
 | PATCH / DELETE | `/admin/zones/:id` | `{ name, seatingMode, capacity }` | 409 while the zone has live bookings |

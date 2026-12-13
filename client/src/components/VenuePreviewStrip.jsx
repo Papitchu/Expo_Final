@@ -8,6 +8,7 @@ import { EmptyState, SectionTitle } from './ui.jsx'
 import VenueThumb from './VenueThumb.jsx'
 import { Armchair } from 'lucide-react'
 import { t } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 /**
  * The 3–4 venues with the most room right now, open buildings first. `closed` = every building
@@ -47,13 +48,13 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
                 <VenueThumb space={s} className="h-16 w-20 shrink-0 rounded-control md:h-[76px] md:w-28" />
                 <div className="min-w-0 flex-1">
                   <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="min-w-0 break-words font-semibold text-ink">{s.name}</span>
+                    <span className="min-w-0 break-words font-semibold text-ink">{placeName(s)}</span>
                     {i === 0 && (
                       <span className="shrink-0 rounded-pill border border-primary/60 px-2 py-px text-xs font-semibold text-primary-ink">{t('แนะนำ')}</span>
                     )}
                   </p>
                   <p className="break-words text-sm text-ink-muted">
-                    {categoryLabel(s.category)} · {s.building} {t(s.floor)}
+                    {categoryLabel(s.category)} · {buildingName(s)} {t(s.floor)}
                   </p>
                   <p className="mt-0.5 text-sm text-ink tabular">
                     {shut ? t`${s.capacity} ที่นั่ง` : <>{t('ว่าง')} <strong className="font-semibold">{free}</strong> {t('จาก {0} ที่นั่ง', s.capacity)}</>}
@@ -74,7 +75,7 @@ export default function VenuePreviewStrip({ spaces, closed = false, isClosed = (
                     <CrowdBadge density={s.density} />
                   </div>
                 )}
-                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={t`จอง ${s.name}`} className={buttonClass('primary', 'shrink-0 px-5 font-bold')}>
+                <Link to={`/book?space=${encodeURIComponent(s.id)}`} aria-label={t`จอง ${placeName(s)}`} className={buttonClass('primary', 'shrink-0 px-5 font-bold')}>
                   {t('จอง')}
                 </Link>
               </li>

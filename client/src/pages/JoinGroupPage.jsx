@@ -9,6 +9,7 @@ import { joinInvite, previewInvite } from '../services/bookings.js'
 import { formatDate, slotLabel } from '../utils/format.js'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 import { t } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 export default function JoinGroupPage() {
   const { token } = useParams()
@@ -63,11 +64,11 @@ export default function JoinGroupPage() {
             <Users className="size-6" aria-hidden="true" />
           </span>
           <p className="text-sm font-semibold text-primary-ink">{t('คำเชิญเข้าร่วมห้องประชุม')}</p>
-          <h1 className="text-h1 font-bold">{booking.space?.name}</h1>
+          <h1 className="text-h1 font-bold">{placeName(booking.space)}</h1>
         </div>
         <DetailList
           items={[
-            [t('สถานที่'), `${booking.space?.building} · ${booking.space?.floor}`],
+            [t('สถานที่'), `${buildingName(booking.space)} · ${t(booking.space?.floor)}`],
             [t('วันที่'), formatDate(booking.date)],
             [t('เวลา'), slotLabel(booking.slot)],
             [t('สมาชิก'), t`${booking.participants.length}/${needed} คน`],

@@ -15,6 +15,7 @@ import { AMENITY_FILTERS, facilitySearchText, matchesAmenity } from '../utils/am
 import { haversine } from '../utils/distance.js'
 import { liveStatus } from '../i18n/shared.js'
 import { t } from '../i18n/index.js'
+import { nameSearchText } from '../i18n/names.js'
 
 const LIVE_REFRESH_MS = 20_000
 const TYPES = [
@@ -32,7 +33,8 @@ const PARTIES = [
 
 function matchesQuery(space, query) {
   if (!query) return true
-  const text = [space.name, space.building, space.floor, facilitySearchText(space)].join(' ').toLocaleLowerCase()
+  // Thai and English names both match, whichever language is showing.
+  const text = [nameSearchText(space), space.floor, t(space.floor), facilitySearchText(space)].join(' ').toLocaleLowerCase()
   return text.includes(query.toLocaleLowerCase())
 }
 

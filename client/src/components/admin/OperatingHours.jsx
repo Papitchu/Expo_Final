@@ -15,6 +15,7 @@ import ConfirmDialog from '../ConfirmDialog.jsx'
 import { OpenStatusBadge } from '../HoursBadge.jsx'
 import { Button, Callout, ErrorState, Segmented } from '../ui.jsx'
 import { t, tk, locale } from '../../i18n/index.js'
+import { localName } from '../../i18n/names.js'
 
 const control =
   'min-h-tap rounded-control border border-border-input bg-surface px-2.5 text-[15px] text-ink tabular focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:bg-surface-2 disabled:text-ink-subtle'
@@ -72,7 +73,7 @@ function ImpactList({ impact }) {
         <li key={b.id} className="flex flex-wrap gap-x-2">
           <span className="font-mono text-[13px]">{b.id}</span>
           <span className="tabular">{formatDate(b.date)} · {slotLabel(b.slot)}</span>
-          <span className="text-ink-muted">{t('{0} · {1} คน', b.spaceName, b.people)}</span>
+          <span className="text-ink-muted">{t('{0} · {1} คน', localName(b.spaceName, b.spaceNameEn), b.people)}</span>
         </li>
       ))}
       {impact.total > impact.affected.length && <li className="text-ink-muted">{t('และอีก {0} รายการ', impact.total - impact.affected.length)}</li>}

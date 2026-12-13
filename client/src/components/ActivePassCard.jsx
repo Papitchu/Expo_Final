@@ -17,6 +17,7 @@ import StatusBadge from './StatusBadge.jsx'
 import { Button, Callout, ErrorState, LinkButton } from './ui.jsx'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 import { t, locale } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 // Meeting rooms are checked in by staff and are never released as a no-show by the server,
 // so the client countdown must not end them when the self check-in window closes either.
@@ -184,10 +185,10 @@ function PassBody({ booking, onChanged, onEnded, embedded }) {
           ) : (
           <div>
             <p className="text-sm font-medium text-ink-muted">{t('บัตรผ่านที่ใช้อยู่')}</p>
-            <h2 id="pass-title" className="text-h1 font-bold tracking-[-0.01em]">{booking.space?.name}</h2>
+            <h2 id="pass-title" className="text-h1 font-bold tracking-[-0.01em]">{placeName(booking.space)}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-ink-muted">
               <MapPin className="size-4" aria-hidden="true" />
-              {booking.space?.building} · {t(booking.space?.floor)}
+              {buildingName(booking.space)} · {t(booking.space?.floor)}
               <span aria-hidden="true">·</span>
               <span className="tabular">{formatDate(booking.date)} {slotLabel(booking.slot)}</span>
             </p>

@@ -135,13 +135,13 @@ export default function AdminLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-border bg-surface/95">
-          <div className="flex h-topbar items-center justify-between gap-3 px-4 md:px-6">
+          <div className="flex h-topbar items-center justify-between gap-2 px-3 sm:px-4 md:px-6">
             <span className="md:hidden"><Brand to="/admin" suffix={roleLabel} /></span>
             <p className="hidden items-center gap-2 text-sm text-ink-muted md:flex">
               <span className="size-2 rounded-full bg-crowd-low" aria-hidden="true" />
               {admin ? t('ผู้ดูแลระบบ · จัดการพื้นที่ สิทธิ์ และนโยบายได้') : t('เจ้าหน้าที่ · สแกนเช็กอินและดูแลพื้นที่')}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <Clock />
               <LanguageSwitch />
               <UserMenu showAdminLink={false} />

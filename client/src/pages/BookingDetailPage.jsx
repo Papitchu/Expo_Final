@@ -18,6 +18,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { usePolicy } from '../services/features.js'
 import { groupMinimum } from '../../../shared/spaceOptions.js'
 import { t } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 
 export default function BookingDetailPage() {
@@ -100,7 +101,7 @@ export default function BookingDetailPage() {
             <StatusBadge status={booking.status} />
             <span className="text-sm text-ink-subtle">{categoryLabel(booking.category)}</span>
           </div>
-          <h1 className="text-h1 font-bold tracking-[-0.01em]">{booking.space?.name}</h1>
+          <h1 className="text-h1 font-bold tracking-[-0.01em]">{placeName(booking.space)}</h1>
           <p className="text-ink-muted tabular">{formatDate(booking.date)} · {slotLabel(booking.slot)}</p>
         </div>
 
@@ -133,7 +134,7 @@ export default function BookingDetailPage() {
           <DetailList
             items={[
               [t('รหัสการจอง'), <span key="id" className="font-mono">{booking.id}</span>],
-              [t('สถานที่'), `${booking.space?.building} · ${t(booking.space?.floor)}`],
+              [t('สถานที่'), `${buildingName(booking.space)} · ${t(booking.space?.floor)}`],
               booking.seatId && [t('ที่นั่ง'), <span key="seat" className="font-mono">{fullSeatId(booking.space, booking.seatId)}</span>],
               !booking.seatId && booking.walkInZoneId && [t('โซน Walk-in'), booking.zoneName],
               [t('จองเมื่อ'), formatTimestamp(booking.createdAt)],
@@ -145,8 +146,8 @@ export default function BookingDetailPage() {
           />
 
           <PlacePhotos
-            building={{ url: booking.space?.buildingImageUrl, caption: booking.space?.building }}
-            area={{ url: booking.space?.imageUrl, caption: booking.space?.name }}
+            building={{ url: booking.space?.buildingImageUrl, caption: buildingName(booking.space) }}
+            area={{ url: booking.space?.imageUrl, caption: placeName(booking.space) }}
             zone={{ url: booking.space?.zoneImageUrl, caption: booking.zoneName }}
           />
 

@@ -6,6 +6,7 @@ import { CrowdGlyph } from './CrowdBadge.jsx'
 import { crowdLevel } from '../utils/density.js'
 import { categoryLabel } from '../utils/format.js'
 import { locale, t } from '../i18n/index.js'
+import { buildingName, placeName } from '../i18n/names.js'
 
 const LEVEL_FILL = { low: 'bg-chart-good', moderate: 'bg-chart-warn', high: 'bg-chart-bad' }
 const hh = (h) => `${String(h).padStart(2, '0')}:00`
@@ -181,7 +182,7 @@ export function UtilizationChart({ utilization }) {
           <section key={g.category} aria-label={categoryLabel(g.category)} className="space-y-2.5">
             <UtilBar strong label={categoryLabel(g.category)} sub={t`เฉลี่ยทั้งประเภท · ${g.spaces.length} พื้นที่`} value={g.value} />
             <ul className="space-y-2.5">
-              {g.spaces.map((s) => <li key={s.id}><UtilBar label={s.name} sub={s.building} value={s.value} /></li>)}
+              {g.spaces.map((s) => <li key={s.id}><UtilBar label={placeName(s)} sub={buildingName(s)} value={s.value} /></li>)}
             </ul>
           </section>
         ))}
@@ -192,7 +193,7 @@ export function UtilizationChart({ utilization }) {
         head={[t('พื้นที่'), t('ประเภท'), t('อัตราการใช้งาน')]}
         rows={groups.flatMap((g) => [
           [t`${categoryLabel(g.category)} (เฉลี่ย)`, categoryLabel(g.category), pctText(g.value)],
-          ...g.spaces.map((s) => [`${s.name} · ${s.building}`, categoryLabel(s.category), pctText(s.value)]),
+          ...g.spaces.map((s) => [`${placeName(s)} · ${buildingName(s)}`, categoryLabel(s.category), pctText(s.value)]),
         ])}
       />
     </figure>
